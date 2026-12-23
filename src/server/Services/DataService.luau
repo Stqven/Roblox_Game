@@ -7,7 +7,9 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local DataService = {}
 
-local store = nil
+type PlayerData = { coins: number? }
+
+local store: DataStore? = nil
 -- Only players whose data loaded are saved, so a failed load can't wipe progress.
 local loaded: { [Player]: boolean } = {}
 
@@ -16,20 +18,21 @@ local function keyFor(player: Player): string
 end
 
 local function save(player: Player)
-	if not store or not loaded[player] then
+	local dataStore = store
+	if not dataStore or not loaded[player] then
 		return
 	end
 
 	local leaderstats = player:FindFirstChild("leaderstats")
 	local coins = leaderstats and leaderstats:FindFirstChild("Coins")
-	if not coins then
+	if not coins or not coins:IsA("IntValue") then
 		return
 	end
 
 	local value = coins.Value
 	local ok, err = pcall(function()
-		store:UpdateAsync(keyFor(player), function(old)
-			local data = old or {}
+		dataStore:UpdateAsync(keyFor(player), function(old: PlayerData?)
+			local data: PlayerData = old or {}
 			data.coins = value
 			return data
 		end)
@@ -44,9 +47,10 @@ local function onPlayerAdded(player: Player)
 	coins.Name = "Coins"
 	coins.Value = Config.StartingCoins
 
-	if store then
+	local dataStore = store
+	if dataStore then
 		local ok, result = pcall(function()
-			return store:GetAsync(keyFor(player))
+			return dataStore:GetAsync(keyFor(player))
 		end)
 		if ok then
 			if result and result.coins then

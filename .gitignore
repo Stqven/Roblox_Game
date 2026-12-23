@@ -6,3 +6,7 @@
 *.rbxl.lock
 *.rbxlx.lock
 sourcemap.json
+.tools/
+build/
+.claude/settings.local.json
+CLAUDE.local.md
