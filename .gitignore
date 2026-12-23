@@ -1,0 +1,8 @@
+.DS_Store
+.env
+# Built or saved place files (the map is committed as map.rbxm)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json

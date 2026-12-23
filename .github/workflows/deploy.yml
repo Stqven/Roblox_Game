@@ -1,0 +1,40 @@
+name: Deploy to Roblox
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Never run two publishes at once.
+concurrency:
+  group: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ROJO_VERSION: "7.8.1"
+      ROJO_SHA256: 4d451aa970f3c5f2bd28382fab7998c4e4e15c2090ba5dbd59b807d6eeacd863
+      PLACE_ID: "90677642753722"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rojo
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/rojo.zip" \
+            "https://github.com/rojo-rbx/rojo/releases/download/v${ROJO_VERSION}/rojo-${ROJO_VERSION}-linux-x86_64.zip"
+          echo "$ROJO_SHA256  $RUNNER_TEMP/rojo.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/rojo.zip" -d "$RUNNER_TEMP/rojo"
+          chmod +x "$RUNNER_TEMP/rojo/rojo"
+          echo "$RUNNER_TEMP/rojo" >> "$GITHUB_PATH"
+
+      - name: Build place
+        run: rojo build --output game.rbxl
+
+      - name: Publish
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: scripts/publish.sh game.rbxl

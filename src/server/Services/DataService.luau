@@ -1,0 +1,114 @@
+-- Loads and saves each player's coins, and shows them on the leaderboard.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local DataService = {}
+
+local store = nil
+-- Only players whose data loaded are saved, so a failed load can't wipe progress.
+local loaded: { [Player]: boolean } = {}
+
+local function keyFor(player: Player): string
+	return "player_" .. player.UserId
+end
+
+local function save(player: Player)
+	if not store or not loaded[player] then
+		return
+	end
+
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local coins = leaderstats and leaderstats:FindFirstChild("Coins")
+	if not coins then
+		return
+	end
+
+	local value = coins.Value
+	local ok, err = pcall(function()
+		store:UpdateAsync(keyFor(player), function(old)
+			local data = old or {}
+			data.coins = value
+			return data
+		end)
+	end)
+	if not ok then
+		warn(`Could not save {player.Name}: {err}`)
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	local coins = Instance.new("IntValue")
+	coins.Name = "Coins"
+	coins.Value = Config.StartingCoins
+
+	if store then
+		local ok, result = pcall(function()
+			return store:GetAsync(keyFor(player))
+		end)
+		if ok then
+			if result and result.coins then
+				coins.Value = result.coins
+			end
+			if player.Parent then
+				loaded[player] = true
+			end
+		else
+			warn(`Could not load {player.Name}, so this session won't be saved: {result}`)
+		end
+	end
+
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	coins.Parent = leaderstats
+	leaderstats.Parent = player
+end
+
+function DataService.start()
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore("PlayerData")
+	end)
+	if ok then
+		store = result
+	else
+		warn(`Saving is off: {result}`)
+	end
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		save(player)
+		loaded[player] = nil
+	end)
+
+	-- Save everyone before the server shuts down.
+	game:BindToClose(function()
+		local pending = 0
+		for _, player in Players:GetPlayers() do
+			pending += 1
+			task.spawn(function()
+				save(player)
+				pending -= 1
+			end)
+		end
+		while pending > 0 do
+			task.wait()
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutosaveSeconds)
+			for _, player in Players:GetPlayers() do
+				task.spawn(save, player)
+			end
+		end
+	end)
+end
+
+return DataService
