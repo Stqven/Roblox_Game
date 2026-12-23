@@ -24,7 +24,7 @@ function UIController.start()
 
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	local coins = player:WaitForChild("leaderstats"):WaitForChild("Coins")
+	local coins = player:WaitForChild("leaderstats"):WaitForChild("Coins") :: IntValue
 	local function update()
 		label.Text = `Coins: {coins.Value}`
 	end
