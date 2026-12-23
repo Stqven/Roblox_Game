@@ -2,8 +2,9 @@
 
 A Roblox game built from this repo with Rojo. README.md covers the layout and setup.
 
-- **A push or merge to `main` publishes the live game.** Work on a branch, and only push to or merge
-  into `main` when the user asks.
+- **A merge to `main` publishes the live game.** Features branch from `develop` and merge back into
+  it through a pull request. `develop` goes to `main` about once a week with the release skill, and
+  only when the user approves it. GitHub blocks merging into either until the `check` job passes.
 - The repo is the source of truth. Changes made only in Studio are lost on the next build.
 - Run `scripts/check.sh` before calling a change done: build, format, lint and types. Fix failures
   instead of weakening the checks.

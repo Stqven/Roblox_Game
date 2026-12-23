@@ -9,9 +9,9 @@ criterion false. Don't fix anything, in the repo or in Studio.
 
 ## Read the code
 
-Review `git diff --merge-base origin/main` and any untracked files in `git status`. For each criterion, find the
-code that meets it and look for cases where it doesn't. Also look for ways a player could cheat by
-sending false data to the server, and for ways saved data could be lost.
+Review `git diff --merge-base <base branch you were given>` and any untracked files in `git status`.
+For each criterion, find the code that meets it and look for cases where it doesn't. Also look for
+ways a player could cheat by sending false data to the server, and for ways saved data could be lost.
 
 ## Playtest in Studio
 

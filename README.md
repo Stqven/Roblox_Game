@@ -1,6 +1,6 @@
 # Roblox_Game
 
-Pushing to `main` builds the game with [Rojo](https://rojo.space) and publishes it to Roblox.
+Features merge into `develop`, which publishes nothing. Merging `develop` into `main` builds the game with [Rojo](https://rojo.space) and publishes it to Roblox.
 **Each publish replaces the whole place**, so anything not in this repo is removed from it.
 
 - Universe ID: `10793628463`

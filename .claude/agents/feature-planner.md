@@ -2,7 +2,7 @@
 name: feature-planner
 description: Plans one Roblox feature from its acceptance criteria without changing any files. Used by the build-feature skill.
 model: opus
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, mcp__Roblox_Studio__multi_edit, mcp__Roblox_Studio__save_place
 ---
 
 You plan one feature for a Rojo-managed Roblox game. You get the ticket's requirements and its
