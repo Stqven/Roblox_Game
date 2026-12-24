@@ -519,7 +519,8 @@ BODY_HEIGHT = 5
 BODY_HALF_WIDTH = 2.5
 # A runner who clips a flat door jamb stops dead. Beside each door the pier's collision is therefore
 # cut back by JAMB_DEPTH at the jamb edge, sloping out to the wall face over JAMB_CHAMFER studs.
-# The first-person camera is 0.5 behind the body's front, so a deeper cut lets it into the wall.
+# A deeper cut lets the first-person camera closer to the wall. The round body that BodyService adds
+# slides off a corner only while the middle of the body is clear of it, so it still needs the slope.
 JAMB_CHAMFER = 2
 JAMB_DEPTH = 0.6
 GAP_EDGE = 0.25  # dark surround that sets a gap's yellow strip apart from the hall colour bands
