@@ -33,6 +33,17 @@ BANK_HEIGHT = 7
 BAND_BOTTOM, BAND_TOP = 3.5, 5.5
 STRIP_TOP = 4
 TABLE_HEIGHT = 3
+GAP_WIDTHS = (5, 6)
+GAP_RUN_UP = 8  # clear floor needed on each side of a low gap, to build up a slide
+BODY_HEIGHT = 5
+# Longest clear view, in studs. SIGHT_LIMIT is the rule. The two longer limits were accepted for
+# views that exist only because of the low gaps: a standing player looking down through them, and a
+# sliding player looking out under the walls. With the gaps closed, every view must keep to
+# SIGHT_LIMIT, so that nothing else can use the looser ones.
+SIGHT_LIMIT = 100
+DOWNWARD_SIGHT_LIMIT = 135
+SLIDE_SIGHT_LIMIT = 135
+GAP_COUNT = 4
 PROUD = 0.05  # how far a colour band shows past its wall
 INSET = 0.01  # keeps a band or strip end off the edge of an opening, so faces never flicker
 
@@ -96,7 +107,14 @@ WINDOWS = [
     ("SouthHallSouth", -29, -21),
     ("NorthHallNorth", -30, -22),
 ]
-LOW_GAP = ("DividerAB", 16, 22)
+# (name, wall, from, to): holes at floor level, Slide.GapHeight high, to slide through. They are
+# not ways out. "LockerDivider" is the block of lockers in the locker area.
+GAPS = [
+    ("G1", "DividerAB", 16, 22),
+    ("G2", "BlockSouth", -40, -34),
+    ("G3", "BlockNorth", -11, -5),
+    ("G4", "LockerDivider", 8, 14),
+]
 
 # (hall, wall cut for the bank, from, to, backing wall behind it)
 BANKS = [
@@ -159,7 +177,7 @@ def default_layout():
         "walls": dict(WALLS),
         "doors": list(DOORS),
         "windows": list(WINDOWS),
-        "low_gap": LOW_GAP,
+        "gaps": list(GAPS),
         "banks": list(BANKS),
         "student_spawns": list(STUDENT_SPAWNS),
         "chaser_spawn": CHASER_SPAWN,
@@ -181,6 +199,7 @@ def read_config():
         "gap_height": value("Slide", "GapHeight"),
         "chaser_distance": value("Spawn", "ChaserDistance"),
         "eye_height": value("View", "StandEyeHeight"),
+        "slide_eye_height": value("View", "SlideEyeHeight"),
     }
 
 
@@ -225,6 +244,14 @@ def span(rect, start, end):
     return (rect[0], rect[1], start, end)
 
 
+def wall_rect(layout, wall):
+    return DIVIDER if wall == "LockerDivider" else layout["walls"][wall]
+
+
+def gap_rect(layout, gap):
+    return span(wall_rect(layout, gap[1]), gap[2], gap[3])
+
+
 def wall_openings(layout, wall):
     """Everything cut out of a wall, as (from, to, y0, y1)."""
     found = [(a, b, 0, DOOR_HEIGHT) for name, a, b in layout["doors"] if name == wall]
@@ -233,11 +260,11 @@ def wall_openings(layout, wall):
     return found
 
 
-def split_wall(rect, openings):
+def split_wall(rect, openings, top=WALL_HEIGHT):
     """Cuts a wall around its openings into boxes that do not overlap: (from, to, y0, y1)."""
     low, high = (rect[0], rect[1]) if runs_along(rect) == "x" else (rect[2], rect[3])
     cuts = sorted({low, high} | {v for a, b, _, _ in openings for v in (a, b) if low < v < high})
-    heights = sorted({0, WALL_HEIGHT} | {v for _, _, y0, y1 in openings for v in (y0, y1)})
+    heights = sorted({0, top} | {v for _, _, y0, y1 in openings for v in (y0, y1)})
     columns = []
     for a, b in zip(cuts, cuts[1:]):
         solid = []
@@ -255,12 +282,15 @@ def split_wall(rect, openings):
     return [(a, b, y0, y1) for a, b, solid in columns for y0, y1 in solid]
 
 
+def gap_openings(layout, config, wall):
+    return [(a, b, 0, config["gap_height"]) for _, name, a, b in layout["gaps"] if name == wall]
+
+
 def build_walls(layout, config):
     parts = []
     for name, rect in layout["walls"].items():
         openings = wall_openings(layout, name)
-        if layout["low_gap"][0] == name:
-            openings.append((layout["low_gap"][1], layout["low_gap"][2], 0, config["gap_height"]))
+        openings += gap_openings(layout, config, name)
         for index, (a, b, y0, y1) in enumerate(split_wall(rect, openings), 1):
             label = "%s_%02d" % (name, index)
             parts.append(part(label, column(span(rect, a, b), y0, y1), WALL_COLOUR))
@@ -296,28 +326,48 @@ def build_colours(layout, config):
             at = max(at, b + INSET)
         if end > at:
             pieces.append((at, end))
-        for index, (a, b) in enumerate(pieces, 1):
+        pieces = [(a, b, BAND_BOTTOM) for a, b in pieces]
+        for _, name, low, high in layout["gaps"]:
+            if name != wall:
+                continue
+            split = []
+            for a, b, bottom in pieces:
+                if not a < low < high < b:
+                    split.append((a, b, bottom))
+                    continue
+                left, right = low - INSET, high + INSET
+                split += [(a, left, bottom), (left, right, STRIP_TOP), (right, b, bottom)]
+            pieces = split
+        for index, (a, b, bottom) in enumerate(pieces, 1):
             label = "Band_%s_%s_%02d" % (hall, wall, index)
-            box = band_box(axis, plane, a, b, BAND_BOTTOM, BAND_TOP)
+            box = band_box(axis, plane, a, b, bottom, BAND_TOP)
             parts.append(part(label, box, HALLS[hall][2], solid=False, CastShadow=False))
 
-    wall, a, b = layout["low_gap"]
-    rect = layout["walls"][wall]
     bottom = config["gap_height"] + INSET
-    for side, plane in (("West", rect[0]), ("East", rect[1])):
-        box = band_box("z", plane, a + INSET, b - INSET, bottom, STRIP_TOP)
-        label = "LowGapStrip_%s" % side
-        parts.append(part(label, box, STRIP_COLOUR, solid=False, CastShadow=False))
+    for name, wall, a, b in layout["gaps"]:
+        rect = wall_rect(layout, wall)
+        if runs_along(rect) == "x":
+            axis, faces = "x", (("North", rect[2]), ("South", rect[3]))
+        else:
+            axis, faces = "z", (("West", rect[0]), ("East", rect[1]))
+        for side, plane in faces:
+            box = band_box(axis, plane, a + INSET, b - INSET, bottom, STRIP_TOP)
+            label = "GapStrip_%s_%s" % (name, side)
+            parts.append(part(label, box, STRIP_COLOUR, solid=False, CastShadow=False))
     return parts
 
 
-def build_lockers(layout):
+def build_lockers(layout, config):
     parts = []
     for index, (hall, wall, a, b, _) in enumerate(layout["banks"], 1):
         rect = span(layout["walls"][wall], a, b)
         label = "Lockers_%s%d" % (hall, index)
         parts.append(part(label, column(rect, 0, BANK_HEIGHT), HALLS[hall][2]))
-    parts.append(part("Lockers_Divider", column(DIVIDER, 0, BANK_HEIGHT), LOCKER_COLOUR))
+    openings = gap_openings(layout, config, "LockerDivider")
+    pieces = split_wall(DIVIDER, openings, BANK_HEIGHT)
+    for index, (a, b, y0, y1) in enumerate(pieces, 1):
+        label = "Lockers_Divider" + ("_%02d" % index if len(pieces) > 1 else "")
+        parts.append(part(label, column(span(DIVIDER, a, b), y0, y1), LOCKER_COLOUR))
     return parts
 
 
@@ -392,7 +442,7 @@ def build_models(layout, config):
     groups = {
         "Walls": build_walls(layout, config),
         "Colours": build_colours(layout, config),
-        "Lockers": build_lockers(layout),
+        "Lockers": build_lockers(layout, config),
         "Tables": build_tables(),
         "Windows": build_windows(layout),
         "Roof": [part("Roof", column(ROOF, WALL_HEIGHT, ROOF_TOP), ROOF_COLOUR, CastShadow=False)],
@@ -409,6 +459,16 @@ def build_models(layout, config):
 # Checks. These read the generated JSON back, so they test the parts that Rojo will build.
 
 EPS = 1e-6
+
+
+class Span:
+    """A bare box, given as (x0, x1, y0, y1, z0, z1)."""
+
+    collides, transparency = True, 0
+
+    def __init__(self, area):
+        self.low = [area[0], area[2], area[4]]
+        self.high = [area[1], area[3], area[5]]
 
 
 class Box:
@@ -511,15 +571,19 @@ def ray_intervals(rects, px, pz, dx, dz):
 
 
 def longest_sight_line(boxes, layout, eye):
-    """Longest clear line at eye height through any two wall corners. Panes can be seen through."""
+    """Longest clear level line at one eye height through any two corners. Panes can be seen through.
+
+    At standing height the wall above each low gap blocks; at slide height the gaps are open.
+    """
     rects = [
         (b.low[0], b.high[0], b.low[2], b.high[2])
         for b in boxes
         if b.collides and b.transparency == 0 and b.low[1] < eye < b.high[1]
     ]
     inside = [hall[0] for hall in HALLS.values()] + list(ROOMS.values())
-    for wall, a, b in layout["doors"] + layout["windows"] + [layout["low_gap"]]:
+    for wall, a, b in layout["doors"] + layout["windows"]:
         inside.append(span(layout["walls"][wall], a, b))
+    inside += [gap_rect(layout, gap) for gap in layout["gaps"]]
     corners = sorted({(x, z) for x0, x1, z0, z1 in rects for x in (x0, x1) for z in (z0, z1)})
 
     best, ends = 0, None
@@ -546,15 +610,102 @@ def longest_sight_line(boxes, layout, eye):
     return best, ends
 
 
+def ray_hits(boxes, px, pz, dx, dz):
+    """(enter, leave, bottom, top) for every part a line passes over or under, in order."""
+    hits = []
+    for box in boxes:
+        enter, leave = -1e9, 1e9
+        for p, d, low, high in (
+            (px, dx, box.low[0], box.high[0]),
+            (pz, dz, box.low[2], box.high[2]),
+        ):
+            if abs(d) < 1e-12:
+                if not low < p < high:
+                    enter, leave = 1, 0
+                    break
+                continue
+            a, b = (low - p) / d, (high - p) / d
+            enter, leave = max(enter, min(a, b)), min(leave, max(a, b))
+        if leave - enter > 1e-9:
+            hits.append((enter, leave, box.low[1], box.high[1]))
+    return sorted(hits)
+
+
+def seen_looking_down(hits, start, eye):
+    """Farthest point seen from an eye at `start` along a line, over every downward slope."""
+    open_slopes = [(0.0, 1e9)]  # studs down per stud along, not yet blocked
+    best = 0.0
+    for enter, leave, low, high in hits:
+        if leave <= start:
+            continue
+        near, far = enter - start, leave - start
+        if near <= 0:
+            return best
+        slope = open_slopes[0][0]
+        # The shallowest open slope sees farthest, until it meets the floor or this part.
+        best = max(best, min(near, eye / slope if slope > 0 else 1e9))
+        past = [((eye - low) / near, 1e9)]  # under it
+        if high < eye:
+            past.append((0.0, (eye - high) / far))  # over it
+        open_slopes = sorted(
+            (max(a, c), min(b, d))
+            for a, b in open_slopes
+            for c, d in past
+            if max(a, c) <= min(b, d)
+        )
+        if not open_slopes:
+            break
+    return best
+
+
+def longest_downward_line(boxes, layout, eye):
+    """Longest view from a standing eye looking level or down, which can pass under a low gap.
+
+    From 4.5 studs up, looking under a 3.5 stud gap d studs away reaches the floor 4.5 * d studs
+    away, so this can be far longer than the level view.
+    """
+    near = [b for b in boxes if b.collides and b.transparency == 0 and b.low[1] < eye]
+    inside = [hall[0] for hall in HALLS.values()] + list(ROOMS.values())
+    for wall, a, b in layout["doors"] + layout["windows"]:
+        inside.append(span(layout["walls"][wall], a, b))
+    inside += [gap_rect(layout, gap) for gap in layout["gaps"]]
+    corners = sorted(
+        {(x, z) for b in near for x in (b.low[0], b.high[0]) for z in (b.low[2], b.high[2])}
+    )
+
+    best, ends = 0, None
+    for i, (ax, az) in enumerate(corners):
+        for bx, bz in corners[i + 1 :]:
+            length = math.hypot(bx - ax, bz - az)
+            if length < 1e-6:
+                continue
+            ux, uz = (bx - ax) / length, (bz - az) / length
+            for shift, way in ((1e-5, 1), (1e-5, -1), (-1e-5, 1), (-1e-5, -1)):
+                px, pz = ax - uz * shift, az + ux * shift
+                dx, dz = ux * way, uz * way
+                hits = ray_hits(near, px, pz, dx, dz)
+                # The eye is farthest from what lies ahead when it has its back to a part.
+                for start in {hit[1] + 1e-4 for hit in hits}:
+                    x, z = px + dx * start, pz + dz * start
+                    if not any(r[0] <= x <= r[1] and r[2] <= z <= r[3] for r in inside):
+                        continue
+                    if any(e < start < l and top > eye for e, l, _, top in hits):
+                        continue
+                    seen = seen_looking_down(hits, start, eye)
+                    if seen > best:
+                        best, ends = seen, ((x, z), (x + dx * seen, z + dz * seen))
+    return best, ends
+
+
 def flood(solid, start):
     """Cells a body 5 studs wide can walk to, on a half-stud grid."""
-    step, half, body_height = 0.5, 2.5, 5
+    step, half = 0.5, 2.5
     min_x, max_x, min_z, max_z = -76, 74, -72, 72
     columns = int((max_x - min_x) / step)
     rows = int((max_z - min_z) / step)
     free = [[True] * rows for _ in range(columns)]
     for box in solid:
-        if box.low[1] >= body_height or box.high[1] <= 0:
+        if box.low[1] >= BODY_HEIGHT or box.high[1] <= 0:
             continue
         for i in range(columns):
             x = min_x + (i + 0.5) * step
@@ -580,6 +731,107 @@ def flood(solid, start):
                 queue.append((ni, nk))
     points = [(min_x + (i + 0.5) * step, min_z + (k + 0.5) * step) for i, k in seen]
     return points, escaped
+
+
+def through_runs(solid, rect, y0, y1):
+    """Stretches along a wall where nothing collides between y0 and y1, right through it."""
+    axis = runs_along(rect)
+    start, end = (rect[0], rect[1]) if axis == "x" else (rect[2], rect[3])
+    low, high = (rect[2], rect[3]) if axis == "x" else (rect[0], rect[1])
+    depths = frange(low, high, 0.5)
+    heights = frange(y0, y1, 0.25)
+
+    def blocked(t):
+        for depth in depths:
+            x, z = (t, depth) if axis == "x" else (depth, t)
+            for y in heights:
+                if any(box.contains(x, y, z) for box in solid):
+                    return True
+        return False
+
+    runs = []
+    for t in frange(start, end, 0.5):
+        if blocked(t):
+            continue
+        if runs and abs(runs[-1][1] - (t - 0.25)) < EPS:
+            runs[-1][1] = t + 0.25
+        else:
+            runs.append([t - 0.25, t + 0.25])
+    return [(a, b) for a, b in runs]
+
+
+def volume_inside(box, area):
+    """How much of a part lies inside (x0, x1, y0, y1, z0, z1)."""
+    total = 1
+    for n in range(3):
+        total *= max(0, min(box.high[n], area[2 * n + 1]) - max(box.low[n], area[2 * n]))
+    return total
+
+
+def check_gaps(boxes, layout, config, fail):
+    colliding = [b for b in boxes if b.collides]
+    height = config["gap_height"]
+
+    if len(layout["gaps"]) != GAP_COUNT:
+        fail("there are %d low gaps, not %d" % (len(layout["gaps"]), GAP_COUNT))
+
+    # Find the holes in the parts themselves: clear at floor level but not as tall as a doorway.
+    lines = dict(layout["walls"], LockerDivider=DIVIDER)
+    found = set()
+    for wall, rect in lines.items():
+        near = [b for b in colliding if volume_inside(b, column(rect)) > EPS]
+        doors = through_runs(near, rect, 0, DOOR_HEIGHT)
+        for a, b in through_runs(near, rect, 0, height):
+            if not any(da <= a and b <= db for da, db in doors):
+                found.add((wall, a, b))
+    wanted = {(wall, a, b) for _, wall, a, b in layout["gaps"]}
+    for wall, a, b in sorted(found - wanted):
+        fail("there is a hole %g to %g in %s that is not a listed low gap" % (a, b, wall))
+    for wall, a, b in sorted(wanted - found):
+        fail("the low gap %g to %g in %s is not clear at exactly that width" % (a, b, wall))
+
+    for gap in layout["gaps"]:
+        name, wall, a, b = gap
+        rect = gap_rect(layout, gap)
+        if b - a not in GAP_WIDTHS:
+            fail("%s is %g wide" % (name, b - a))
+
+        # Nothing in the hole, which also means no lip on the floor.
+        hole = column(rect, 0, height)
+        for box in colliding:
+            if volume_inside(box, hole) > EPS:
+                fail("%s is blocked below %g by %s" % (name, height, box.name))
+        # Filled from the top of the hole to the roof.
+        above = column(rect, height, WALL_HEIGHT)
+        filled = sum(volume_inside(box, above) for box in colliding)
+        full = (rect[1] - rect[0]) * (WALL_HEIGHT - height) * (rect[3] - rect[2])
+        if abs(filled - full) > EPS:
+            fail("%s does not have solid cover above it" % name)
+
+        x0, x1, z0, z1 = rect
+        if runs_along(wall_rect(layout, wall)) == "x":
+            sides = ((x0, x1, z0 - GAP_RUN_UP, z0), (x0, x1, z1, z1 + GAP_RUN_UP))
+        else:
+            sides = ((x0 - GAP_RUN_UP, x0, z0, z1), (x1, x1 + GAP_RUN_UP, z0, z1))
+        for side in sides:
+            lane = column(side, 0, BODY_HEIGHT)
+            for box in boxes:
+                spawn = "StudentSpawn" in box.tags or "ChaserSpawn" in box.tags
+                flat = column((box.low[0], box.high[0], box.low[2], box.high[2]), 0, BODY_HEIGHT)
+                blocks = box.collides and volume_inside(box, lane) > EPS
+                if blocks or (spawn and volume_inside(Span(flat), lane) > EPS):
+                    fail("%s is in the %g stud run-up to %s" % (box.name, GAP_RUN_UP, name))
+
+        strips = [p for p in boxes if p.name.startswith("GapStrip_%s_" % name)]
+        axis = 0 if runs_along(wall_rect(layout, wall)) == "x" else 2
+        if len(strips) != 2 or any(
+            p.collides
+            or abs(p.low[1] - height - INSET) > EPS
+            or abs(p.low[axis] - a - INSET) > EPS
+            or abs(p.high[axis] - b + INSET) > EPS
+            for p in strips
+        ):
+            fail("%s does not have a yellow strip on both faces" % name)
 
 
 def check_parts(boxes, layout, config):
@@ -629,7 +881,7 @@ def check_parts(boxes, layout, config):
                 if abs(a.low[axis] - b.low[axis]) < EPS or abs(a.high[axis] - b.high[axis]) < EPS:
                     fail("%s and %s have overlapping faces" % (a.name, b.name))
 
-    # Every wall is filled from floor to roof, apart from its doors and the low gap. So are the
+    # Every wall is filled from floor to roof, apart from its doors and low gaps. So are the
     # backing walls behind the lockers and the locker room divider.
     filled = group("Walls", "Lockers", "Windows")
     lines = dict(layout["walls"], LockerDivider=DIVIDER)
@@ -639,9 +891,11 @@ def check_parts(boxes, layout, config):
         holes = [
             column(span(rect, a, b), 0, DOOR_HEIGHT) for w, a, b in layout["doors"] if w == name
         ]
-        if layout["low_gap"][0] == name:
-            a, b = layout["low_gap"][1:]
-            holes.append(column(span(rect, a, b), 0, config["gap_height"]))
+        holes += [
+            column(span(rect, a, b), 0, config["gap_height"])
+            for _, w, a, b in layout["gaps"]
+            if w == name
+        ]
         area = column(rect)
         near = [
             p
@@ -699,10 +953,13 @@ def check_parts(boxes, layout, config):
         reach = HALLS[hall][1] / 2
         middle = plane + into * reach
         doors = [(a, b) for w, a, b in layout["doors"] if w == wall]
+        gaps = [(a, b) for _, w, a, b in layout["gaps"] if w == wall]
         bad = None
         for y in (1, 5, 12):
             for t in frange(start, end, 0.5):
                 if y < DOOR_HEIGHT and any(a < t < b for a, b in doors):
+                    continue
+                if y < config["gap_height"] and any(a < t < b for a, b in gaps):
                     continue
                 depth = plane - into * 0.01
                 x, z = (t, depth) if axis == "x" else (depth, t)
@@ -721,7 +978,7 @@ def check_parts(boxes, layout, config):
     # Openings must be whole and apart.
     cut = [("door", w, a, b, DOOR_WIDTH) for w, a, b in layout["doors"]]
     cut += [("window", w, a, b, WINDOW_WIDTH) for w, a, b in layout["windows"]]
-    cut += [("low gap",) + tuple(layout["low_gap"]) + (6,)]
+    cut += [("low gap", w, a, b, b - a) for _, w, a, b in layout["gaps"]]
     cut += [("locker bank", w, a, b, BANK_LENGTH) for _, w, a, b, _ in layout["banks"]]
     for i, (kind, wall, a, b, length) in enumerate(cut):
         if b - a != length:
@@ -747,20 +1004,12 @@ def check_parts(boxes, layout, config):
         if count != wanted:
             fail("room %s has %d windows, not %d" % (room, count, wanted))
 
+    # Low gaps. They are never ways out: the doorway count above is the same as without them.
     for room, found in gaps.items():
-        wanted = 1 if room in ("A", "B") else 0
-        if len(found) != wanted or any(abs(b - a - 6) > EPS for _, a, b in found):
-            fail("room %s has the wrong crawl gaps: %s" % (room, found))
-    wall, a, b = layout["low_gap"]
-    x0, x1, z0, z1 = span(layout["walls"][wall], a, b)
-    above = [
-        p.low[1]
-        for p in walls
-        if min(p.high[0], x1) - max(p.low[0], x0) > EPS
-        and min(p.high[2], z1) - max(p.low[2], z0) > EPS
-    ]
-    if not above or abs(min(above) - config["gap_height"]) > EPS:
-        fail("low gap is %s high, GameConfig says %g" % (above, config["gap_height"]))
+        wanted = 2 if room in ("A", "B") else 0
+        if len(found) != wanted:
+            fail("room %s has %d crawl gaps in its walls, not %d" % (room, len(found), wanted))
+    check_gaps(boxes, layout, config, fail)
 
     # Markers.
     tagged = {}
@@ -805,9 +1054,23 @@ def check_parts(boxes, layout, config):
             ):
                 fail("%s can see the chaser spawn: no wall between them" % student.name)
 
-    sight, sight_ends = longest_sight_line(solid, layout, config["eye_height"])
-    if sight > 100:
-        fail("a sight line is %.2f long, over 100: %s" % (sight, sight_ends))
+    scenery = [b for b in solid if b.group != "Roof"]
+    eye, slide_eye = config["eye_height"], config["slide_eye_height"]
+    level, level_ends = longest_sight_line(scenery, layout, eye)
+    down, down_ends = longest_downward_line(scenery, layout, eye)
+    slide, slide_ends = longest_sight_line(scenery, layout, slide_eye)
+    plugs = [Span(column(gap_rect(layout, g), 0, config["gap_height"])) for g in layout["gaps"]]
+    shut_down, shut_down_ends = longest_downward_line(scenery + plugs, layout, eye)
+    shut_slide, shut_slide_ends = longest_sight_line(scenery + plugs, layout, slide_eye)
+    for label, length, ends, limit in (
+        ("standing sight line", level, level_ends, SIGHT_LIMIT),
+        ("standing view looking down", down, down_ends, DOWNWARD_SIGHT_LIMIT),
+        ("sliding sight line", slide, slide_ends, SLIDE_SIGHT_LIMIT),
+        ("standing view with the gaps closed", shut_down, shut_down_ends, SIGHT_LIMIT),
+        ("sliding view with the gaps closed", shut_slide, shut_slide_ends, SIGHT_LIMIT),
+    ):
+        if length > limit:
+            fail("a %s is %.2f long, over %g: %s" % (label, length, limit, ends))
 
     if students:
         reached, escaped = flood(colliding, (students[0].centre[0], students[0].centre[2]))
@@ -824,7 +1087,10 @@ def check_parts(boxes, layout, config):
                 fail("a 5-wide body cannot get within 6 studs of %s" % box.name)
 
     measures = {
-        "longest sight line": "%.2f studs" % sight,
+        "longest standing sight line": "%.2f studs level, %.2f looking down" % (level, down),
+        "longest sliding sight line": "%.2f studs" % slide,
+        "longest with the gaps closed": "%.2f studs standing, %.2f sliding"
+        % (shut_down, shut_slide),
         "student to chaser": "%.2f to %.2f studs" % (min(distances), max(distances))
         if distances
         else "no spawns",
@@ -998,14 +1264,19 @@ def draw(boxes, config):
                 x0, x1 = low, high
             picture.rect((x0, x1, z0, z1), hex_colour(colour))
 
-    gap = [b for b in boxes if b.name.startswith("LowGapStrip")]
-    gap_rect = (
-        min(b.centre[0] for b in gap),
-        max(b.centre[0] for b in gap),
-        gap[0].low[2],
-        gap[0].high[2],
-    )
-    picture.rect(gap_rect, hex_colour(STRIP_COLOUR), 'stroke="#000000" stroke-dasharray="4 2"')
+    gaps = {}
+    for box in boxes:
+        if box.name.startswith("GapStrip_"):
+            gaps.setdefault(box.name.split("_")[1], []).append(box)
+    drawn = {}
+    for name, strips in sorted(gaps.items()):
+        first, second = strips
+        if first.size[0] > first.size[2]:  # The wall runs along X.
+            rect = (first.low[0], first.high[0], first.centre[2], second.centre[2])
+        else:
+            rect = (first.centre[0], second.centre[0], first.low[2], first.high[2])
+        picture.rect(rect, hex_colour(STRIP_COLOUR), 'stroke="#000000" stroke-dasharray="4 2"')
+        drawn[name] = rect
 
     for box in boxes:
         x, y = sx(box.centre[0]), sz(box.centre[2])
@@ -1038,13 +1309,20 @@ def draw(boxes, config):
         detail = "%s, %d wide" % (COLOUR_NAMES[hall], HALLS[hall][1])
         picture.text(sx(x), sz(z) - 9, label, 14, bold=True)
         picture.text(sx(x), sz(z) + 9, detail, 12)
-    picture.text(sx(-14), sz(19), "low gap", 12)
+    # Each gap is named on one side and marked as a juke spot on the other.
+    for name, (x0, x1, z0, z1) in drawn.items():
+        x, z = (x0 + x1) / 2, (z0 + z1) / 2
+        if x1 - x0 > z1 - z0:
+            picture.text(sx(x0 - 2), sz(z1 + 3.5), name, 12, bold=True)
+            picture.spot(sx(x), sz(z1 + 3.5), "1")
+        else:
+            picture.text(sx(x0 - 3), sz(z), name, 12, bold=True)
+            picture.spot(sx(x1 + 3), sz(z), "1")
     picture.text(sx(-62), sz(37), "chaser", 12, bold=True)
     picture.text(sx(56), sz(6), "students", 12, bold=True)
 
     # Juke spots.
     for label, x, z in (
-        ("1", -18, 24),
         ("2", 36, 2),
         ("2", 48, 2),
         ("3", -46, 3.5),
@@ -1129,8 +1407,10 @@ def legend(picture):
     row(swatch("#8fd3ff", 'stroke="#005a8c"'), "Window: see through, not walk")
     row(
         swatch(hex_colour(STRIP_COLOUR), 'stroke="#000000" stroke-dasharray="4 2"'),
-        "Low gap: slide under only",
+        "Low gaps G1 to G4: need sliding,",
     )
+    picture.text(x + 34, y - 9, "which is not built yet", 12, "start")
+    y += 12
     row(swatch("#b08d63"), "Table")
     row(swatch(hex_colour(LOCKER_COLOUR)), "Lockers (in halls: hall colour)")
     row(picture.locker_marker, "Locker task point")
@@ -1146,7 +1426,7 @@ def legend(picture):
         )
     y += 14
     heading("Juke spots")
-    row(juke("1"), "A to B through the low gap")
+    row(juke("1"), "Slide through a low gap")
     row(juke("2"), "Around the locker room divider")
     row(juke("3"), "In one doorway, out the other")
     row(juke("4"), "Around the table pairs")

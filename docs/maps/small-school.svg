@@ -41,8 +41,12 @@
 <rect x="758" y="396" width="266" height="14" fill="#444444" />
 <rect x="758" y="718" width="266" height="14" fill="#444444" />
 <rect x="1024" y="396" width="14" height="336" fill="#444444" />
-<rect x="184" y="354" width="420" height="14" fill="#444444" />
-<rect x="184" y="760" width="420" height="14" fill="#444444" />
+<rect x="184" y="354" width="287" height="14" fill="#444444" />
+<rect x="471" y="354" width="42" height="14" fill="#444444" />
+<rect x="513" y="354" width="91" height="14" fill="#444444" />
+<rect x="184" y="760" width="84" height="14" fill="#444444" />
+<rect x="268" y="760" width="42" height="14" fill="#444444" />
+<rect x="310" y="760" width="294" height="14" fill="#444444" />
 <rect x="184" y="368" width="14" height="28" fill="#444444" />
 <rect x="184" y="452" width="14" height="21" fill="#444444" />
 <rect x="184" y="543" width="14" height="63" fill="#444444" />
@@ -70,7 +74,9 @@
 <rect x="744" y="774" width="14" height="84" fill="#d55e00" stroke="#000000" stroke-width="1.5"/>
 <rect x="58" y="340" width="14" height="84" fill="#009e73" stroke="#000000" stroke-width="1.5"/>
 <rect x="58" y="676" width="14" height="84" fill="#009e73" stroke="#000000" stroke-width="1.5"/>
-<rect x="828" y="452" width="28" height="224" fill="#878c91" stroke="#000000" stroke-width="1.5"/>
+<rect x="828" y="452" width="28" height="154" fill="#878c91" stroke="#000000" stroke-width="1.5"/>
+<rect x="828" y="606" width="28" height="42" fill="#878c91" stroke="#000000" stroke-width="1.5"/>
+<rect x="828" y="648" width="28" height="28" fill="#878c91" stroke="#000000" stroke-width="1.5"/>
 <rect x="247" y="417" width="28" height="56" fill="#b08d63" stroke="#5c452b"/>
 <rect x="247" y="522" width="28" height="56" fill="#b08d63" stroke="#5c452b"/>
 <rect x="317" y="417" width="28" height="56" fill="#b08d63" stroke="#5c452b"/>
@@ -93,14 +99,18 @@
 <rect x="394.07" y="214" width="20.86" height="5.6" fill="#0072b2" />
 <rect x="485.07" y="214" width="90.86" height="5.6" fill="#0072b2" />
 <rect x="660.07" y="214" width="83.86" height="5.6" fill="#0072b2" />
-<rect x="183.65" y="348.4" width="420.7" height="5.6" fill="#0072b2" />
+<rect x="183.65" y="348.4" width="287.28" height="5.6" fill="#0072b2" />
+<rect x="470.93" y="348.4" width="42.14" height="5.6" fill="#0072b2" />
+<rect x="513.07" y="348.4" width="91.28" height="5.6" fill="#0072b2" />
 <rect x="72.07" y="880.4" width="13.86" height="5.6" fill="#f0e442" />
 <rect x="170.07" y="880.4" width="76.86" height="5.6" fill="#f0e442" />
 <rect x="317.07" y="880.4" width="27.86" height="5.6" fill="#f0e442" />
 <rect x="401.07" y="880.4" width="20.86" height="5.6" fill="#f0e442" />
 <rect x="492.07" y="880.4" width="83.86" height="5.6" fill="#f0e442" />
 <rect x="660.07" y="880.4" width="83.86" height="5.6" fill="#f0e442" />
-<rect x="183.65" y="774" width="420.7" height="5.6" fill="#f0e442" />
+<rect x="183.65" y="774" width="84.28" height="5.6" fill="#f0e442" />
+<rect x="267.93" y="774" width="42.14" height="5.6" fill="#f0e442" />
+<rect x="310.07" y="774" width="294.28" height="5.6" fill="#f0e442" />
 <rect x="738.4" y="214.35" width="5.6" height="27.58" fill="#d55e00" />
 <rect x="738.4" y="326.07" width="5.6" height="202.86" fill="#d55e00" />
 <rect x="738.4" y="599.07" width="5.6" height="20.86" fill="#d55e00" />
@@ -118,6 +128,9 @@
 <rect x="178.4" y="543.07" width="5.6" height="62.86" fill="#009e73" />
 <rect x="178.4" y="676.07" width="5.6" height="97.58" fill="#009e73" />
 <rect x="387" y="662.07" width="14" height="41.86" fill="#ffdd00" stroke="#000000" stroke-dasharray="4 2"/>
+<rect x="268.07" y="760" width="41.86" height="14" fill="#ffdd00" stroke="#000000" stroke-dasharray="4 2"/>
+<rect x="471.07" y="354" width="41.86" height="14" fill="#ffdd00" stroke="#000000" stroke-dasharray="4 2"/>
+<rect x="828" y="606.07" width="28" height="41.86" fill="#ffdd00" stroke="#000000" stroke-dasharray="4 2"/>
 <rect x="898" y="424" width="28" height="28" fill="#1a4fd0" stroke="#000000"/>
 <rect x="898" y="480" width="28" height="28" fill="#1a4fd0" stroke="#000000"/>
 <rect x="898" y="536" width="28" height="28" fill="#1a4fd0" stroke="#000000"/>
@@ -198,13 +211,28 @@
 <text x="674" y="759.2" font-size="12" text-anchor="middle">orange, 20 wide</text>
 <text x="128" y="559.9" font-size="14" text-anchor="middle" font-weight="bold">WEST HALL</text>
 <text x="128" y="577.2" font-size="12" text-anchor="middle">green, 16 wide</text>
-<text x="450" y="687.2" font-size="12" text-anchor="middle">low gap</text>
+<text x="366" y="687.2" font-size="12" text-anchor="middle" font-weight="bold">G1</text>
+<circle cx="422" cy="683" r="11" fill="#cc0077"/>
+<g fill="#ffffff">
+<text x="422" y="687.55" font-size="13" text-anchor="middle" font-weight="bold">1</text>
+</g>
+<text x="254.07" y="802.7" font-size="12" text-anchor="middle" font-weight="bold">G2</text>
+<circle cx="289" cy="798.5" r="11" fill="#cc0077"/>
+<g fill="#ffffff">
+<text x="289" y="803.05" font-size="13" text-anchor="middle" font-weight="bold">1</text>
+</g>
+<text x="457.07" y="396.7" font-size="12" text-anchor="middle" font-weight="bold">G3</text>
+<circle cx="492" cy="392.5" r="11" fill="#cc0077"/>
+<g fill="#ffffff">
+<text x="492" y="397.05" font-size="13" text-anchor="middle" font-weight="bold">1</text>
+</g>
+<text x="807" y="631.2" font-size="12" text-anchor="middle" font-weight="bold">G4</text>
+<circle cx="877" cy="627" r="11" fill="#cc0077"/>
+<g fill="#ffffff">
+<text x="877" y="631.55" font-size="13" text-anchor="middle" font-weight="bold">1</text>
+</g>
 <text x="114" y="813.2" font-size="12" text-anchor="middle" font-weight="bold">chaser</text>
 <text x="940" y="596.2" font-size="12" text-anchor="middle" font-weight="bold">students</text>
-<circle cx="422" cy="718" r="11" fill="#cc0077"/>
-<g fill="#ffffff">
-<text x="422" y="722.55" font-size="13" text-anchor="middle" font-weight="bold">1</text>
-</g>
 <circle cx="800" cy="564" r="11" fill="#cc0077"/>
 <g fill="#ffffff">
 <text x="800" y="568.55" font-size="13" text-anchor="middle" font-weight="bold">2</text>
@@ -273,52 +301,53 @@
 <rect x="1079" y="137" width="24" height="14" fill="#8fd3ff" stroke="#005a8c"/>
 <text x="1111" y="148.2" font-size="12" text-anchor="start">Window: see through, not walk</text>
 <rect x="1079" y="161" width="24" height="14" fill="#ffdd00" stroke="#000000" stroke-dasharray="4 2"/>
-<text x="1111" y="172.2" font-size="12" text-anchor="start">Low gap: slide under only</text>
-<rect x="1079" y="185" width="24" height="14" fill="#b08d63" stroke="#000000"/>
-<text x="1111" y="196.2" font-size="12" text-anchor="start">Table</text>
-<rect x="1079" y="209" width="24" height="14" fill="#878c91" stroke="#000000"/>
-<text x="1111" y="220.2" font-size="12" text-anchor="start">Lockers (in halls: hall colour)</text>
-<circle cx="1091" cy="240" r="4" fill="#000000" stroke="#ffffff"/>
-<text x="1111" y="244.2" font-size="12" text-anchor="start">Locker task point</text>
-<path d="M1091 258 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
-<text x="1111" y="268.2" font-size="12" text-anchor="start">Task spot</text>
-<rect x="1079" y="281" width="24" height="14" fill="#1a4fd0" stroke="#000000"/>
-<text x="1111" y="292.2" font-size="12" text-anchor="start">Student spawn</text>
-<path d="M1091 301 l11 19 h-22 z" fill="#c00000" stroke="#000000"/>
-<text x="1111" y="316.2" font-size="12" text-anchor="start">Chaser spawn (faces north)</text>
-<text x="1077" y="355.25" font-size="15" text-anchor="start" font-weight="bold">Hall colour bands</text>
-<rect x="1079" y="369" width="24" height="14" fill="#0072b2" stroke="#000000"/>
-<text x="1111" y="380.2" font-size="12" text-anchor="start">North hall: blue</text>
-<rect x="1079" y="393" width="24" height="14" fill="#d55e00" stroke="#000000"/>
-<text x="1111" y="404.2" font-size="12" text-anchor="start">East hall: orange</text>
-<rect x="1079" y="417" width="24" height="14" fill="#f0e442" stroke="#000000"/>
-<text x="1111" y="428.2" font-size="12" text-anchor="start">South hall: yellow</text>
-<rect x="1079" y="441" width="24" height="14" fill="#009e73" stroke="#000000"/>
-<text x="1111" y="452.2" font-size="12" text-anchor="start">West hall: green</text>
-<text x="1077" y="491.25" font-size="15" text-anchor="start" font-weight="bold">Juke spots</text>
-<circle cx="1091" cy="512" r="11" fill="#cc0077"/>
+<text x="1111" y="172.2" font-size="12" text-anchor="start">Low gaps G1 to G4: need sliding,</text>
+<text x="1111" y="187.2" font-size="12" text-anchor="start">which is not built yet</text>
+<rect x="1079" y="197" width="24" height="14" fill="#b08d63" stroke="#000000"/>
+<text x="1111" y="208.2" font-size="12" text-anchor="start">Table</text>
+<rect x="1079" y="221" width="24" height="14" fill="#878c91" stroke="#000000"/>
+<text x="1111" y="232.2" font-size="12" text-anchor="start">Lockers (in halls: hall colour)</text>
+<circle cx="1091" cy="252" r="4" fill="#000000" stroke="#ffffff"/>
+<text x="1111" y="256.2" font-size="12" text-anchor="start">Locker task point</text>
+<path d="M1091 270 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+<text x="1111" y="280.2" font-size="12" text-anchor="start">Task spot</text>
+<rect x="1079" y="293" width="24" height="14" fill="#1a4fd0" stroke="#000000"/>
+<text x="1111" y="304.2" font-size="12" text-anchor="start">Student spawn</text>
+<path d="M1091 313 l11 19 h-22 z" fill="#c00000" stroke="#000000"/>
+<text x="1111" y="328.2" font-size="12" text-anchor="start">Chaser spawn (faces north)</text>
+<text x="1077" y="367.25" font-size="15" text-anchor="start" font-weight="bold">Hall colour bands</text>
+<rect x="1079" y="381" width="24" height="14" fill="#0072b2" stroke="#000000"/>
+<text x="1111" y="392.2" font-size="12" text-anchor="start">North hall: blue</text>
+<rect x="1079" y="405" width="24" height="14" fill="#d55e00" stroke="#000000"/>
+<text x="1111" y="416.2" font-size="12" text-anchor="start">East hall: orange</text>
+<rect x="1079" y="429" width="24" height="14" fill="#f0e442" stroke="#000000"/>
+<text x="1111" y="440.2" font-size="12" text-anchor="start">South hall: yellow</text>
+<rect x="1079" y="453" width="24" height="14" fill="#009e73" stroke="#000000"/>
+<text x="1111" y="464.2" font-size="12" text-anchor="start">West hall: green</text>
+<text x="1077" y="503.25" font-size="15" text-anchor="start" font-weight="bold">Juke spots</text>
+<circle cx="1091" cy="524" r="11" fill="#cc0077"/>
 <g fill="#ffffff">
-<text x="1091" y="516.55" font-size="13" text-anchor="middle" font-weight="bold">1</text>
+<text x="1091" y="528.55" font-size="13" text-anchor="middle" font-weight="bold">1</text>
 </g>
-<text x="1111" y="516.2" font-size="12" text-anchor="start">A to B through the low gap</text>
-<circle cx="1091" cy="536" r="11" fill="#cc0077"/>
+<text x="1111" y="528.2" font-size="12" text-anchor="start">Slide through a low gap</text>
+<circle cx="1091" cy="548" r="11" fill="#cc0077"/>
 <g fill="#ffffff">
-<text x="1091" y="540.55" font-size="13" text-anchor="middle" font-weight="bold">2</text>
+<text x="1091" y="552.55" font-size="13" text-anchor="middle" font-weight="bold">2</text>
 </g>
-<text x="1111" y="540.2" font-size="12" text-anchor="start">Around the locker room divider</text>
-<circle cx="1091" cy="560" r="11" fill="#cc0077"/>
+<text x="1111" y="552.2" font-size="12" text-anchor="start">Around the locker room divider</text>
+<circle cx="1091" cy="572" r="11" fill="#cc0077"/>
 <g fill="#ffffff">
-<text x="1091" y="564.55" font-size="13" text-anchor="middle" font-weight="bold">3</text>
+<text x="1091" y="576.55" font-size="13" text-anchor="middle" font-weight="bold">3</text>
 </g>
-<text x="1111" y="564.2" font-size="12" text-anchor="start">In one doorway, out the other</text>
-<circle cx="1091" cy="584" r="11" fill="#cc0077"/>
+<text x="1111" y="576.2" font-size="12" text-anchor="start">In one doorway, out the other</text>
+<circle cx="1091" cy="596" r="11" fill="#cc0077"/>
 <g fill="#ffffff">
-<text x="1091" y="588.55" font-size="13" text-anchor="middle" font-weight="bold">4</text>
+<text x="1091" y="600.55" font-size="13" text-anchor="middle" font-weight="bold">4</text>
 </g>
-<text x="1111" y="588.2" font-size="12" text-anchor="start">Around the table pairs</text>
-<circle cx="1091" cy="608" r="11" fill="#cc0077"/>
+<text x="1111" y="600.2" font-size="12" text-anchor="start">Around the table pairs</text>
+<circle cx="1091" cy="620" r="11" fill="#cc0077"/>
 <g fill="#ffffff">
-<text x="1091" y="612.55" font-size="13" text-anchor="middle" font-weight="bold">5</text>
+<text x="1091" y="624.55" font-size="13" text-anchor="middle" font-weight="bold">5</text>
 </g>
-<text x="1111" y="612.2" font-size="12" text-anchor="start">Hallway corners</text>
+<text x="1111" y="624.2" font-size="12" text-anchor="start">Hallway corners</text>
 </svg>
