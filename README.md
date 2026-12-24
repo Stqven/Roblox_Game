@@ -15,6 +15,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `src/shared` | ReplicatedStorage > Shared |
 | `map` (generated) | Workspace > Map |
 | `default.project.json` | Maps the folders above, plus the baseplate |
+| `tests` with `test.project.json` | Test-only scripts, never published |
 
 ## Deploy setup
 
