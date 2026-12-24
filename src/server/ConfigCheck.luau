@@ -74,6 +74,10 @@ local expected: { [string]: { [string]: string } } = {
 		PairCooldown = "number",
 		HardDropHeight = "number",
 	},
+	Body = {
+		Diameter = "number",
+		Clearance = "number",
+	},
 	Vision = {
 		TunnelAngle = "number",
 		NoiseAngle = "number",
