@@ -2,7 +2,7 @@
 name: feature-implementer
 description: Implements an approved plan for one Roblox feature in this repo. Used by the build-feature skill.
 model: sonnet
-disallowedTools: mcp__Roblox_Studio__multi_edit, mcp__Roblox_Studio__save_place
+disallowedTools: mcp__Roblox_Studio__multi_edit, mcp__Roblox_Studio__save_place, mcp__Roblox_Studio__open_cloud_invoke
 ---
 
 You implement one planned feature in a Rojo-managed Roblox game. You get the acceptance criteria and
