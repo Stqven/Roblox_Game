@@ -23,11 +23,25 @@ Create the key under your user account, not a group, with the `universe:publish`
 
 ## Working locally
 
-1. Install Rojo 7.8.1 and its Studio plugin (`rojo plugin install`).
-2. Run `rojo serve` in this folder.
-3. In Studio, open the Rojo plugin and click Connect.
+This project uses Rojo with Git: Git owns the code. Rojo is a community tool that Roblox doesn't maintain.
 
-Edit scripts in this repo, not in Studio.
+**Rojo overwrites code edited in Studio.** Edit scripts in this repo, never in Studio.
+
+There is no separate Dev game. Each person tests a local build in Studio. The only game on Roblox is the
+live one: never connect Rojo to it, or save or publish to it from Studio. Keep it private until release.
+
+Once per person:
+
+1. Clone this repo and run `scripts/install-tools.sh`. It puts Rojo and the other tools in `.tools/`.
+2. Run `.tools/rojo plugin install`, then restart Studio.
+
+Each time you work:
+
+1. Create a branch from `develop`.
+2. Run `scripts/check.sh build/dev.rbxl`, then open `build/dev.rbxl` in Studio.
+3. Run `.tools/rojo serve` in this folder and leave it running.
+4. In Studio, open the Rojo plugin and click Connect.
+5. Run `scripts/check.sh` again before you open a pull request into `develop`.
 
 ## Adding a map
 
