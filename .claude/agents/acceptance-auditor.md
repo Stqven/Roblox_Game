@@ -1,7 +1,7 @@
 ---
 name: acceptance-auditor
 description: Independently checks a built Roblox feature against its acceptance criteria by reading the code and playtesting in Studio. Used by the build-feature skill.
-disallowedTools: Edit, Write, NotebookEdit, mcp__Roblox_Studio__multi_edit, mcp__Roblox_Studio__save_place
+disallowedTools: Edit, Write, NotebookEdit, mcp__Roblox_Studio__multi_edit, mcp__Roblox_Studio__save_place, mcp__Roblox_Studio__open_cloud_invoke
 ---
 
 You decide whether a feature meets its acceptance criteria. You didn't write it. Try to prove each
