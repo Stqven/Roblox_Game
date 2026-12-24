@@ -250,6 +250,15 @@ CONTACTS = [
 ]
 
 
+# Solid pieces whose label in measured() has another name. Written out apart from the layout, so
+# that a new piece with no label is noticed.
+SHARE_A_LABEL = """
+    LowGapBar Corner_West Corner_North Corner_InnerVertical Corner_InnerHorizontal
+    UTurn_West UTurn_East UTurn_North UTurn_Divider Hallway_West Hallway_Middle Hallway_East
+    PairWall_West PairWall_East
+""".split()
+
+
 def shown(*values):
     """One number as a label writes it. Values that should agree but don't are all written."""
     return "/".join(str(v) for v in sorted({number(v) for v in values}))
@@ -427,6 +436,10 @@ def check_parts(model, floor, config):
             fail("%s stands in the walk test lane" % name)
 
     want = measured(boxes)
+    for name in solids:
+        # The stairs are counted by their names, and share one label.
+        if not (name in want or name in SHARE_A_LABEL or name.startswith("Stair_")):
+            fail("%s is solid, but no label covers it" % name)
     for name in sorted(set(want) | set(labels)):
         if name not in labels:
             fail("%s has no label" % name)
