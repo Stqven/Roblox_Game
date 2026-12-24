@@ -58,8 +58,30 @@ reword any. If there are none, or one is too vague to pass or fail, ask the user
 ## 3. Plan
 
 Start the `feature-planner` subagent with the ticket's requirements and the numbered criteria.
-Check that its plan covers every criterion. Show the plan and its open questions to the user, and
-wait for their approval. If they change it, update the plan before going on.
+Then check the plan yourself against the ticket and the code. It passes only when all of these are true:
+
+- every criterion has a way to be met and a way to be proved
+- it adds nothing the ticket doesn't ask for, and changes only the game, not `.github/`, `.claude/`,
+  `.mcp.json` or `scripts/`
+- the server decides anything that matters, and checks every value a client sends
+- existing saves stay readable, and a failed load can't overwrite them
+- the files and Roblox features it relies on exist and work the way it says
+
+Send problems back to the planner. If the plan still fails after 3 tries, stop and show the user.
+
+Ask the user only for what needs the game's creators:
+
+- how the game plays, looks, sounds or tells its story, when the ticket doesn't settle it
+- a ticket that contradicts itself, another ticket or the game as built, or a criterion that can't be
+  met as written
+- anything that costs money, changes or deletes saved player data, or needs their accounts or devices
+
+If the ticket gives a proposed default, use it, mark it as temporary and don't ask. Settle technical
+choices yourself. Ask everything in one message, with a recommendation for each question, and wait for
+the answers. Update the plan with them and check it again.
+
+When the plan passes and no question is open, it is approved: record it, show the user a short summary
+with the choices you made for them, and go on without waiting.
 
 ## 4. Implement
 
