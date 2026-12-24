@@ -174,6 +174,10 @@ return table.freeze({
 		FallReturnTime = 2, -- s
 	}),
 
+	Network = table.freeze({
+		MaxCallsPerSecond = 10, -- calls/s per player per remote, TEMPORARY
+	}),
+
 	Debug = table.freeze({
 		FreeChaserSprint = true, -- true until chasing exists
 		LookBackTest = false, -- true only in playtest 2, TEMPORARY
