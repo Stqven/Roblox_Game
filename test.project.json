@@ -1,0 +1,55 @@
+{
+  "name": "Roblox_Game_Test",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$attributes": {
+        "RoundSpeed": 60,
+        "RoundMinPlayers": 1
+      },
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1024,
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea"
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Color": [0.388, 0.373, 0.384],
+          "CFrame": [102, -8, 102, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Size": [512, 16, 512]
+        }
+      },
+      "Map": {
+        "$path": "map"
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "RoundTest": {
+        "$path": "tests/round/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        },
+        "RoundTestClient": {
+          "$path": "tests/round/client"
+        }
+      }
+    }
+  }
+}

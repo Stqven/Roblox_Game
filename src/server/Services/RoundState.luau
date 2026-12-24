@@ -10,12 +10,22 @@ folder.Name = "RoundState"
 -- Only counts up, so an id is never reused in a server.
 local lastId = 0
 
+-- The states each state may change to. Changing to the current state is not allowed.
+local allowed: { [string]: { string } } = {
+	Waiting = { "Intermission" },
+	Intermission = { "Preparing", "Waiting" },
+	Preparing = { "Playing" },
+	Playing = { "Results" },
+	Results = { "Waiting" },
+}
+
 function RoundState.start()
-	folder:SetAttribute("State", "")
+	folder:SetAttribute("State", "Waiting")
 	folder:SetAttribute("RoundId", 0)
 	folder:SetAttribute("EndTime", 0)
 	folder:SetAttribute("Winner", "")
 	folder:SetAttribute("Reason", "")
+	folder:SetAttribute("Survivors", 0)
 	folder.Parent = ReplicatedStorage
 end
 
@@ -24,25 +34,43 @@ function RoundState.getId(): number
 	return (folder:GetAttribute("RoundId") or 0) :: any
 end
 
+function RoundState.getState(): string
+	return (folder:GetAttribute("State") or "") :: any
+end
+
+function RoundState.getEndTime(): number
+	return (folder:GetAttribute("EndTime") or 0) :: any
+end
+
 function RoundState.openRound(): number
 	lastId += 1
 	folder:SetAttribute("Winner", "")
 	folder:SetAttribute("Reason", "")
+	folder:SetAttribute("Survivors", 0)
 	folder:SetAttribute("RoundId", lastId)
 	return lastId
 end
 
-function RoundState.closeRound(winner: string, reason: string)
+function RoundState.closeRound(winner: string, reason: string, survivors: number)
 	-- First, so messages for this round are refused from here on.
 	folder:SetAttribute("RoundId", 0)
 	folder:SetAttribute("Winner", winner)
 	folder:SetAttribute("Reason", reason)
+	folder:SetAttribute("Survivors", survivors)
 end
 
 -- endTime is on the Workspace:GetServerTimeNow() clock, which clients share.
-function RoundState.setState(state: string, endTime: number)
+-- Returns false, and changes nothing, if the current state may not change to this one.
+function RoundState.setState(state: string, endTime: number): boolean
+	local current = RoundState.getState()
+	local nextStates = allowed[current]
+	if not nextStates or not table.find(nextStates, state) then
+		warn(`Refused round state change from {current} to {state}`)
+		return false
+	end
 	folder:SetAttribute("State", state)
 	folder:SetAttribute("EndTime", endTime)
+	return true
 end
 
 return RoundState
