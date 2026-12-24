@@ -15,6 +15,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `src/shared` | ReplicatedStorage > Shared |
 | `map` (generated) | Workspace > Map |
 | `default.project.json` | Maps the folders above, plus the baseplate |
+| `gym.project.json` | The movement test gym, a local test place |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 
 ## Deploy setup
@@ -43,6 +44,20 @@ Each time you work:
 3. Run `.tools/rojo serve` in this folder and leave it running.
 4. In Studio, open the Rojo plugin and click Connect.
 5. Run `scripts/check.sh` again before you open a pull request into `develop`.
+
+## Movement test gym
+
+A local test place with labelled pieces and a movement readout. Never publish it or save it to
+Roblox. Run `scripts/install-tools.sh` once, then on a Mac:
+
+```
+.tools/rojo build gym.project.json --output build/gym.rbxl && open build/gym.rbxl
+```
+
+On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio.
+
+To change it, edit the layout at the top of `tools/map/build_gym.py` and run
+`python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
 
 ## Changing the map
 
