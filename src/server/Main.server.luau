@@ -8,5 +8,13 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 ConfigCheck.run(GameConfig)
 
 local DataService = require(script.Parent.Services.DataService)
+local PlayerState = require(script.Parent.Services.PlayerState)
+local RateLimiter = require(script.Parent.RateLimiter)
+local RemoteGuard = require(script.Parent.Services.RemoteGuard)
+local RoundState = require(script.Parent.Services.RoundState)
 
+PlayerState.start()
+RoundState.start()
+RateLimiter.start()
+RemoteGuard.start()
 DataService.start()

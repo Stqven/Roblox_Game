@@ -148,6 +148,9 @@ local expected: { [string]: { [string]: string } } = {
 		LoadTimeout = "number",
 		FallReturnTime = "number",
 	},
+	Network = {
+		MaxCallsPerSecond = "number",
+	},
 	Debug = {
 		FreeChaserSprint = "boolean",
 		LookBackTest = "boolean",
