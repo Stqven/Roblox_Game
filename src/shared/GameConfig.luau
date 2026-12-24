@@ -1,0 +1,181 @@
+-- Every tuning value in the game. The server and clients read this same module, and the server
+-- never accepts one of these numbers from a client. Clients can read it, so never put secrets here.
+--
+-- Marks on values:
+--   SET        decided
+--   SUGGESTED  suggested earlier, never confirmed
+--   TEMPORARY  proposed default, still awaiting a decision
+-- Unmarked values are starting values to tune in playtest.
+--
+-- A new or removed key must also be changed in src/server/ConfigCheck.luau.
+return table.freeze({
+	Data = table.freeze({
+		StartingCoins = 0,
+		AutosaveSeconds = 120, -- s
+	}),
+
+	Round = table.freeze({
+		Duration = 180, -- s, SET
+		Intermission = 15, -- s
+		Preparing = 5, -- s
+		Results = 8, -- s
+		MinPlayers = 3, -- players, TEMPORARY
+		MaxPlayers = 6, -- players, SET
+	}),
+
+	Student = table.freeze({
+		WalkSpeed = 14, -- studs/s
+		SprintSpeed = 24, -- studs/s
+		SprintBuildTime = 1.5, -- s, SUGGESTED
+		SlowdownTime = 0.3, -- s
+	}),
+
+	Chaser = table.freeze({
+		WalkSpeed = 10, -- studs/s
+		QuietSpeed = 7, -- studs/s
+		NoiseSpeed = 16, -- studs/s
+		ChaseSpeed = 27, -- studs/s
+		ChaseMemory = 3, -- s
+	}),
+
+	Movement = table.freeze({
+		JumpHeight = 7.2, -- studs
+		HardSpeedCap = 40, -- studs/s
+		SharpTurnAngle = 100, -- degrees
+		SharpTurnWindow = 0.3, -- s
+		SharpTurnKeep = 0.5,
+	}),
+
+	Stamina = table.freeze({
+		Max = 100, -- points
+		StudentDrain = 20, -- points/s
+		ChaserDrain = 14, -- points/s
+		RecoverRate = 15, -- points/s
+		RecoverDelay = 1, -- s
+		RestartMinimum = 25, -- points
+	}),
+
+	Slide = table.freeze({
+		Duration = 1, -- s, SUGGESTED
+		StartSpeed = 28, -- studs/s
+		EndSpeed = 24, -- studs/s
+		MinEntrySpeed = 22, -- studs/s
+		StandUpTime = 0.4, -- s, SUGGESTED
+		Cooldown = 0.5, -- s
+		StaminaCost = 15, -- points, TEMPORARY
+		GapHeight = 3.5, -- studs
+		SteerRate = 45, -- degrees/s
+	}),
+
+	Wall = table.freeze({
+		RunTime = 1.2, -- s
+		MinSpeed = 15, -- studs/s
+		SinkSpeed = 2, -- studs/s
+		DetectRange = 2.5, -- studs
+		MaxLean = 15, -- degrees
+		JumpGrace = 0.15, -- s
+		JumpUp = 50, -- studs/s
+		JumpAway = 28, -- studs/s
+		MaxJumps = 2, -- jumps
+		RunCost = 10, -- points, TEMPORARY
+		JumpCost = 10, -- points, TEMPORARY
+	}),
+
+	Fall = table.freeze({
+		CrashSpeed = 22, -- studs/s
+		CrashAngle = 30, -- degrees
+		KnockdownTime = 1.5, -- s
+		PairCooldown = 3, -- s
+		HardDropHeight = 14, -- studs
+	}),
+
+	-- Angles are total horizontal angles.
+	Vision = table.freeze({
+		TunnelAngle = 50, -- degrees
+		NoiseAngle = 75, -- degrees
+		FullAngle = 100, -- degrees
+		TunnelRange = 60, -- studs
+		NoiseRange = 60, -- studs
+		FullRange = 90, -- studs
+		ChecksPerSecond = 10, -- times/s
+		SpotTime = 0.2, -- s
+		SpawnProtection = 2, -- s
+	}),
+
+	-- First-person view. These change only what a player sees, never speed, reach or hit shape.
+	View = table.freeze({
+		FieldOfView = 70, -- degrees
+		SprintViewAdd = 5, -- degrees
+		StandEyeHeight = 4.5, -- studs above the floor
+		SlideEyeHeight = 2, -- studs above the floor
+		GroundEyeHeight = 1.5, -- studs above the floor
+		EyeMoveTime = 0.1, -- s
+		WallTilt = 6, -- degrees
+		BobHeight = 0.1, -- studs
+		ShakeMax = 0.1, -- studs
+		FaceTurnTime = 0.3, -- s, TEMPORARY
+	}),
+
+	Grab = table.freeze({
+		Cooldown = 1, -- s, SET
+		WindUp = 0.2, -- s
+		ActiveTime = 0.15, -- s
+		Reach = 7, -- studs
+		HalfAngle = 35, -- degrees
+		LagTolerance = 1, -- studs
+		TurnLimit = 180, -- degrees/s
+		WarningRadius = 20, -- studs
+	}),
+
+	Finisher = table.freeze({
+		PressDelay = 0.4, -- s
+		AutoTime = 3, -- s, TEMPORARY
+		Duration = 1.5, -- s
+		SoundRadius = 50, -- studs
+		DarkTime = 0.5, -- s
+	}),
+
+	Noise = table.freeze({
+		MistakeRadius = 70, -- studs
+		CrashRadius = 50, -- studs
+		HardFallRadius = 65, -- studs
+		StayingDownRadius = 35, -- studs
+		RepeatDelay = 2, -- s
+		StayingDownRepeat = 1, -- s
+		EffectTime = 4, -- s
+		MarkerOffset = 5, -- studs
+	}),
+
+	Sound = table.freeze({
+		WalkRadius = 60, -- studs
+		RunRadius = 85, -- studs
+		VoiceRadius = 50, -- studs
+	}),
+
+	Sighting = table.freeze({
+		Range = 100, -- studs
+		FacingAngle = 100, -- degrees
+		UpdatesPerSecond = 5, -- times/s
+		SpotTime = 0.2, -- s
+	}),
+
+	Tasks = table.freeze({
+		PerStudent = 2, -- tasks, TEMPORARY
+		PickupHold = 0.5, -- s
+		LockerHold = 1, -- s
+		TrayHold = 1, -- s, TEMPORARY
+		PapersPerRoom = 3, -- papers, TEMPORARY
+	}),
+
+	Spawn = table.freeze({
+		StudentZones = 4, -- zones
+		ChaserDistance = 120, -- studs
+		LoadTimeout = 10, -- s
+		FallReturnTime = 2, -- s
+	}),
+
+	Debug = table.freeze({
+		FreeChaserSprint = true, -- true until chasing exists
+		LookBackTest = false, -- true only in playtest 2, TEMPORARY
+	}),
+})
