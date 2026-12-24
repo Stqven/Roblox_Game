@@ -3,7 +3,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local DataService = {}
 
@@ -45,7 +45,7 @@ end
 local function onPlayerAdded(player: Player)
 	local coins = Instance.new("IntValue")
 	coins.Name = "Coins"
-	coins.Value = Config.StartingCoins
+	coins.Value = GameConfig.Data.StartingCoins
 
 	local dataStore = store
 	if dataStore then
@@ -107,7 +107,7 @@ function DataService.start()
 
 	task.spawn(function()
 		while true do
-			task.wait(Config.AutosaveSeconds)
+			task.wait(GameConfig.Data.AutosaveSeconds)
 			for _, player in Players:GetPlayers() do
 				task.spawn(save, player)
 			end
