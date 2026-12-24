@@ -42,6 +42,9 @@ reword any. If there are none, or one is too vague to pass or fail, ask the user
 - The working tree must be clean, unless this is a resumed run on the ticket's own branch. If it
   isn't, stop and ask.
 - `git fetch origin`, then create `feature/<KEY>-<short-name>` from `origin/develop`.
+- Move the ticket to `In Progress` in Jira, on a resumed run too, if it is still in `To Do`. Change
+  only this ticket, not its parent or linked tickets. If the move fails, tell the user and carry on.
+  Leave any later status to the user.
 - Check that Studio can be used for the playtest, and tell the user now if it can't:
   - No Roblox Studio tools at all: the `Roblox_Studio` server is off for this project. Ask the user to
     turn it on and start a new session. It is listed in `disabledMcpjsonServers` in
