@@ -31,7 +31,7 @@ Edit scripts in this repo, not in Studio.
 
 ## Changing the map
 
-The files in `map` and the picture in `docs/maps/small-school.svg` are generated. Don't edit them.
+The files in `map` and the picture in `docs/maps/school.svg` are generated. Don't edit them.
 
 1. Edit the layout at the top of `tools/map/build_map.py`.
 2. Run `python3 tools/map/build_map.py`. It checks the generated parts and writes nothing if a check fails.
