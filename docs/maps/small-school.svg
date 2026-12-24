@@ -16,21 +16,32 @@
 <rect x="58" y="424" width="14" height="252" fill="#444444" />
 <rect x="58" y="760" width="14" height="140" fill="#444444" />
 <rect x="72" y="200" width="14" height="14" fill="#444444" />
-<rect x="170" y="200" width="70" height="14" fill="#444444" />
-<rect x="310" y="200" width="28" height="14" fill="#444444" />
-<rect x="394" y="200" width="21" height="14" fill="#444444" />
-<rect x="485" y="200" width="91" height="14" fill="#444444" />
+<rect x="170" y="200" width="56" height="14" fill="#444444" />
+<rect x="226" y="200" width="14" height="14" fill="#444444" />
+<rect x="310" y="200" width="14" height="14" fill="#444444" />
+<rect x="324" y="200" width="14" height="14" fill="#444444" />
+<rect x="394" y="200" width="7" height="14" fill="#444444" />
+<rect x="401" y="200" width="14" height="14" fill="#444444" />
+<rect x="485" y="200" width="14" height="14" fill="#444444" />
+<rect x="499" y="200" width="77" height="14" fill="#444444" />
 <rect x="660" y="200" width="98" height="14" fill="#444444" />
 <rect x="72" y="886" width="14" height="14" fill="#444444" />
-<rect x="170" y="886" width="77" height="14" fill="#444444" />
-<rect x="317" y="886" width="28" height="14" fill="#444444" />
-<rect x="401" y="886" width="21" height="14" fill="#444444" />
-<rect x="492" y="886" width="84" height="14" fill="#444444" />
+<rect x="170" y="886" width="63" height="14" fill="#444444" />
+<rect x="233" y="886" width="14" height="14" fill="#444444" />
+<rect x="317" y="886" width="14" height="14" fill="#444444" />
+<rect x="331" y="886" width="14" height="14" fill="#444444" />
+<rect x="401" y="886" width="7" height="14" fill="#444444" />
+<rect x="408" y="886" width="14" height="14" fill="#444444" />
+<rect x="492" y="886" width="14" height="14" fill="#444444" />
+<rect x="506" y="886" width="70" height="14" fill="#444444" />
 <rect x="660" y="886" width="98" height="14" fill="#444444" />
 <rect x="744" y="214" width="14" height="28" fill="#444444" />
-<rect x="744" y="326" width="14" height="203" fill="#444444" />
-<rect x="744" y="599" width="14" height="21" fill="#444444" />
-<rect x="744" y="690" width="14" height="84" fill="#444444" />
+<rect x="744" y="326" width="14" height="189" fill="#444444" />
+<rect x="744" y="515" width="14" height="14" fill="#444444" />
+<rect x="744" y="599" width="14" height="10.5" fill="#444444" />
+<rect x="744" y="609.5" width="14" height="10.5" fill="#444444" />
+<rect x="744" y="690" width="14" height="14" fill="#444444" />
+<rect x="744" y="704" width="14" height="70" fill="#444444" />
 <rect x="744" y="858" width="14" height="28" fill="#444444" />
 <rect x="212" y="74" width="14" height="126" fill="#444444" />
 <rect x="506" y="74" width="14" height="126" fill="#444444" />
@@ -48,13 +59,21 @@
 <rect x="268" y="760" width="42" height="14" fill="#444444" />
 <rect x="310" y="760" width="294" height="14" fill="#444444" />
 <rect x="184" y="368" width="14" height="28" fill="#444444" />
-<rect x="184" y="452" width="14" height="21" fill="#444444" />
-<rect x="184" y="543" width="14" height="63" fill="#444444" />
-<rect x="184" y="676" width="14" height="84" fill="#444444" />
-<rect x="590" y="368" width="14" height="21" fill="#444444" />
-<rect x="590" y="459" width="14" height="42" fill="#444444" />
-<rect x="590" y="557" width="14" height="21" fill="#444444" />
-<rect x="590" y="648" width="14" height="112" fill="#444444" />
+<rect x="184" y="452" width="14" height="7" fill="#444444" />
+<rect x="184" y="459" width="14" height="14" fill="#444444" />
+<rect x="184" y="543" width="14" height="14" fill="#444444" />
+<rect x="184" y="557" width="14" height="35" fill="#444444" />
+<rect x="184" y="592" width="14" height="14" fill="#444444" />
+<rect x="184" y="676" width="14" height="14" fill="#444444" />
+<rect x="184" y="690" width="14" height="70" fill="#444444" />
+<rect x="590" y="368" width="14" height="7" fill="#444444" />
+<rect x="590" y="375" width="14" height="14" fill="#444444" />
+<rect x="590" y="459" width="14" height="14" fill="#444444" />
+<rect x="590" y="473" width="14" height="28" fill="#444444" />
+<rect x="590" y="557" width="14" height="7" fill="#444444" />
+<rect x="590" y="564" width="14" height="14" fill="#444444" />
+<rect x="590" y="648" width="14" height="14" fill="#444444" />
+<rect x="590" y="662" width="14" height="98" fill="#444444" />
 <rect x="387" y="368" width="14" height="294" fill="#444444" />
 <rect x="387" y="662" width="14" height="42" fill="#444444" />
 <rect x="387" y="704" width="14" height="56" fill="#444444" />
@@ -99,18 +118,18 @@
 <rect x="394.07" y="214" width="20.86" height="5.6" fill="#0072b2" />
 <rect x="485.07" y="214" width="90.86" height="5.6" fill="#0072b2" />
 <rect x="660.07" y="214" width="83.86" height="5.6" fill="#0072b2" />
-<rect x="183.65" y="348.4" width="287.28" height="5.6" fill="#0072b2" />
-<rect x="470.93" y="348.4" width="42.14" height="5.6" fill="#0072b2" />
-<rect x="513.07" y="348.4" width="91.28" height="5.6" fill="#0072b2" />
+<rect x="183.65" y="348.4" width="285.6" height="5.6" fill="#0072b2" />
+<rect x="469.25" y="348.4" width="45.5" height="5.6" fill="#0072b2" />
+<rect x="514.75" y="348.4" width="89.6" height="5.6" fill="#0072b2" />
 <rect x="72.07" y="880.4" width="13.86" height="5.6" fill="#f0e442" />
 <rect x="170.07" y="880.4" width="76.86" height="5.6" fill="#f0e442" />
 <rect x="317.07" y="880.4" width="27.86" height="5.6" fill="#f0e442" />
 <rect x="401.07" y="880.4" width="20.86" height="5.6" fill="#f0e442" />
 <rect x="492.07" y="880.4" width="83.86" height="5.6" fill="#f0e442" />
 <rect x="660.07" y="880.4" width="83.86" height="5.6" fill="#f0e442" />
-<rect x="183.65" y="774" width="84.28" height="5.6" fill="#f0e442" />
-<rect x="267.93" y="774" width="42.14" height="5.6" fill="#f0e442" />
-<rect x="310.07" y="774" width="294.28" height="5.6" fill="#f0e442" />
+<rect x="183.65" y="774" width="82.6" height="5.6" fill="#f0e442" />
+<rect x="266.25" y="774" width="45.5" height="5.6" fill="#f0e442" />
+<rect x="311.75" y="774" width="292.6" height="5.6" fill="#f0e442" />
 <rect x="738.4" y="214.35" width="5.6" height="27.58" fill="#d55e00" />
 <rect x="738.4" y="326.07" width="5.6" height="202.86" fill="#d55e00" />
 <rect x="738.4" y="599.07" width="5.6" height="20.86" fill="#d55e00" />
@@ -140,7 +159,7 @@
 <path d="M114 833 l11 19 h-22 z" fill="#c00000" stroke="#000000"/>
 <path d="M261 439 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
 <path d="M331 544 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
-<path d="M296 733 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+<path d="M338 733 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
 <path d="M457 439 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
 <path d="M527 544 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
 <path d="M492 733 l6 6 -6 6 -6 -6 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>

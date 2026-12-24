@@ -1,6 +1,6 @@
 .DS_Store
 .env
-# Built or saved place files (the map is committed as map.rbxm)
+# Built or saved place files (the map is generated into map/)
 *.rbxl
 *.rbxlx
 *.rbxl.lock

@@ -10,6 +10,8 @@ The floor is y = 0. Edit the layout below and run this again; never edit the out
 
 import json
 import math
+import multiprocessing
+import os
 import re
 import sys
 from pathlib import Path
@@ -36,6 +38,12 @@ TABLE_HEIGHT = 3
 GAP_WIDTHS = (5, 6)
 GAP_RUN_UP = 8  # clear floor needed on each side of a low gap, to build up a slide
 BODY_HEIGHT = 5
+# A runner who clips a flat door jamb stops dead. Beside each door the pier's collision is therefore
+# cut back by JAMB_DEPTH at the jamb edge, sloping out to the wall face over JAMB_CHAMFER studs.
+# The first-person camera is 0.5 behind the body's front, so a deeper cut lets it into the wall.
+JAMB_CHAMFER = 2
+JAMB_DEPTH = 0.6
+GAP_EDGE = 0.25  # dark surround that sets a gap's yellow strip apart from the hall colour bands
 # Longest clear view, in studs. SIGHT_LIMIT is the rule. The two longer limits were accepted for
 # views that exist only because of the low gaps: a standing player looking down through them, and a
 # sliding player looking out under the walls. With the gaps closed, every view must keep to
@@ -153,7 +161,7 @@ HALL_FACES = [
 STUDENT_SPAWNS = [(x, 0.5, z) for x in (52, 60) for z in (-16, -8, 0)]
 CHASER_SPAWN = (-62, 0.5, 42)
 TASK_SPOTS = {
-    "A": [(-41, 4, -15), (-31, 4, 0), (-36, 4, 27)],
+    "A": [(-41, 4, -15), (-31, 4, 0), (-30, 4, 27)],
     "B": [(-13, 4, -15), (-3, 4, 0), (-8, 4, 27)],
     "C": [(-35, 4, 58), (-17, 4, 58), (-26, 4, 65)],
     "D": [(-35, 4, -58), (-17, 4, -58), (-26, 4, -65)],
@@ -167,8 +175,19 @@ LOCKER_COLOUR = (135, 140, 145)
 PANE_COLOUR = (200, 215, 220)
 PANE_TRANSPARENCY = 0.6
 STRIP_COLOUR = (255, 221, 0)
+EDGE_COLOUR = (25, 25, 25)
+SLIPPERY = {
+    "PhysicalProperties": {
+        "density": 0.7,
+        "friction": 0,
+        "elasticity": 0,
+        "frictionWeight": 100,
+        "elasticityWeight": 1,
+        "acousticAbsorption": 1,  # Rojo rejects the set without it
+    }
+}
 
-FILES = ("Walls", "Colours", "Lockers", "Tables", "Windows", "Roof", "Markers")
+FILES = ("Walls", "Collision", "Colours", "Lockers", "Tables", "Windows", "Roof", "Markers")
 
 
 def default_layout():
@@ -286,6 +305,93 @@ def gap_openings(layout, config, wall):
     return [(a, b, 0, config["gap_height"]) for _, name, a, b in layout["gaps"] if name == wall]
 
 
+def door_jambs(layout, wall, start, end):
+    """How the wall piece from start to end splits, if a door borders it, else None.
+
+    Returns (from, to, half core, depth, into) stretches, in order along the wall. Where depth is
+    zero the stretch is a plain wall. Where it is not, it is a jamb, at most JAMB_CHAMFER long,
+    that collides as a core box of that half thickness with a wedge on each face of it, rising from
+    nothing at the jamb edge to that depth. into points from the edge into the pier.
+    """
+    low = any(name == wall and b == start for name, a, b in layout["doors"])
+    high = any(name == wall and a == end for name, a, b in layout["doors"])
+    if not (low or high):
+        return None
+    # Two doors on a narrow pier share it, at the same slope.
+    length = min(JAMB_CHAMFER, (end - start) / (low + high))
+    rect = layout["walls"][wall]
+    half = min(rect[1] - rect[0], rect[3] - rect[2]) / 2
+    depth = JAMB_DEPTH * length / JAMB_CHAMFER
+    stretches = []
+    if low:
+        stretches.append((start, start + length, half - depth, depth, 1))
+    if high:
+        stretches.append((end - length, end, half - depth, depth, -1))
+    first, last = start + length * low, end - length * high
+    if last > first:
+        stretches.append((first, last, half, 0, 0))
+    return sorted(stretches)
+
+
+def collision_part(name, box, class_name="Part", rotation=None):
+    """An invisible frictionless part. rotation is (right, up, back), for a wedge."""
+    entry = part(
+        name,
+        box,
+        class_name=class_name,
+        CanQuery=False,
+        CanTouch=False,
+        CastShadow=False,
+        Transparency=1,
+        CustomPhysicalProperties=SLIPPERY,
+    )
+    if rotation:
+        entry["properties"]["CFrame"][3:] = [
+            number(axis[n]) for n in range(3) for axis in rotation
+        ]
+        size = entry["properties"]["Size"]
+        entry["properties"]["Size"] = [
+            number(sum(abs(axis[n]) * size[n] for n in range(3))) for axis in rotation
+        ]
+    return entry
+
+
+def build_collision(layout, config):
+    """Invisible collision for the piers beside doors."""
+    parts = []
+    for name, rect in layout["walls"].items():
+        along_x = runs_along(rect) == "x"
+        middle = (rect[2] + rect[3]) / 2 if along_x else (rect[0] + rect[1]) / 2
+
+        def area(start, end, y0, y1, near, far):
+            near, far = sorted((near, far))
+            if along_x:
+                return (start, end, y0, y1, near, far)
+            return (near, far, y0, y1, start, end)
+
+        openings = wall_openings(layout, name) + gap_openings(layout, config, name)
+        for index, (a, b, y0, y1) in enumerate(split_wall(rect, openings), 1):
+            stretches = door_jambs(layout, name, a, b) if y0 == 0 else None
+            jambs = [stretch for stretch in stretches or [] if stretch[3]]
+            for order, (start, end, core, depth, into) in enumerate(jambs, 1):
+                label = "Jamb_%s_%02d_%d" % (name, index, order)
+                box = area(start, end, y0, y1, middle - core, middle + core)
+                parts.append(collision_part(label, box))
+                for side, way in (("a", -1), ("b", 1)):
+                    face = middle + way * core
+                    box = area(start, end, y0, y1, face, face + way * depth)
+                    back = (into, 0, 0) if along_x else (0, 0, into)
+                    up = (0, 0, way) if along_x else (way, 0, 0)
+                    right = (
+                        up[1] * back[2] - up[2] * back[1],
+                        up[2] * back[0] - up[0] * back[2],
+                        up[0] * back[1] - up[1] * back[0],
+                    )
+                    rotation = (right, up, back)
+                    parts.append(collision_part(label + side, box, "WedgePart", rotation))
+    return parts
+
+
 def build_walls(layout, config):
     parts = []
     for name, rect in layout["walls"].items():
@@ -293,7 +399,16 @@ def build_walls(layout, config):
         openings += gap_openings(layout, config, name)
         for index, (a, b, y0, y1) in enumerate(split_wall(rect, openings), 1):
             label = "%s_%02d" % (name, index)
-            parts.append(part(label, column(span(rect, a, b), y0, y1), WALL_COLOUR))
+            stretches = door_jambs(layout, name, a, b) if y0 == 0 else None
+            stretches = stretches or [(a, b, 0, 0, 0)]
+            for order, (start, end, _, depth, _) in enumerate(stretches):
+                suffix = "abc"[order] if len(stretches) > 1 else ""
+                box = column(span(rect, start, end), y0, y1)
+                entry = part(label + suffix, box, WALL_COLOUR)
+                if depth:
+                    # Still seen and hit by rays, but its collision parts are what a body meets.
+                    entry["properties"]["CanCollide"] = False
+                parts.append(entry)
     for index, (hall, _, _, _, backing) in enumerate(layout["banks"], 1):
         parts.append(part("Backing_%s%d" % (hall, index), column(backing), WALL_COLOUR))
     parts.append(part("LockerDividerTop", column(DIVIDER, BANK_HEIGHT), WALL_COLOUR))
@@ -335,8 +450,9 @@ def build_colours(layout, config):
                 if not a < low < high < b:
                     split.append((a, b, bottom))
                     continue
-                left, right = low - INSET, high + INSET
-                split += [(a, left, bottom), (left, right, STRIP_TOP), (right, b, bottom)]
+                left, right = low - GAP_EDGE, high + GAP_EDGE
+                above = STRIP_TOP + GAP_EDGE
+                split += [(a, left, bottom), (left, right, above), (right, b, bottom)]
             pieces = split
         for index, (a, b, bottom) in enumerate(pieces, 1):
             label = "Band_%s_%s_%02d" % (hall, wall, index)
@@ -354,6 +470,14 @@ def build_colours(layout, config):
             box = band_box(axis, plane, a + INSET, b - INSET, bottom, STRIP_TOP)
             label = "GapStrip_%s_%s" % (name, side)
             parts.append(part(label, box, STRIP_COLOUR, solid=False, CastShadow=False))
+            for piece, start, end, y0, y1 in (
+                ("Low", a - GAP_EDGE, a + INSET, bottom, STRIP_TOP),
+                ("High", b - INSET, b + GAP_EDGE, bottom, STRIP_TOP),
+                ("Top", a - GAP_EDGE, b + GAP_EDGE, STRIP_TOP, STRIP_TOP + GAP_EDGE),
+            ):
+                box = band_box(axis, plane, start, end, y0, y1)
+                label = "GapEdge_%s_%s_%s" % (name, side, piece)
+                parts.append(part(label, box, EDGE_COLOUR, solid=False, CastShadow=False))
     return parts
 
 
@@ -441,6 +565,7 @@ def build_models(layout, config):
     """File name to the text of its .model.json, one part per line."""
     groups = {
         "Walls": build_walls(layout, config),
+        "Collision": build_collision(layout, config),
         "Colours": build_colours(layout, config),
         "Lockers": build_lockers(layout, config),
         "Tables": build_tables(),
@@ -479,16 +604,27 @@ class Box:
         self.name = entry["name"]
         self.class_name = entry["className"]
         self.props = props
-        self.low = [c - s / 2 for c, s in zip(centre, size)]
-        self.high = [c + s / 2 for c, s in zip(centre, size)]
+        frame = props["CFrame"][3:]
+        self.rotation = [frame[0:3], frame[3:6], frame[6:9]]
+        self.local_size = size
+        world = [sum(abs(self.rotation[n][k]) * size[k] for k in range(3)) for n in range(3)]
+        self.low = [c - s / 2 for c, s in zip(centre, world)]
+        self.high = [c + s / 2 for c, s in zip(centre, world)]
         self.centre = centre
-        self.size = size
+        self.size = world
         self.collides = props.get("CanCollide", True)
         self.transparency = props.get("Transparency", 0)
         self.tags = props.get("Tags", [])
 
     def contains(self, x, y, z):
-        return all(low < v < high for v, low, high in zip((x, y, z), self.low, self.high))
+        if not all(low < v < high for v, low, high in zip((x, y, z), self.low, self.high)):
+            return False
+        if self.class_name != "WedgePart":
+            return True
+        offset = [v - c for v, c in zip((x, y, z), self.centre)]
+        local = [sum(self.rotation[n][k] * offset[n] for n in range(3)) for k in range(3)]
+        # A wedge fills what is under the slope from its front bottom edge to its back top edge.
+        return local[1] / self.local_size[1] < local[2] / self.local_size[2]
 
 
 def parse_models(models):
@@ -570,7 +706,7 @@ def ray_intervals(rects, px, pz, dx, dz):
     return merged
 
 
-def longest_sight_line(boxes, layout, eye):
+def longest_sight_line(boxes, layout, eye, share=(0, 1)):
     """Longest clear level line at one eye height through any two corners. Panes can be seen through.
 
     At standing height the wall above each low gap blocks; at slide height the gaps are open.
@@ -578,7 +714,7 @@ def longest_sight_line(boxes, layout, eye):
     rects = [
         (b.low[0], b.high[0], b.low[2], b.high[2])
         for b in boxes
-        if b.collides and b.transparency == 0 and b.low[1] < eye < b.high[1]
+        if b.transparency == 0 and b.low[1] < eye < b.high[1]
     ]
     inside = [hall[0] for hall in HALLS.values()] + list(ROOMS.values())
     for wall, a, b in layout["doors"] + layout["windows"]:
@@ -586,8 +722,9 @@ def longest_sight_line(boxes, layout, eye):
     inside += [gap_rect(layout, gap) for gap in layout["gaps"]]
     corners = sorted({(x, z) for x0, x1, z0, z1 in rects for x in (x0, x1) for z in (z0, z1)})
 
-    best, ends = 0, None
-    for i, (ax, az) in enumerate(corners):
+    best, ends, first = 0, None, 0
+    for i in range(share[0], len(corners), share[1]):
+        ax, az = corners[i]
         for bx, bz in corners[i + 1 :]:
             length = math.hypot(bx - ax, bz - az)
             if length < 1e-6:
@@ -601,13 +738,13 @@ def longest_sight_line(boxes, layout, eye):
                     if at is not None and enter - at > best:
                         mx, mz = px + dx * (at + enter) / 2, pz + dz * (at + enter) / 2
                         if any(r[0] <= mx <= r[1] and r[2] <= mz <= r[3] for r in inside):
-                            best = enter - at
+                            best, first = enter - at, i
                             ends = (
                                 (px + dx * at, pz + dz * at),
                                 (px + dx * enter, pz + dz * enter),
                             )
                     at = leave
-    return best, ends
+    return best, ends, first
 
 
 def ray_hits(boxes, px, pz, dx, dz):
@@ -658,13 +795,13 @@ def seen_looking_down(hits, start, eye):
     return best
 
 
-def longest_downward_line(boxes, layout, eye):
+def longest_downward_line(boxes, layout, eye, share=(0, 1)):
     """Longest view from a standing eye looking level or down, which can pass under a low gap.
 
     From 4.5 studs up, looking under a 3.5 stud gap d studs away reaches the floor 4.5 * d studs
     away, so this can be far longer than the level view.
     """
-    near = [b for b in boxes if b.collides and b.transparency == 0 and b.low[1] < eye]
+    near = [b for b in boxes if b.transparency == 0 and b.low[1] < eye]
     inside = [hall[0] for hall in HALLS.values()] + list(ROOMS.values())
     for wall, a, b in layout["doors"] + layout["windows"]:
         inside.append(span(layout["walls"][wall], a, b))
@@ -673,8 +810,9 @@ def longest_downward_line(boxes, layout, eye):
         {(x, z) for b in near for x in (b.low[0], b.high[0]) for z in (b.low[2], b.high[2])}
     )
 
-    best, ends = 0, None
-    for i, (ax, az) in enumerate(corners):
+    best, ends, first = 0, None, 0
+    for i in range(share[0], len(corners), share[1]):
+        ax, az = corners[i]
         for bx, bz in corners[i + 1 :]:
             length = math.hypot(bx - ax, bz - az)
             if length < 1e-6:
@@ -693,8 +831,35 @@ def longest_downward_line(boxes, layout, eye):
                         continue
                     seen = seen_looking_down(hits, start, eye)
                     if seen > best:
-                        best, ends = seen, ((x, z), (x + dx * seen, z + dz * seen))
-    return best, ends
+                        best, ends, first = seen, ((x, z), (x + dx * seen, z + dz * seen)), i
+    return best, ends, first
+
+
+def run_share(task):
+    search, arguments, share = task
+    return search(*arguments, share=share)
+
+
+def longest_of(searches):
+    """Runs each (search, arguments) over all processors and returns its (length, ends).
+
+    The answer is the one a single process gives: the longest, and of equals the first found.
+    """
+    worker = multiprocessing.current_process().daemon
+    processes = 1 if worker or not hasattr(os, "fork") else os.cpu_count() or 1
+    shares = processes * 4 if processes > 1 else 1
+    tasks = [(f, args, (n, shares)) for f, args in searches for n in range(shares)]
+    if processes > 1:
+        with multiprocessing.get_context("fork").Pool(processes) as pool:
+            results = pool.map(run_share, tasks, chunksize=1)
+    else:
+        results = [run_share(task) for task in tasks]
+    found = []
+    for index in range(len(searches)):
+        mine = results[index * shares : (index + 1) * shares]
+        best, ends, _ = max(mine, key=lambda result: (result[0], -result[2]))
+        found.append((best, ends))
+    return found
 
 
 def flood(solid, start):
@@ -768,8 +933,122 @@ def volume_inside(box, area):
     return total
 
 
+def whole_piers(walls):
+    """Joins the stretches that a wall piece was split into, so that it is measured as one."""
+    pieces = {}
+    for box in walls:
+        pieces.setdefault(re.sub(r"(_\d\d)[a-c]$", r"\1", box.name), []).append(box)
+    whole = []
+    for name, found in pieces.items():
+        low = [min(b.low[n] for b in found) for n in range(3)]
+        high = [max(b.high[n] for b in found) for n in range(3)]
+        filled = sum(b.size[0] * b.size[1] * b.size[2] for b in found)
+        if len(found) > 1 and abs(filled - math.prod(h - v for v, h in zip(low, high))) < EPS:
+            joined = Span((low[0], high[0], low[1], high[1], low[2], high[2]))
+            joined.name, joined.size = name, [h - v for v, h in zip(low, high)]
+            whole.append(joined)
+        else:
+            whole += found
+    return whole
+
+
+def check_jambs(boxes, layout, fail):
+    """Checks the collision beside every door, and returns the wall pieces that it stands in for."""
+    walls = [b for b in boxes if b.group == "Walls"]
+    collision = [b for b in boxes if b.group == "Collision"]
+    colliding = [b for b in boxes if b.collides]
+    jambs = []
+    for wall, a, b in layout["doors"]:
+        rect = layout["walls"][wall]
+        axis = 0 if runs_along(rect) == "x" else 2
+        for edge, into in ((a, -1), (b, 1)):
+            pier = [
+                p
+                for p in walls
+                if p.name.startswith(wall + "_")
+                and p.low[1] < EPS
+                and abs((p.high[axis] if into < 0 else p.low[axis]) - edge) < EPS
+            ]
+            if len(pier) != 1 or pier[0].collides:
+                fail("the jamb at %g in %s still collides as a flat end" % (edge, wall))
+            elif pier[0] not in jambs:
+                jambs.append(pier[0])
+        for box in colliding:
+            if volume_inside(box, column(span(rect, a, b), 0, DOOR_HEIGHT)) > EPS:
+                fail("%s narrows the doorway at %g to %g in %s" % (box.name, a, b, wall))
+
+    for box in walls:
+        if not box.collides:
+            wall = box.name.rsplit("_", 1)[0]
+            axis = 0 if runs_along(layout["walls"][wall]) == "x" else 2
+            if box.size[axis] > JAMB_CHAMFER + EPS:
+                fail("%s does not collide and is longer than JAMB_CHAMFER" % box.name)
+
+    # What a body meets must be exactly: nothing outside the pier, and inside it each face cut back
+    # at the door edge and sloping out to the full thickness.
+    for pier in jambs:
+        wall = pier.name.rsplit("_", 1)[0]
+        axis, across = (0, 2) if runs_along(layout["walls"][wall]) == "x" else (2, 0)
+        edges = [
+            edge
+            for name, a, b in layout["doors"]
+            if name == wall
+            for edge in (a, b)
+            if min(abs(pier.low[axis] - edge), abs(pier.high[axis] - edge)) < EPS
+        ]
+        middle = pier.centre[across]
+        near = [p for p in colliding if all(overlap(p, pier, n) > EPS for n in range(3))]
+        wrong = None
+        # Two doors on a narrow pier share it.
+        whole = next(
+            w for w in whole_piers(walls) if all(overlap(w, pier, n) > EPS for n in range(3))
+        )
+        ends = [
+            edge
+            for name, a, b in layout["doors"]
+            if name == wall
+            for edge in (a, b)
+            if min(abs(whole.low[axis] - edge), abs(whole.high[axis] - edge)) < EPS
+        ]
+        length = min(JAMB_CHAMFER, whole.size[axis] / len(ends))
+        if abs(pier.size[axis] - length) > EPS:
+            fail("%s is %g long, not %g" % (pier.name, pier.size[axis], length))
+        full = pier.size[across] / 2
+        for t in frange(pier.low[axis], pier.high[axis], 0.25):
+            short = max(0, length - min(abs(t - edge) for edge in edges))
+            half = full - JAMB_DEPTH / JAMB_CHAMFER * short
+            for step in range(20):
+                depth = -0.967 + step * 0.1
+                for y in (0.1, 2.6, 5.1, 9.1, 13.9):
+                    point = [0, y, 0]
+                    point[axis], point[across] = t, middle + depth
+                    if any(p.contains(*point) for p in near) != (abs(depth) < half):
+                        wrong = wrong or tuple(point)
+        if wrong:
+            fail("the collision of %s is not the jamb slope at (%g, %g, %g)" % ((pier.name,) + wrong))
+
+    for i, box in enumerate(collision):
+        if not any(
+            all(box.low[n] > p.low[n] - EPS and box.high[n] < p.high[n] + EPS for n in range(3))
+            for p in jambs
+        ):
+            fail("%s sticks out of its pier" % box.name)
+        if not box.collides or box.transparency != 1:
+            fail("%s must collide and be invisible" % box.name)
+        if box.props.get("CanQuery") is not False or box.props.get("CanTouch") is not False:
+            fail("%s must not be queried or touched" % box.name)
+        if box.props.get("CustomPhysicalProperties") != SLIPPERY:
+            fail("%s is not frictionless" % box.name)
+        for other in collision[i + 1 :] + [p for p in colliding if p.group != "Collision"]:
+            if all(overlap(box, other, n) > EPS for n in range(3)):
+                fail("%s overlaps %s" % (box.name, other.name))
+    return jambs
+
+
 def check_gaps(boxes, layout, config, fail):
     colliding = [b for b in boxes if b.collides]
+    solid = [b for b in boxes if b.group in ("Walls", "Lockers", "Tables", "Windows", "Roof")]
+    physical = solid + [b for b in boxes if b.group == "Collision"]
     height = config["gap_height"]
 
     if len(layout["gaps"]) != GAP_COUNT:
@@ -779,7 +1058,7 @@ def check_gaps(boxes, layout, config, fail):
     lines = dict(layout["walls"], LockerDivider=DIVIDER)
     found = set()
     for wall, rect in lines.items():
-        near = [b for b in colliding if volume_inside(b, column(rect)) > EPS]
+        near = [b for b in solid if volume_inside(b, column(rect)) > EPS]
         doors = through_runs(near, rect, 0, DOOR_HEIGHT)
         for a, b in through_runs(near, rect, 0, height):
             if not any(da <= a and b <= db for da, db in doors):
@@ -798,12 +1077,12 @@ def check_gaps(boxes, layout, config, fail):
 
         # Nothing in the hole, which also means no lip on the floor.
         hole = column(rect, 0, height)
-        for box in colliding:
+        for box in physical:
             if volume_inside(box, hole) > EPS:
                 fail("%s is blocked below %g by %s" % (name, height, box.name))
         # Filled from the top of the hole to the roof.
         above = column(rect, height, WALL_HEIGHT)
-        filled = sum(volume_inside(box, above) for box in colliding)
+        filled = sum(volume_inside(box, above) for box in solid)
         full = (rect[1] - rect[0]) * (WALL_HEIGHT - height) * (rect[3] - rect[2])
         if abs(filled - full) > EPS:
             fail("%s does not have solid cover above it" % name)
@@ -816,10 +1095,10 @@ def check_gaps(boxes, layout, config, fail):
         for side in sides:
             lane = column(side, 0, BODY_HEIGHT)
             for box in boxes:
-                spawn = "StudentSpawn" in box.tags or "ChaserSpawn" in box.tags
+                spot = any(t in box.tags for t in ("StudentSpawn", "ChaserSpawn", "TaskSpot"))
                 flat = column((box.low[0], box.high[0], box.low[2], box.high[2]), 0, BODY_HEIGHT)
-                blocks = box.collides and volume_inside(box, lane) > EPS
-                if blocks or (spawn and volume_inside(Span(flat), lane) > EPS):
+                blocks = box in physical and volume_inside(box, lane) > EPS
+                if blocks or (spot and volume_inside(Span(flat), lane) > EPS):
                     fail("%s is in the %g stud run-up to %s" % (box.name, GAP_RUN_UP, name))
 
         strips = [p for p in boxes if p.name.startswith("GapStrip_%s_" % name)]
@@ -832,6 +1111,26 @@ def check_gaps(boxes, layout, config, fail):
             for p in strips
         ):
             fail("%s does not have a yellow strip on both faces" % name)
+        # The dark surround: along the top and down both ends of each strip.
+        dark = [round(c / 255, 6) for c in EDGE_COLOUR]
+        for strip in strips:
+            across = 2 - axis
+            edges = [
+                p
+                for p in boxes
+                if p.name.startswith("GapEdge_%s_" % name)
+                and abs(p.centre[across] - strip.centre[across]) < EPS
+                and p.props.get("Color") == dark
+                and not p.collides
+            ]
+            beside = [(a - GAP_EDGE / 2, 3.75), (b + GAP_EDGE / 2, 3.75)]
+            beside += [(t, STRIP_TOP + GAP_EDGE / 2) for t in frange(a, b, 0.5)]
+            for t, y in beside:
+                point = [0, y, 0]
+                point[axis], point[across] = t, strip.centre[across]
+                if not any(p.contains(*point) for p in edges):
+                    fail("%s does not have a dark edge round its strip" % name)
+                    break
 
 
 def check_parts(boxes, layout, config):
@@ -844,14 +1143,22 @@ def check_parts(boxes, layout, config):
 
     solid = group("Walls", "Lockers", "Tables", "Windows", "Roof")
     colliding = [b for b in boxes if b.collides]
+    physical = solid + group("Collision")
     walls = group("Walls")
 
     for box in boxes:
         if box.props.get("Anchored") is not True:
             fail("%s is not anchored" % box.name)
+    jambs = check_jambs(boxes, layout, fail)
     for box in solid:
-        if not box.collides:
+        if not box.collides and box not in jambs:
             fail("%s does not collide" % box.name)
+        # Vision and grab rays must stop at what can be seen.
+        if box.props.get("CanQuery") is False:
+            fail("%s is ignored by rays" % box.name)
+    for box in boxes:
+        if box.group != "Collision" and box.rotation != [[1, 0, 0], [0, 1, 0], [0, 0, 1]]:
+            fail("%s is rotated; only collision parts may be" % box.name)
     for box in group("Colours", "Markers"):
         if any(box.props.get(key) is not False for key in ("CanCollide", "CanQuery", "CanTouch")):
             fail("%s must not collide, be queried or be touched" % box.name)
@@ -925,8 +1232,9 @@ def check_parts(boxes, layout, config):
         if missing:
             fail("wall %s has a hole near (%g, %g, %g)" % ((name,) + missing[0]))
 
-    narrowest = min(min(b.size[0], b.size[2]) for b in walls)
-    for box in walls:
+    piers = whole_piers(walls)
+    narrowest = min(min(b.size[0], b.size[2]) for b in piers)
+    for box in piers:
         if min(box.size[0], box.size[2]) < 2 - EPS:
             fail("%s is under 2 studs thick" % box.name)
 
@@ -937,7 +1245,7 @@ def check_parts(boxes, layout, config):
         across = z1 - z0 if hall in ("N", "S") else x1 - x0
         if across != width:
             fail("hall %s is %g wide, not %g" % (hall, across, width))
-        for box in colliding:
+        for box in physical:
             if (
                 min(box.high[0], x1) - max(box.low[0], x0) > EPS
                 and min(box.high[2], z1) - max(box.low[2], z0) > EPS
@@ -965,8 +1273,8 @@ def check_parts(boxes, layout, config):
                 x, z = (t, depth) if axis == "x" else (depth, t)
                 front = plane + into * 0.01
                 fx, fz = (t, front) if axis == "x" else (front, t)
-                behind = any(b.contains(x, y, z) for b in colliding)
-                ahead = any(b.contains(fx, y, fz) for b in colliding)
+                behind = any(b.contains(x, y, z) for b in solid)
+                ahead = any(b.contains(fx, y, fz) for b in solid)
                 if (not behind or ahead) and bad is None:
                     bad = (t, y)
         if bad:
@@ -987,7 +1295,7 @@ def check_parts(boxes, layout, config):
             if wall == other_wall and min(b, d) > max(a, c):
                 fail("%s and %s overlap in %s" % (kind, other_kind, wall))
 
-    doors, gaps = room_exits(colliding, config)
+    doors, gaps = room_exits(solid, config)
     for room, found in doors.items():
         if len(found) != 2 or any(abs(b - a - DOOR_WIDTH) > EPS for _, a, b in found):
             fail("room %s needs 2 doorways 10 wide, found %s" % (room, found))
@@ -1056,12 +1364,17 @@ def check_parts(boxes, layout, config):
 
     scenery = [b for b in solid if b.group != "Roof"]
     eye, slide_eye = config["eye_height"], config["slide_eye_height"]
-    level, level_ends = longest_sight_line(scenery, layout, eye)
-    down, down_ends = longest_downward_line(scenery, layout, eye)
-    slide, slide_ends = longest_sight_line(scenery, layout, slide_eye)
     plugs = [Span(column(gap_rect(layout, g), 0, config["gap_height"])) for g in layout["gaps"]]
-    shut_down, shut_down_ends = longest_downward_line(scenery + plugs, layout, eye)
-    shut_slide, shut_slide_ends = longest_sight_line(scenery + plugs, layout, slide_eye)
+    searches = [
+        (longest_sight_line, (scenery, layout, eye)),
+        (longest_downward_line, (scenery, layout, eye)),
+        (longest_sight_line, (scenery, layout, slide_eye)),
+        (longest_downward_line, (scenery + plugs, layout, eye)),
+        (longest_sight_line, (scenery + plugs, layout, slide_eye)),
+    ]
+    found = longest_of(searches)
+    (level, level_ends), (down, down_ends), (slide, slide_ends) = found[:3]
+    (shut_down, shut_down_ends), (shut_slide, shut_slide_ends) = found[3:]
     for label, length, ends, limit in (
         ("standing sight line", level, level_ends, SIGHT_LIMIT),
         ("standing view looking down", down, down_ends, DOWNWARD_SIGHT_LIMIT),
@@ -1289,7 +1602,8 @@ def draw(boxes, config):
         elif "Locker" in box.tags:
             picture.locker_marker(x, y)
 
-    doors, _ = room_exits([b for b in boxes if b.collides], config)
+    seen = [b for b in boxes if b.group in ("Walls", "Lockers", "Tables", "Windows")]
+    doors, _ = room_exits(seen, config)
     for room, found in doors.items():
         for index, (side, a, b) in enumerate(found, 1):
             picture.exit(side, ROOMS[room], a, b, "%s%d" % (room, index))
