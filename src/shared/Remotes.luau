@@ -1,0 +1,40 @@
+-- The only list of remotes. The server creates them from it in RemoteGuard.
+--
+-- Use a RemoteEvent for important events. Use an UnreliableRemoteEvent only for disposable updates
+-- under 1,000 bytes.
+--
+-- Attributes and remotes can arrive in either order, so a handler reads the current attribute,
+-- listens for changes and never assumes one came first.
+--
+-- Strings, tables and Instances are left out of ArgType because they need their own size or content
+-- checks.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local PlayerTypes = require(script.Parent.PlayerTypes)
+
+export type ArgType = "boolean" | "number" | "Vector3"
+
+-- What a client must satisfy to call a remote. With needsRound the client sends the round id first.
+export type ClientRules = {
+	args: { ArgType },
+	roles: { PlayerTypes.Role },
+	statuses: { PlayerTypes.Status },
+	needsRound: boolean,
+}
+
+export type Definition = {
+	unreliable: boolean,
+	fromClient: ClientRules?, -- nil means server to client only
+}
+
+local Remotes = {}
+
+Remotes.list = table.freeze({}) :: { [string]: Definition }
+
+-- Yields until the server has created the remote.
+function Remotes.get(name: string): RemoteEvent | UnreliableRemoteEvent
+	local folder = ReplicatedStorage:WaitForChild("RemoteEvents")
+	return folder:WaitForChild(name) :: any
+end
+
+return Remotes

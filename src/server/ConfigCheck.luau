@@ -74,6 +74,10 @@ local expected: { [string]: { [string]: string } } = {
 		PairCooldown = "number",
 		HardDropHeight = "number",
 	},
+	Body = {
+		Diameter = "number",
+		Clearance = "number",
+	},
 	Vision = {
 		TunnelAngle = "number",
 		NoiseAngle = "number",
@@ -147,6 +151,9 @@ local expected: { [string]: { [string]: string } } = {
 		ChaserDistance = "number",
 		LoadTimeout = "number",
 		FallReturnTime = "number",
+	},
+	Network = {
+		MaxCallsPerSecond = "number",
 	},
 	Debug = {
 		FreeChaserSprint = "boolean",

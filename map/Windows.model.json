@@ -1,0 +1,13 @@
+{
+  "className": "Folder",
+  "children": [
+    {"name": "Window_BlockWest_1", "className": "Part", "properties": {"Anchored": true, "CFrame": [-51, 5.5, -18, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_BlockEast_2", "className": "Part", "properties": {"Anchored": true, "CFrame": [7, 5.5, -3, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_SouthHallSouth_3", "className": "Part", "properties": {"Anchored": true, "CFrame": [-32, 5.5, 49, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 4, 2], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_NorthHallNorth_4", "className": "Part", "properties": {"Anchored": true, "CFrame": [-26, 5.5, -49, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 4, 2], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_Grade6BlockWest_5", "className": "Part", "properties": {"Anchored": true, "CFrame": [197, 5.5, 4, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_Grade6BlockEast_6", "className": "Part", "properties": {"Anchored": true, "CFrame": [251, 5.5, 6, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_Grade8BlockWest_7", "className": "Part", "properties": {"Anchored": true, "CFrame": [197, 5.5, 230, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_Grade8BlockEast_8", "className": "Part", "properties": {"Anchored": true, "CFrame": [251, 5.5, 214, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}}
+  ]
+}

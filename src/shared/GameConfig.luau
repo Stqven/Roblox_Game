@@ -89,6 +89,12 @@ return table.freeze({
 		HardDropHeight = 14, -- studs
 	}),
 
+	-- The round collision body around every character. See BodyService.
+	Body = table.freeze({
+		Diameter = 2.4, -- studs, the smallest width
+		Clearance = 0.15, -- studs, at least this much wider than any body part
+	}),
+
 	-- Angles are total horizontal angles.
 	Vision = table.freeze({
 		TunnelAngle = 50, -- degrees
@@ -172,6 +178,10 @@ return table.freeze({
 		ChaserDistance = 120, -- studs
 		LoadTimeout = 10, -- s
 		FallReturnTime = 2, -- s
+	}),
+
+	Network = table.freeze({
+		MaxCallsPerSecond = 10, -- calls/s per player per remote, TEMPORARY
 	}),
 
 	Debug = table.freeze({

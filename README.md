@@ -13,8 +13,8 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `src/server` | ServerScriptService > Server |
 | `src/client` | StarterPlayerScripts > Client |
 | `src/shared` | ReplicatedStorage > Shared |
-| `map.rbxm` (optional) | Workspace > Map |
-| `default.project.json` | Maps the folders above, plus the baseplate and spawn |
+| `map` (generated) | Workspace > Map |
+| `default.project.json` | Maps the folders above, plus the baseplate |
 
 ## Deploy setup
 
@@ -43,10 +43,13 @@ Each time you work:
 4. In Studio, open the Rojo plugin and click Connect.
 5. Run `scripts/check.sh` again before you open a pull request into `develop`.
 
-## Adding a map
+## Changing the map
 
-1. In Studio, group everything into one Model or Folder.
-2. Right-click it, save it to a file as `map.rbxm` in this folder, and commit it.
+The files in `map` and the picture in `docs/maps/school.svg` are generated. Don't edit them.
+
+1. Edit the layout at the top of `tools/map/build_map.py`.
+2. Run `python3 tools/map/build_map.py`. It checks the generated parts and writes nothing if a check fails.
+3. Commit the script together with its output. `python3 tools/map/build_map.py --check` fails if they differ.
 
 Terrain isn't included. Roblox's publishing API also doesn't update unions (`PartOperation`),
 `SurfaceAppearance`, `EditableImage`, `EditableMesh` or `BaseWrap`.

@@ -1,0 +1,159 @@
+-- Gives every character, of every role, a round, upright, frictionless collision body.
+-- A character otherwise collides as a box, and a wall corner that meets its flat front stops it
+-- dead. A round body is pushed sideways instead. It doesn't help when the middle of the body is
+-- already past the corner, so the map still slopes the piers beside doors.
+--
+-- The collider is wider than the body's own colliding parts, so it meets the map first and those
+-- parts are left alone. It collides with Workspace.Map and other colliders only: raycasts and
+-- spatial queries in the Default group pass through it and find the character's own parts.
+-- Anything solid that a player should slide around has to be in Workspace.Map.
+--
+-- To lie low, for example in a slide, call BodyService.setSolid(character, false), and pass true
+-- once the character can stand again. The body's own parts still collide as usual.
+local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+
+local BodyService = {}
+
+local COLLIDER_NAME = "BodyCollider"
+local COLLIDER_GROUP = "BodyCollider"
+local MAP_GROUP = "Map"
+-- The parts of an R6 or R15 character that can collide.
+local BODY_PARTS = { "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "Head" }
+
+-- A cylinder's axis is its X axis, so this stands it upright.
+local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2)
+
+-- Wide enough to go around every body part, so large avatars don't stick out of it.
+local function widthFor(character: Model): number
+	local width = GameConfig.Body.Diameter
+	for _, name in BODY_PARTS do
+		local part = character:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			local across = Vector2.new(part.Size.X, part.Size.Z).Magnitude
+			width = math.max(width, across + GameConfig.Body.Clearance)
+		end
+	end
+	return width
+end
+
+local function addCollider(character: Model, root: BasePart)
+	local collider = Instance.new("Part")
+	collider.Name = COLLIDER_NAME
+	collider.Shape = Enum.PartType.Cylinder
+	collider.Transparency = 1
+	collider.CastShadow = false
+	collider.CanTouch = false
+	collider.CanQuery = false
+	collider.Massless = true
+	collider.RootPriority = -127
+	collider.CollisionGroup = COLLIDER_GROUP
+	collider.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 1)
+
+	-- As tall as the root part, so standing, stepping and ducking under things don't change.
+	local function fit()
+		local width = widthFor(character)
+		collider.Size = Vector3.new(root.Size.Y, width, width)
+	end
+
+	local function watch(child: Instance)
+		if child:IsA("BasePart") and table.find(BODY_PARTS, child.Name) then
+			child:GetPropertyChangedSignal("Size"):Connect(fit)
+			fit()
+		end
+	end
+
+	fit()
+	collider.CFrame = root.CFrame * UPRIGHT
+
+	local weld = Instance.new("Weld")
+	weld.Part0 = root
+	weld.Part1 = collider
+	weld.C0 = UPRIGHT
+	weld.Parent = collider
+
+	character.ChildAdded:Connect(watch)
+	for _, child in character:GetChildren() do
+		watch(child)
+	end
+
+	collider.Parent = character
+end
+
+local function onCharacterAdded(character: Model)
+	local root = character:WaitForChild("HumanoidRootPart", GameConfig.Spawn.LoadTimeout)
+	if not root or not root:IsA("BasePart") then
+		if character.Parent then
+			warn(`{character.Name} has no HumanoidRootPart, so it has no round collision body`)
+		end
+		return
+	end
+	if character:FindFirstChild(COLLIDER_NAME) then
+		return
+	end
+
+	addCollider(character, root)
+
+	-- Death breaks the weld, and a loose collider would be left behind.
+	local humanoid = character:WaitForChild("Humanoid", GameConfig.Spawn.LoadTimeout)
+	if humanoid and humanoid:IsA("Humanoid") then
+		local function remove()
+			local collider = character:FindFirstChild(COLLIDER_NAME)
+			if collider then
+				collider:Destroy()
+			end
+		end
+		humanoid.Died:Connect(remove)
+		if humanoid.Health <= 0 then
+			remove()
+		end
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	player.CharacterAdded:Connect(onCharacterAdded)
+	if player.Character then
+		task.spawn(onCharacterAdded, player.Character)
+	end
+end
+
+local function joinMapGroup(instance: Instance)
+	if instance:IsA("BasePart") then
+		instance.CollisionGroup = MAP_GROUP
+	end
+end
+
+-- Turns a character's round body off or back on. Does nothing if it has none.
+function BodyService.setSolid(character: Model, solid: boolean)
+	local collider = character:FindFirstChild(COLLIDER_NAME)
+	if collider and collider:IsA("BasePart") then
+		collider.CanCollide = solid
+	end
+end
+
+function BodyService.start()
+	PhysicsService:RegisterCollisionGroup(COLLIDER_GROUP)
+	PhysicsService:RegisterCollisionGroup(MAP_GROUP)
+	PhysicsService:CollisionGroupSetCollidable(COLLIDER_GROUP, "Default", false)
+
+	local map = Workspace:FindFirstChild("Map")
+	if map then
+		map.DescendantAdded:Connect(joinMapGroup)
+		for _, instance in map:GetDescendants() do
+			joinMapGroup(instance)
+		end
+	else
+		warn("There is no Workspace.Map, so round collision bodies will not collide with anything")
+	end
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		onPlayerAdded(player)
+	end
+end
+
+return BodyService
