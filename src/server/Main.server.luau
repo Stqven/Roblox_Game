@@ -7,12 +7,14 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 -- Must run before any service is required, so a bad config stops the server.
 ConfigCheck.run(GameConfig)
 
+local BodyService = require(script.Parent.Services.BodyService)
 local DataService = require(script.Parent.Services.DataService)
 local PlayerState = require(script.Parent.Services.PlayerState)
 local RateLimiter = require(script.Parent.RateLimiter)
 local RemoteGuard = require(script.Parent.Services.RemoteGuard)
 local RoundState = require(script.Parent.Services.RoundState)
 
+BodyService.start()
 PlayerState.start()
 RoundState.start()
 RateLimiter.start()
