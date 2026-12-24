@@ -1,0 +1,6 @@
+{
+  "className": "Folder",
+  "children": [
+    {"name": "Roof", "className": "Part", "properties": {"Anchored": true, "CFrame": [-1, 14.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [142, 1, 136], "Color": [0.372549, 0.372549, 0.392157], "CastShadow": false}}
+  ]
+}

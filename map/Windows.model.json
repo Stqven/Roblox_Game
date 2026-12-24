@@ -1,0 +1,9 @@
+{
+  "className": "Folder",
+  "children": [
+    {"name": "Window_BlockWest_1", "className": "Part", "properties": {"Anchored": true, "CFrame": [-51, 5.5, -18, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_BlockEast_2", "className": "Part", "properties": {"Anchored": true, "CFrame": [7, 5.5, -3, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [2, 4, 8], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_SouthHallSouth_3", "className": "Part", "properties": {"Anchored": true, "CFrame": [-25, 5.5, 49, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 4, 2], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}},
+    {"name": "Window_NorthHallNorth_4", "className": "Part", "properties": {"Anchored": true, "CFrame": [-26, 5.5, -49, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 4, 2], "Color": [0.784314, 0.843137, 0.862745], "Transparency": 0.6}}
+  ]
+}

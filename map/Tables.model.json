@@ -1,0 +1,17 @@
+{
+  "className": "Folder",
+  "children": [
+    {"name": "Table_A1", "className": "Part", "properties": {"Anchored": true, "CFrame": [-41, 1.5, -15, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_A2", "className": "Part", "properties": {"Anchored": true, "CFrame": [-41, 1.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_A3", "className": "Part", "properties": {"Anchored": true, "CFrame": [-31, 1.5, -15, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_A4", "className": "Part", "properties": {"Anchored": true, "CFrame": [-31, 1.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_B1", "className": "Part", "properties": {"Anchored": true, "CFrame": [-13, 1.5, -15, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_B2", "className": "Part", "properties": {"Anchored": true, "CFrame": [-13, 1.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_B3", "className": "Part", "properties": {"Anchored": true, "CFrame": [-3, 1.5, -15, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_B4", "className": "Part", "properties": {"Anchored": true, "CFrame": [-3, 1.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [4, 3, 8], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_C1", "className": "Part", "properties": {"Anchored": true, "CFrame": [-35, 1.5, 58, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 3, 4], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_C2", "className": "Part", "properties": {"Anchored": true, "CFrame": [-17, 1.5, 58, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 3, 4], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_D1", "className": "Part", "properties": {"Anchored": true, "CFrame": [-35, 1.5, -58, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 3, 4], "Color": [0.470588, 0.45098, 0.431373]}},
+    {"name": "Table_D2", "className": "Part", "properties": {"Anchored": true, "CFrame": [-17, 1.5, -58, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 3, 4], "Color": [0.470588, 0.45098, 0.431373]}}
+  ]
+}
