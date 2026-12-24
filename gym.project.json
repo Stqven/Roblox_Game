@@ -1,0 +1,57 @@
+{
+  "name": "Roblox_Game_Gym",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$attributes": {
+        "RoundMinPlayers": 1000
+      },
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1024,
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea"
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Color": [0.388, 0.373, 0.384],
+          "CFrame": [0, -8, -70, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Size": [180, 16, 240]
+        }
+      },
+      "Map": {
+        "$path": "tests/gym/map"
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "GymTest": {
+        "$path": "tests/gym/server"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson"
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        },
+        "GymTestClient": {
+          "$path": "tests/gym/client"
+        }
+      }
+    }
+  }
+}
