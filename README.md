@@ -64,7 +64,7 @@ To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 
 ## School style kit
 
-The look of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
+The look and lamp sound of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
 person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
 
 ```

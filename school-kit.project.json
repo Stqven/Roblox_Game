@@ -2,6 +2,11 @@
   "name": "Roblox_Game_SchoolKit",
   "tree": {
     "$className": "DataModel",
+    "SoundService": {
+      "$properties": {
+        "DefaultListenerLocation": "None"
+      }
+    },
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true,

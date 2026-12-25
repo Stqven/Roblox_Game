@@ -10,8 +10,11 @@ approved.
 - **Light:** dim, never black. Steady lamps, a few that flicker and some that are dead. A player must
   always make out the floor, walls, doorways, obstacles and a person about 40 studs away in the
   darkest part of the running line. No stretch of a hall depends on a flickering lamp.
-- **Flicker:** an irregular dip and recovery on the client, never a strobe: well under 3 changes a
-  second, never fully off, at most two such lamps in a hall.
+- **Flicker:** an irregular dip on the client, sometimes a double one, never a strobe: always under
+  3 flashes a second, never fully off, at most two such lamps in a hall and only one dipping at a
+  time. Reduced motion, from the player's Roblox setting or the Calm lights button, stops the dips.
+- **Lamp sound:** a faint hum from every working lamp and a tick from a flickering one as it dips,
+  silent by 30 studs. Dead lamps are silent. It stays well under footsteps, which players listen for.
 - **Surfaces:** built-in Roblox materials only, so nothing is uploaded. Real depth: recessed lockers,
   frames, skirting, a ceiling grid, pipes and lamp housings. Grime, water and rust are gradient
   frames on clear panels, at most 250 of them in the hallway.
@@ -39,7 +42,8 @@ approved.
 `python3 tools/kit/build_hallway.py` writes the hallway and its greybox twin into
 `tests/school-kit/map`; `--check` fails if they are stale. Don't edit them by hand. `fixture` in that
 script makes a ceiling lamp for any room, `Grime` puts soft marks on any wall, and `tests/school-kit/client/LightFlicker.luau` flickers
-the tagged ones. The lighting settings are in `school-kit.project.json`.
+the tagged ones. `LampSound.luau` beside it gives them their sound with the Audio API; the two audio
+ids, the volumes and the distance curve are named at its top. The lighting settings are in `school-kit.project.json`.
 
 ## Look at it on a computer
 
@@ -47,8 +51,8 @@ the tagged ones. The lighting settings are in `school-kit.project.json`.
 .tools/rojo build school-kit.project.json --output build/school-kit.rbxl && open build/school-kit.rbxl
 ```
 
-Press Play. The buttons, or keys 1 to 4, go to the hallway, the greybox and the reading spot, and
-measure.
+Press Play. The buttons, or keys 1 to 5, go to the hallway, the greybox and the reading spot, measure,
+and switch calm lights.
 
 ## Cost on a phone
 
@@ -69,7 +73,10 @@ exception to the README's rule about testing locally.
    existing live game**: publishing over it replaces it. Leave it private.
 3. Sign in on the phone and open it. Tap Reading spot: check that you can read 109 to 116 and the
    card, and that the yellow marker shows. Every number is small and dim: check them without zooming. Walk the hall: check that you can always see where to go.
-4. Close other apps, set a fixed graphics level, tap Measure and leave it still for about 4 minutes.
+4. With the sound on, walk the hall, also with headphones: check that the lamps hum quietly, that a
+   dipping lamp ticks as it dips, that the dead ones are silent and that your footsteps are clearly
+   louder than all of it. Nobody has heard these two sounds in the game yet.
+5. Close other apps, set a fixed graphics level, tap Measure and leave it still for about 4 minutes.
    Screenshot the result and note the phone model and graphics level.
 
 The hallway passes if Kit minus Grey is under 2 ms for the frame, render CPU **and** render GPU
@@ -79,10 +86,10 @@ between tries, let the phone cool and repeat.
 
 ### Testers and approval
 
-5. Find 10 people who haven't seen it. Each walks the hallway for 60 seconds. Ask "What place is
+6. Find 10 people who haven't seen it. Each walks the hallway for 60 seconds. Ask "What place is
    this, and in which country?" and then "New, neglected or destroyed?" At least 8 must say an
    American school **and** neglected.
-6. The owner comments on the ticket: "I approve the test hallway", or what to change.
+7. The owner comments on the ticket: "I approve the test hallway", or what to change.
 
 ## Results
 
@@ -93,6 +100,7 @@ Leave a row blank until a person has done it. No names.
 | The owner approves the test hallway | | |
 | Testers who said American school and neglected, out of 10 | | |
 | Locker numbers, card and marker read from 15 studs on the phone | | |
+| Lamp sounds are right and footsteps clearly louder | | |
 | Phone model and graphics level | | |
 | Frame time, Kit minus Grey | | |
 | Render CPU time, Kit minus Grey | | |

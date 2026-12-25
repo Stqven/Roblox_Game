@@ -1,12 +1,14 @@
 -- Test only, built by school-kit.project.json and never published to the live game. Moves between
 -- the dim hallway and its greybox twin, and measures what the hallway's look costs. It changes
 -- nothing on the server.
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local Workspace = game:GetService("Workspace")
 
+local LampSound = require(script.Parent:WaitForChild("LampSound"))
 local LightFlicker = require(script.Parent:WaitForChild("LightFlicker"))
 
 local GREY_X = 400
@@ -299,6 +301,23 @@ local buttons = {
 	{ name = "Measure", key = Enum.KeyCode.Four, act = measure },
 }
 
+-- The reduced-motion switch: the lamps stop dipping and keep their hum. It starts as the player's
+-- own Roblox setting.
+local calm = GuiService.ReducedMotionEnabled
+local calmButton: TextButton
+local function setCalm(value: boolean)
+	calm = value
+	LightFlicker.setCalm(value)
+	calmButton.Text = `5 Calm lights: {if value then "on" else "off"}`
+end
+table.insert(buttons, {
+	name = "Calm lights",
+	key = Enum.KeyCode.Five,
+	act = function()
+		setCalm(not calm)
+	end,
+})
+
 for order, entry in buttons do
 	local button = Instance.new("TextButton")
 	button.Name = entry.name
@@ -323,6 +342,10 @@ for order, entry in buttons do
 	touch.UIButton = button
 	touch.Parent = action
 
+	if entry.name == "Calm lights" then
+		calmButton = button
+	end
+
 	action.Pressed:Connect(function()
 		if not measuring then
 			entry.act()
@@ -330,4 +353,12 @@ for order, entry in buttons do
 	end)
 end
 
-LightFlicker.start()
+setCalm(calm)
+GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
+	setCalm(GuiService.ReducedMotionEnabled)
+end)
+
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+LightFlicker.start(LampSound.start(map, camera))
