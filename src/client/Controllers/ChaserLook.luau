@@ -1,0 +1,275 @@
+-- TEMPORARY look for the Chaser until the real model replaces it: a tall figure in a long black
+-- dress, drawn on each client over her hidden avatar and following its animated R15 joints. The
+-- parts are anchored and touch nothing, so they can't affect movement or prediction. Her hit shape
+-- and eye height stay the same as everyone's.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local ViewController = require(script.Parent.ViewController)
+
+local ChaserLook = {}
+
+local rgb = Color3.fromRGB
+local SKIN, SHADOW, LIP = rgb(206, 196, 190), rgb(112, 92, 98), rgb(92, 60, 66)
+local HAIR, HAIR_DARK = rgb(226, 216, 184), rgb(186, 172, 138)
+local DRESS, SHOE = rgb(14, 13, 16), rgb(9, 9, 11)
+local EYE = rgb(255, 224, 96)
+
+-- In studs. She stands about 7.7 tall.
+local WAIST = 4.85 -- above this the dress leans with her torso
+local SHOULDER_SIDE, SHOULDER_HEIGHT = 0.55, 5.8
+local ARM_LENGTH = 1.85 -- each of the upper arm and forearm
+local ARM_OUT = 0.3 -- keeps her arms clear of the dress
+local NECK_HEIGHT = 6.25
+local HEAD_UP = 0.7 -- head centre above the neck
+local STRIDE = 1.4 -- her feet reach further than the avatar's
+local OWN_VIEW_TOP = 3.3 -- her own view is inside anything higher, so she doesn't see it
+
+-- Bottom, top, half width and half depth of each rounded slice of the dress.
+local SLICES = {
+	{ 0.42, 1.05, 1.42, 1.2 },
+	{ 1.05, 1.7, 1.27, 1.06 },
+	{ 1.7, 2.4, 1.15, 0.95 },
+	{ 2.4, 3.3, 1.04, 0.85 },
+	{ 3.3, 4.15, 0.89, 0.73 },
+	{ 4.15, 4.85, 0.62, 0.5 },
+	{ 4.85, 5.3, 0.5, 0.38 },
+	{ 5.3, 5.75, 0.6, 0.4 },
+	{ 5.75, 5.96, 0.6, 0.32 },
+	{ 5.96, 6.13, 0.3, 0.22 },
+}
+
+-- Size, colour and place of each part of her head, from its centre. -Z is the face.
+local HEAD: { { any } } = {
+	{ Vector3.new(1.02, 1.36, 1.1), SKIN, Vector3.zero },
+	{ Vector3.new(0.27, 0.17, 0.12), SHADOW, Vector3.new(-0.21, 0.08, -0.47) },
+	{ Vector3.new(0.27, 0.17, 0.12), SHADOW, Vector3.new(0.21, 0.08, -0.47) },
+	{ Vector3.new(0.09, 0.07, 0.08), EYE, Vector3.new(-0.21, 0.08, -0.525), Enum.Material.Neon },
+	{ Vector3.new(0.09, 0.07, 0.08), EYE, Vector3.new(0.21, 0.08, -0.525), Enum.Material.Neon },
+	{ Vector3.new(0.3, 0.05, 0.08), HAIR_DARK, Vector3.new(-0.22, 0.22, -0.5) },
+	{ Vector3.new(0.3, 0.05, 0.08), HAIR_DARK, Vector3.new(0.22, 0.22, -0.5) },
+	{ Vector3.new(0.17, 0.42, 0.22), SKIN, Vector3.new(0, -0.06, -0.54) },
+	{ Vector3.new(0.42, 0.045, 0.07), LIP, Vector3.new(0, -0.36, -0.49) },
+	{ Vector3.new(1.14, 0.7, 1.12), HAIR, Vector3.new(0, 0.42, 0.08) },
+	{ Vector3.new(1.06, 1.1, 0.7), HAIR, Vector3.new(0, 0.1, 0.3) },
+	{ Vector3.new(0.3, 0.9, 0.7), HAIR, Vector3.new(-0.43, 0.2, 0.12) },
+	{ Vector3.new(0.3, 0.9, 0.7), HAIR, Vector3.new(0.43, 0.2, 0.12) },
+	{ Vector3.new(0.66, 0.5, 0.62), HAIR, Vector3.new(0, 0.82, 0.24) }, -- bun
+}
+
+type Arm = { side: number, prefix: string, upper: BasePart, fore: BasePart, hand: BasePart, shoe: BasePart }
+type Look = {
+	folder: Folder,
+	slices: { BasePart },
+	head: { BasePart },
+	neck: BasePart,
+	limbs: { Arm },
+	nameShown: Enum.HumanoidDisplayDistanceType?,
+}
+
+local looks: { [Model]: Look } = {}
+-- Characters that wear the look without being a player's, for the test place.
+local standIns: { [Model]: boolean } = {}
+
+local function part(parent: Instance, size: Vector3, colour: Color3, mesh: string?, material: any): BasePart
+	local made = Instance.new("Part")
+	made.Anchored = true
+	made.CanCollide = false
+	made.CanTouch = false
+	made.CanQuery = false
+	made.Size = size
+	made.Color = colour
+	made.Material = material or Enum.Material.SmoothPlastic
+	if mesh == "Ball" then
+		local shape = Instance.new("SpecialMesh")
+		shape.MeshType = Enum.MeshType.Sphere
+		shape.Parent = made
+	elseif mesh == "Round" then
+		local shape = Instance.new("CylinderMesh")
+		shape.Parent = made
+	end
+	made.Parent = parent
+	return made
+end
+
+local function build(character: Model): Look
+	local folder = Instance.new("Folder")
+	folder.Name = "ChaserLook"
+
+	local slices = {}
+	for index, slice in SLICES do
+		local size = Vector3.new(slice[3] * 2, slice[2] - slice[1], slice[4] * 2)
+		slices[index] = part(folder, size, DRESS, "Round", nil)
+	end
+	local head = {}
+	for index, entry in HEAD do
+		head[index] = part(folder, entry[1], entry[2], "Ball", entry[4])
+	end
+	local neck = part(folder, Vector3.new(0.34, 0.5, 0.34), SKIN, "Round", nil)
+
+	local limbs = {}
+	for index, prefix in { "Left", "Right" } do
+		limbs[index] = {
+			side = if index == 1 then -1 else 1,
+			prefix = prefix,
+			upper = part(folder, Vector3.new(0.34, ARM_LENGTH, 0.34), DRESS, "Round", nil),
+			fore = part(folder, Vector3.new(0.27, ARM_LENGTH, 0.27), DRESS, "Round", nil),
+			hand = part(folder, Vector3.new(0.27, 0.8, 0.14), SKIN, "Ball", nil),
+			shoe = part(folder, Vector3.new(0.52, 0.38, 1.02), SHOE, "Ball", nil),
+		}
+	end
+
+	folder.Parent = Workspace
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	return {
+		folder = folder,
+		slices = slices,
+		head = head,
+		neck = neck,
+		limbs = limbs,
+		nameShown = humanoid and humanoid.DisplayDistanceType,
+	}
+end
+
+-- Hides or shows the avatar under the look, on this client only.
+local function hideAvatar(character: Model, hidden: boolean)
+	for _, instance in character:GetDescendants() do
+		if instance:IsA("BasePart") or instance:IsA("Decal") then
+			(instance :: any).LocalTransparencyModifier = if hidden then 1 else 0
+		end
+	end
+end
+
+local function remove(character: Model, look: Look)
+	look.folder:Destroy()
+	looks[character] = nil
+	hideAvatar(character, false)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid and look.nameShown then
+		humanoid.DisplayDistanceType = look.nameShown
+	end
+end
+
+-- The direction from one body part to another, or straight down if either is missing.
+local function direction(character: Model, from: string, to: string): Vector3
+	local a, b = character:FindFirstChild(from), character:FindFirstChild(to)
+	if a and b and a:IsA("BasePart") and b:IsA("BasePart") and (b.Position - a.Position).Magnitude > 0.01 then
+		return (b.Position - a.Position).Unit
+	end
+	return -Vector3.yAxis
+end
+
+-- A frame halfway along a limb, with its Y axis running along it.
+local function along(from: Vector3, to: Vector3, facing: Vector3): CFrame
+	local up = (from - to).Unit
+	local right = facing:Cross(up)
+	if right.Magnitude < 0.05 then
+		right = Vector3.new(1, 0, 0):Cross(up):Cross(up)
+	end
+	return CFrame.fromMatrix((from + to) / 2, right.Unit, up)
+end
+
+local function pose(character: Model, look: Look, own: boolean)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
+		return
+	end
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+
+	local parts: { BasePart }, frames: { CFrame } = {}, {}
+	local function place(made: BasePart, frame: CFrame, aboveOwnView: boolean)
+		table.insert(parts, made)
+		table.insert(frames, frame)
+		made.LocalTransparencyModifier = if own and aboveOwnView then 1 else 0
+	end
+
+	local floor = ViewController.floorHeight(humanoid, root)
+	local base = CFrame.new(root.Position.X, floor, root.Position.Z) * root.CFrame.Rotation
+
+	local torso = character:FindFirstChild("UpperTorso")
+	local lean = if torso and torso:IsA("BasePart")
+		then root.CFrame.Rotation:ToObjectSpace(torso.CFrame.Rotation)
+		else CFrame.identity
+	local body = base * CFrame.new(0, WAIST, 0) * lean * CFrame.new(0, -WAIST, 0)
+
+	for index, slice in SLICES do
+		local from = if slice[1] >= WAIST then body else base
+		place(look.slices[index], from * CFrame.new(0, (slice[1] + slice[2]) / 2, 0), slice[2] > OWN_VIEW_TOP)
+	end
+
+	local neck = body * Vector3.new(0, NECK_HEIGHT, 0)
+	local avatarHead = character:FindFirstChild("Head")
+	local turn = if avatarHead and avatarHead:IsA("BasePart") then avatarHead.CFrame.Rotation else root.CFrame.Rotation
+	local head = CFrame.new(neck) * turn * CFrame.new(0, HEAD_UP, -0.05)
+	for index, entry in HEAD do
+		place(look.head[index], head * CFrame.new(entry[3]), true)
+	end
+	place(look.neck, CFrame.new(neck) * turn * CFrame.new(0, 0.1, 0), true)
+
+	for _, limb in look.limbs do
+		local prefix = limb.prefix
+		local out = base.RightVector * limb.side * ARM_OUT
+		local shoulder = body * Vector3.new(limb.side * SHOULDER_SIDE, SHOULDER_HEIGHT, 0)
+		local upper = (direction(character, `{prefix}UpperArm`, `{prefix}LowerArm`) + out).Unit
+		local fore = (direction(character, `{prefix}LowerArm`, `{prefix}Hand`) + out / 2).Unit
+		local elbow = shoulder + upper * ARM_LENGTH
+		local wrist = elbow + fore * ARM_LENGTH
+		place(limb.upper, along(shoulder, elbow, base.LookVector), true)
+		place(limb.fore, along(elbow, wrist, base.LookVector), false)
+		place(limb.hand, along(wrist, wrist + fore * 0.8, base.LookVector), false)
+
+		local foot = character:FindFirstChild(`{prefix}Foot`)
+		local at = Vector3.new(limb.side * 0.5, 0, 0)
+		local lift = 0
+		if foot and foot:IsA("BasePart") then
+			at = base:PointToObjectSpace(foot.Position)
+			lift = math.max(0, foot.Position.Y - foot.Size.Y / 2 - floor)
+		end
+		place(limb.shoe, base * CFrame.new(at.X, lift + 0.19, at.Z * STRIDE - 0.22), false)
+	end
+
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	hideAvatar(character, true)
+end
+
+local function update()
+	local wearing: { [Model]: boolean } = {}
+	for character in standIns do
+		if character:IsDescendantOf(Workspace) then
+			wearing[character] = false
+		else
+			standIns[character] = nil
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character and character:IsDescendantOf(Workspace) and player:GetAttribute("Role") == "Chaser" then
+			wearing[character] = player == Players.LocalPlayer
+		end
+	end
+
+	for character, look in looks do
+		if wearing[character] == nil then
+			remove(character, look)
+		end
+	end
+	for character, own in wearing do
+		local look = looks[character] or build(character)
+		looks[character] = look
+		pose(character, look, own)
+	end
+end
+
+-- Puts the look on a character that is no player's.
+function ChaserLook.add(character: Model)
+	standIns[character] = true
+end
+
+function ChaserLook.start()
+	-- After the view, which shows the local body again every frame.
+	RunService:BindToRenderStep("ChaserLook", Enum.RenderPriority.Camera.Value + 2, update)
+end
+
+return ChaserLook

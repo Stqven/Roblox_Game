@@ -93,6 +93,11 @@ return table.freeze({
 	Body = table.freeze({
 		Diameter = 2.4, -- studs, the smallest width
 		Clearance = 0.15, -- studs, at least this much wider than any body part
+		Height = 5.5, -- studs, every avatar is scaled to this
+		-- The engine's one box that collides for the whole avatar. Inside the round body's width.
+		BoxWidth = 2, -- studs
+		BoxHeight = 3, -- studs
+		BoxDepth = 1, -- studs
 	}),
 
 	-- Angles are total horizontal angles.
@@ -120,6 +125,9 @@ return table.freeze({
 		BobHeight = 0.1, -- studs
 		ShakeMax = 0.1, -- studs
 		FaceTurnTime = 0.3, -- s, TEMPORARY
+		GlideSpeed = 12, -- studs/s, fastest the view follows after a server correction, TEMPORARY
+		GlideTime = 0.07, -- s, TEMPORARY
+		LookDownPush = 0.4, -- studs the view moves forward when looking straight down
 	}),
 
 	Grab = table.freeze({

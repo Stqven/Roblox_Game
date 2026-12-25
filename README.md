@@ -16,6 +16,8 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `map` (generated) | Workspace > Map |
 | `default.project.json` | Maps the folders above, plus the baseplate |
 | `gym.project.json` | The movement test gym, a local test place |
+| `body.project.json` | The first-person and body test place, on the gym map. Never published |
+| `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 
@@ -59,6 +61,19 @@ On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio.
 
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
+
+## Body and coin tests
+
+Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:
+
+```
+.tools/rojo build body.project.json --output build/body.rbxl
+.tools/rojo build coins.project.json --output build/coins.rbxl
+```
+
+Press Play for most checks. For the rest, use a multiplayer test with 2 players. For the body test's
+facing check, first set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
+75 ms each, and set them back to 0 afterwards.
 
 ## Changing the map
 
