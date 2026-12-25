@@ -2,6 +2,11 @@
   "name": "Roblox_Game",
   "tree": {
     "$className": "DataModel",
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true,

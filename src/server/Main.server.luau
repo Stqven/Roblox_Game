@@ -16,6 +16,7 @@ local RemoteGuard = require(script.Parent.Services.RemoteGuard)
 local RoundService = require(script.Parent.Services.RoundService)
 local RoundState = require(script.Parent.Services.RoundState)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
+local SpawnService = require(script.Parent.Services.SpawnService)
 
 BodyService.start()
 InputService.start()
@@ -25,4 +26,7 @@ RoundState.start()
 RateLimiter.start()
 RemoteGuard.start()
 DataService.start()
+-- Round systems start in the order they register. Role assignment (KAN-24) must register before
+-- this and set roles without yielding.
+SpawnService.start()
 RoundService.start()

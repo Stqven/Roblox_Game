@@ -21,6 +21,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
+| `spawn.project.json` | The spawning test place, with `tests/spawn`: run it as a multiplayer test with 6 players, and again with 2. Never published |
 
 ## Deploy setup
 
