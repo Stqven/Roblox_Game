@@ -26,6 +26,8 @@ function RoundState.start()
 	folder:SetAttribute("Winner", "")
 	folder:SetAttribute("Reason", "")
 	folder:SetAttribute("Survivors", 0)
+	folder:SetAttribute("PlayersNeeded", 0)
+	folder:SetAttribute("StudentsLeft", 0)
 	folder.Parent = ReplicatedStorage
 end
 
@@ -42,11 +44,22 @@ function RoundState.getEndTime(): number
 	return (folder:GetAttribute("EndTime") or 0) :: any
 end
 
+-- How many more players a round needs. Only for showing.
+function RoundState.setPlayersNeeded(count: number)
+	folder:SetAttribute("PlayersNeeded", count)
+end
+
+-- How many Students are still in. Only for showing.
+function RoundState.setStudentsLeft(count: number)
+	folder:SetAttribute("StudentsLeft", count)
+end
+
 function RoundState.openRound(): number
 	lastId += 1
 	folder:SetAttribute("Winner", "")
 	folder:SetAttribute("Reason", "")
 	folder:SetAttribute("Survivors", 0)
+	folder:SetAttribute("StudentsLeft", 0)
 	folder:SetAttribute("RoundId", lastId)
 	return lastId
 end
