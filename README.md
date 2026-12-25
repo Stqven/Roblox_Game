@@ -16,6 +16,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `map` (generated) | Workspace > Map |
 | `default.project.json` | Maps the folders above, plus the baseplate |
 | `gym.project.json` | The movement test gym, a local test place |
+| `school-kit.project.json` with `kit` and `tests/school-kit` | The school style kit's test hallway, never published to the live game |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 
 ## Deploy setup
@@ -31,6 +32,8 @@ This project uses Rojo with Git: Git owns the code. Rojo is a community tool tha
 
 There is no separate Dev game. Each person tests a local build in Studio. The only game on Roblox is the
 live one: never connect Rojo to it, or save or publish to it from Studio. Keep it private until release.
+The one exception to local testing is a separate private game that a person makes for the
+[school style kit](docs/school-kit.md) phone test. Never publish that test place to the live game.
 
 Once per person:
 
@@ -58,6 +61,18 @@ On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio.
 
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
+
+## School style kit
+
+The look of the school, with a test hallway beside a greybox copy of it. The rules, the steps only a
+person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
+
+```
+.tools/rojo build school-kit.project.json --output build/school-kit.rbxl && open build/school-kit.rbxl
+```
+
+To change it, edit the scripts in `tools/kit` and run them again. Don't edit `kit/textures`,
+`kit/materials`, `tests/school-kit/map` or `docs/concepts/school-style.svg` by hand.
 
 ## Changing the map
 

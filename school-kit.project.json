@@ -1,0 +1,31 @@
+{
+  "name": "Roblox_Game_SchoolKit",
+  "tree": {
+    "$className": "DataModel",
+    "MaterialService": {
+      "SchoolKit": {
+        "$className": "Folder",
+        "$path": "kit/materials"
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": false
+      },
+      "Map": {
+        "$path": "tests/school-kit/map"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson"
+      },
+      "StarterPlayerScripts": {
+        "SchoolKitTest": {
+          "$path": "tests/school-kit/client"
+        }
+      }
+    }
+  }
+}
