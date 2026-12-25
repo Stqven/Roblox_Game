@@ -1,6 +1,6 @@
 -- The local player's first-person view. It moves the camera's position only, never its turning,
--- which the server reads as the way the player faces. It also shows the player's own body without
--- the head, and turns off the Backpack and, during a round, the Reset button.
+-- which the server reads as the way the player faces. It also shows the player's own arms and legs,
+-- without the head and torso, and turns off the Backpack and, during a round, the Reset button.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,7 +16,20 @@ local WALL_GAP = 0.3 -- studs kept between the view and the map
 local R6_LEG = 2 -- studs, the height of an R6 leg, which HipHeight leaves out
 local RETRY = 0.5 -- s between tries to set the Reset button
 
--- Accessories that sit where they would block the view.
+-- Body parts the player doesn't see of themselves: from the eyes, a deep torso hides the legs. The
+-- arms and legs stay. Others see the whole body, because this is set on the player's own client.
+local HIDDEN_PARTS = { "Head", "UpperTorso", "LowerTorso", "Torso" }
+
+-- Accessories that are worn on the legs, so they stay whatever they are fixed to.
+local LEG_ACCESSORIES = {
+	Enum.AccessoryType.Pants,
+	Enum.AccessoryType.Shorts,
+	Enum.AccessoryType.DressSkirt,
+	Enum.AccessoryType.LeftShoe,
+	Enum.AccessoryType.RightShoe,
+}
+
+-- Accessories worn on the head or torso.
 local HIDDEN_ACCESSORIES = {
 	Enum.AccessoryType.Hat,
 	Enum.AccessoryType.Hair,
@@ -25,31 +38,43 @@ local HIDDEN_ACCESSORIES = {
 	Enum.AccessoryType.Shoulder,
 	Enum.AccessoryType.Eyebrow,
 	Enum.AccessoryType.Eyelash,
+	Enum.AccessoryType.Front,
+	Enum.AccessoryType.Back,
+	Enum.AccessoryType.Waist,
+	Enum.AccessoryType.Shirt,
+	Enum.AccessoryType.TShirt,
+	Enum.AccessoryType.Sweater,
+	Enum.AccessoryType.Jacket,
 }
 
--- Whether an instance in the character is part of the head or worn around it.
+-- Whether an instance in the character belongs to the player's head or torso.
 local function isHidden(character: Model, instance: Instance): boolean
 	local current: Instance = instance
 	while current.Parent and current.Parent ~= character do
 		current = current.Parent
 	end
-	if current.Name == "Head" then
+	if table.find(HIDDEN_PARTS, current.Name) then
 		return true
 	end
-	if not current:IsA("Accessory") then
+	if not current:IsA("Accessory") or table.find(LEG_ACCESSORIES, current.AccessoryType) then
 		return false
 	end
 	if table.find(HIDDEN_ACCESSORIES, current.AccessoryType) then
 		return true
 	end
-	-- Older accessories have no type: go by what they are attached to.
+	-- Older accessories have no type: go by the part they are fixed to.
 	local handle = current:FindFirstChild("Handle")
-	local head = character:FindFirstChild("Head")
-	if current.AccessoryType ~= Enum.AccessoryType.Unknown or not handle or not head then
+	local attachment = handle and handle:FindFirstChildOfClass("Attachment")
+	if not attachment then
 		return false
 	end
-	local attachment = handle:FindFirstChildOfClass("Attachment")
-	return attachment ~= nil and head:FindFirstChild(attachment.Name) ~= nil
+	for _, name in HIDDEN_PARTS do
+		local part = character:FindFirstChild(name)
+		if part and part:FindFirstChild(attachment.Name) then
+			return true
+		end
+	end
+	return false
 end
 
 -- Set every frame, because Roblox's own first person hides the whole body.

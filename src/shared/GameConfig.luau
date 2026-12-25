@@ -186,6 +186,7 @@ return table.freeze({
 		ChaserDistance = 120, -- studs
 		LoadTimeout = 10, -- s
 		FallReturnTime = 2, -- s
+		FaceHoldTime = 5, -- s, longest a body that is free to move waits for its view, TEMPORARY
 	}),
 
 	Network = table.freeze({
