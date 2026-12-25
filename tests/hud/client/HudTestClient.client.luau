@@ -44,6 +44,49 @@ local function overlaps(a: GuiObject, b: GuiObject): boolean
 	return aMin.X < bMax.X - 0.5 and bMin.X < aMax.X - 0.5 and aMin.Y < bMax.Y - 0.5 and bMin.Y < aMax.Y - 0.5
 end
 
+local TextChatService = game:GetService("TextChatService")
+local StarterGui = game:GetService("StarterGui")
+
+-- Opens the chat and fills it with long lines, in whichever chat system is running.
+local function fillChat()
+	local line = string.rep("a long chat line with tails, pygjq ", 5)
+	StarterGui:SetCore("ChatActive", true)
+	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+		local channel = TextChatService:WaitForChild("TextChannels"):WaitForChild("RBXGeneral") :: TextChannel
+		for _ = 1, 12 do
+			channel:DisplaySystemMessage(line)
+		end
+	else
+		playerGui:WaitForChild("Chat")
+		for _ = 1, 12 do
+			StarterGui:SetCore("ChatMakeSystemMessage", { Text = line })
+		end
+	end
+	task.wait(1)
+end
+
+-- The screen rectangle of each part of the real chat, read apart from the HUD's own code.
+local function chatBoxes()
+	local boxes = {}
+	local parts: { any } = {}
+	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+		table.insert(parts, TextChatService:FindFirstChildOfClass("ChatWindowConfiguration"))
+		table.insert(parts, TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration"))
+	else
+		local chat = playerGui:FindFirstChild("Chat")
+		local frame = chat and chat:FindFirstChild("Frame") :: Frame?
+		if frame and frame.Visible then
+			table.insert(parts, frame)
+		end
+	end
+	for _, part in parts do
+		if part.AbsoluteSize.X > 0 and part.AbsoluteSize.Y > 0 then
+			table.insert(boxes, { min = part.AbsolutePosition, max = part.AbsolutePosition + part.AbsoluteSize })
+		end
+	end
+	return boxes
+end
+
 local function layout()
 	local labels: { TextLabel } = {}
 	for _, instance in { hud, coinsGui } do
@@ -60,10 +103,25 @@ local function layout()
 
 	local problems = {}
 	local sizes = {}
+	local chat = chatBoxes()
+	if #chat == 0 then
+		table.insert(problems, "no open chat found")
+	end
 	local screen = (Workspace.CurrentCamera :: Camera).ViewportSize
 	local inset = GuiService:GetGuiInset()
 	for _, label in labels do
-		table.insert(sizes, `{label.Name} {label.TextSize}px "{label.Text}"`)
+		local high, row = label.TextBounds.Y, label.AbsoluteSize.Y
+		table.insert(sizes, `{label.Name} {label.TextSize}px {high} in {row} "{label.Text}"`)
+		if high > row then
+			table.insert(problems, `{label.Name} text is {high} px high in a row of {row} px`)
+		end
+		for _, part in chat do
+			local min = label.AbsolutePosition
+			local max = min + label.AbsoluteSize
+			if min.X < part.max.X and part.min.X < max.X and min.Y < part.max.Y and part.min.Y < max.Y then
+				table.insert(problems, `{label.Name} at x {min.X} is under the chat, which ends at x {part.max.X}`)
+			end
+		end
 		if not label.TextFits then
 			table.insert(problems, `{label.Name} text does not fit`)
 		end
@@ -126,7 +184,10 @@ local function pastEndTime()
 end
 
 ask.OnClientInvoke = function(what: string): any
-	if what == "layout" then
+	if what == "fillChat" then
+		fillChat()
+		return true
+	elseif what == "layout" then
 		return layout()
 	elseif what == "dot" then
 		return dot()

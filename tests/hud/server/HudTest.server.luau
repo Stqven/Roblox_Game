@@ -381,6 +381,8 @@ local function run()
 	task.wait(1)
 	local player = Players:GetPlayers()[1]
 
+	-- Stays open and full for every layout check.
+	snapshot(player, "fillChat")
 	screenChecks(player)
 	waiting(player)
 	firstRound(player)

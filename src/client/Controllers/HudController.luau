@@ -7,6 +7,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -14,20 +15,32 @@ local HudText = require(script.Parent.Parent.HudText)
 
 local HudController = {}
 
-local ROW_HEIGHT = 0.06 -- of the safe area's height
-local TEXT_OF_ROW = 0.6
+local TEXT_OF_SCREEN = 0.036 -- of the safe area's height
 local MIN_TEXT, MAX_TEXT = 14, 32
-local ROW_WIDTH = 0.44 -- of the safe area's width
--- How many times its text size a label's longest text is wide.
+-- The default font draws a line, tails included, this many times its text size high.
+local LINE_HEIGHT = 1.5
+-- How many times its text size the longest row text is wide.
 local ROW_TEXT_LENGTH = 20
+local ROWS = 4
+local CHAT_GAP = 8 -- px
 
 local function fill(template: string, name: string, value: string | number): string
 	return (string.gsub(template, `\{{name}\}`, tostring(value)))
 end
 
--- A one-line label whose text size follows its height, made smaller if the label is too narrow for
--- textLength times that size. Longer text is cut short, never overlapped.
-function HudController.newLabel(name: string, textLength: number): TextLabel
+-- The text size for a screen this high, made smaller if textLength times it is wider than width.
+function HudController.textSize(screenHeight: number, width: number, textLength: number): number
+	local size = math.floor(math.min(screenHeight * TEXT_OF_SCREEN, width / textLength))
+	return math.clamp(size, MIN_TEXT, MAX_TEXT)
+end
+
+-- How high a label must be to show a line of this text size.
+function HudController.lineHeight(textSize: number): number
+	return math.ceil(textSize * LINE_HEIGHT)
+end
+
+-- A one-line label. Long text is cut short, never overlapped.
+function HudController.newLabel(name: string): TextLabel
 	local label = Instance.new("TextLabel")
 	label.Name = name
 	label.BackgroundTransparency = 0.3
@@ -36,14 +49,6 @@ function HudController.newLabel(name: string, textLength: number): TextLabel
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.TextTruncate = Enum.TextTruncate.AtEnd
 	label.Text = ""
-
-	local function resize()
-		local box = label.AbsoluteSize
-		local size = math.floor(math.min(box.Y * TEXT_OF_ROW, box.X / textLength))
-		label.TextSize = math.clamp(size, MIN_TEXT, MAX_TEXT)
-	end
-	label:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-	resize()
 	return label
 end
 
@@ -66,24 +71,69 @@ local function newFrame(name: string, parent: Instance, anchor: Vector2, positio
 	return frame
 end
 
-local function round_(frame: Frame)
+local function makeCircle(frame: Frame)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(1, 0)
 	corner.Parent = frame
 end
 
 -- A row of the top panel. An empty row is hidden and the rows below move up.
-local function newRow(name: string, order: number, parent: Instance): (string) -> ()
-	local label = HudController.newLabel(name, ROW_TEXT_LENGTH)
+local function newRow(name: string, order: number, parent: Instance): (TextLabel, (string) -> ())
+	local label = HudController.newLabel(name)
 	label.LayoutOrder = order
-	label.Size = UDim2.fromScale(1, 0.25)
 	label.Visible = false
 	label.Parent = parent
-	return function(text: string)
-		if label.Text ~= text then
-			label.Text = text
-			label.Visible = text ~= ""
+	return label,
+		function(text: string)
+			if label.Text ~= text then
+				label.Text = text
+				label.Visible = text ~= ""
+			end
 		end
+end
+
+-- The right edge of the chat on the left of the screen, or 0 if there is none. Both chat systems are
+-- read, whichever is running. TextChatService's chat draws above every game ScreenGui, so the only
+-- way to stay readable is to keep clear of it.
+local function chatRight(playerGui: Instance, screenWidth: number): number
+	local right = 0
+	local function add(position: Vector2, size: Vector2)
+		if size.X > 0 and position.X < screenWidth / 2 then
+			right = math.max(right, position.X + size.X)
+		end
+	end
+
+	local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+	if window and window.Enabled then
+		add(window.AbsolutePosition, window.AbsoluteSize)
+	end
+	local inputBar = TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+	if inputBar and inputBar.Enabled then
+		add(inputBar.AbsolutePosition, inputBar.AbsoluteSize)
+	end
+	local legacy = playerGui:FindFirstChild("Chat")
+	local frame = legacy and legacy:FindFirstChild("Frame")
+	if frame and frame:IsA("GuiObject") and frame.Visible then
+		add(frame.AbsolutePosition, frame.AbsoluteSize)
+	end
+	return right
+end
+
+-- Centres the panel, moved right only as far as it takes to clear the chat.
+local function placeTop(gui: ScreenGui, top: Frame, rows: { TextLabel }, chat: number)
+	local area = gui.AbsoluteSize
+	local start = if chat > 0 then chat - gui.AbsolutePosition.X + CHAT_GAP else 0
+	local room = math.max(area.X - start, 0)
+	local textSize = HudController.textSize(area.Y, room, ROW_TEXT_LENGTH)
+	local height = HudController.lineHeight(textSize)
+	local width = math.min(textSize * ROW_TEXT_LENGTH, room)
+	local x = math.max((area.X - width) / 2, start)
+
+	top.Position = UDim2.fromOffset(math.ceil(x), math.floor(area.Y * 0.01))
+	top.Size = UDim2.fromOffset(math.floor(width), height * ROWS)
+	for _, row in rows do
+		row.TextSize = textSize
+		row.Size = UDim2.new(1, 0, 0, height)
 	end
 end
 
@@ -133,20 +183,16 @@ local function run()
 
 	-- Inside the safe area, so it stays clear of the Roblox top bar and screen cutouts.
 	local gui = newGui("HUD", Enum.ScreenInsets.CoreUISafeInsets)
-	local top = newFrame(
-		"Top",
-		gui,
-		Vector2.new(0.5, 0),
-		UDim2.fromScale(0.5, 0.01),
-		UDim2.fromScale(ROW_WIDTH, ROW_HEIGHT * 4)
-	)
+	-- placeTop sets its position and size.
+	local top = newFrame("Top", gui, Vector2.zero, UDim2.new(), UDim2.new())
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = top
-	local setStatus = newRow("Status", 1, top)
-	local setRole = newRow("Role", 2, top)
-	local setStudentsLeft = newRow("StudentsLeft", 3, top)
-	local setResult = newRow("Result", 4, top)
+	local status, setStatus = newRow("Status", 1, top)
+	local roleRow, setRole = newRow("Role", 2, top)
+	local studentsLeft, setStudentsLeft = newRow("StudentsLeft", 3, top)
+	local result, setResult = newRow("Result", 4, top)
+	local rows = { status, roleRow, studentsLeft, result }
 
 	-- Empty places for later tickets, clear of chat, the player list and the touch controls.
 	-- Tasks: left middle.
@@ -166,7 +212,7 @@ local function run()
 	dot.BackgroundTransparency = 0
 	dot.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
 	dot.BorderSizePixel = 0
-	round_(dot)
+	makeCircle(dot)
 	local dotLimit = Instance.new("UISizeConstraint")
 	dotLimit.MinSize = Vector2.new(4, 4)
 	dotLimit.MaxSize = Vector2.new(8, 8)
@@ -178,7 +224,7 @@ local function run()
 	local ring = newFrame("Ring", centreGui, Vector2.new(0.5, 0.5), middle, UDim2.fromScale(0.04, 0.04))
 	ring.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	ring.Visible = false
-	round_(ring)
+	makeCircle(ring)
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = Color3.new(1, 1, 1)
 	stroke.Thickness = 3
@@ -201,6 +247,8 @@ local function run()
 
 	local round = ReplicatedStorage:WaitForChild("RoundState")
 	RunService.PreRender:Connect(function()
+		placeTop(gui, top, rows, chatRight(playerGui, gui.AbsoluteSize.X))
+
 		local state = (round:GetAttribute("State") or "") :: string
 		local role = player:GetAttribute("Role")
 		local chasing = role == "Chaser"
