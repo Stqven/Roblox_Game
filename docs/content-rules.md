@@ -1,7 +1,9 @@
 # Content rules
 
 **Status: in use for now.** The owner chose the recommended rating and limits on 24 December 2026. They
-can change after a playtest. The owner approved both drawings the same day.
+can change after a playtest. Later that day the owner changed the principal's dress, walk and run, and
+asked for a finisher that throws the Student. The new drawings are **drafts until the owner approves
+them**.
 
 ## Target rating
 
@@ -15,8 +17,11 @@ What pushes our rating up, whatever we do:
 - The game will be locked to first person, so Roblox says to answer "Often and close up".
 - Jumpscares, sustained tension and eerie audio all count as horrifying elements.
 
-What keeps it down: no blood, no wounds, no weapon, and a Student who vanishes. Roblox lists
-characters disappearing as an unrealistic reaction to violence.
+- Throwing a Student is clear violence, and Roblox may see a limp body as a realistic reaction.
+
+What keeps it down: no blood, no wounds, no weapon, no sound of pain, and a Student who vanishes. Roblox
+lists characters disappearing as an unrealistic reaction to violence. If the questionnaire still comes
+out above Moderate, shorten the limp part first.
 
 ## House rules
 
@@ -34,18 +39,18 @@ characters disappearing as an unrealistic reaction to violence.
 
 | | Allowed | Not allowed |
 |---|---|---|
-| **Wounds** | None. A caught Student flickers into coloured blocks and vanishes within 1.5 s | Blood, cuts, bruises, broken limbs, bodies, stains |
+| **Wounds** | None. A thrown Student goes limp, then flickers into coloured blocks and is gone within 2 s of landing | Blood, cuts, bruises, limbs bent the wrong way or coming off, bodies left behind, stains |
 | **Screams** | One short, startled gasp when grabbed, 0.7 s at most, cut off by a digital glitch sound | Screams of pain, crying, begging, choking, real recordings of children |
 | **Sudden scares** | Only from something in play: she spots you, or she grabs you. One sound of 1 s at most, no louder than the loudest chase sound, and at most once every 20 s for each player, except a grab | Random scares, pictures that fill the screen, scares in menus, the lobby or while spectating |
 | **Her face** | At least 3 studs from the Student's camera and at most 40% of the screen's height from chin to hairline. Mouth closed. In full view only for the hold, 3 s at most, then it fades with the picture | Lunging at the camera, a disfigured mouth, missing flesh, biting |
-| **Touch** | Both hands on the shoulders, both characters standing | Hitting, strangling, lifting, throwing, dragging |
+| **Touch** | Both hands on the shoulders, then one throw against a wall or the floor, or letting go. One dull thud and a puff of dust | Hitting, strangling, stamping, dragging, a second throw, or touching a Student who has landed |
 | **Flashing** | At most 3 flashes a second. With reduced motion on, a fade to black instead | Full-screen strobing |
 
 ## Drawings
 
-- [The principal](concepts/principal.svg): front, side, face and chase run
-- [The finisher](concepts/finisher.svg): three frames through the Student's eyes, three through the
-  principal's and two from the side
+- [The principal](concepts/principal.svg): front, side, face, waddling walk and upright run
+- [The finisher](concepts/finisher.svg): her choice to throw or let go, a throw against a wall and a
+  throw onto the floor
 
 They settle the idea and are not the final art. Where a sketch and the table differ, the table wins:
 for example, her hands belong on the Student's shoulders. `python3 docs/concepts/draw.py` redraws them.
@@ -57,8 +62,9 @@ for example, her hands belong on the Student's shoulders. `python3 docs/concepts
 | Target rating | The owner, as the recommended choice for now | 24 December 2026 |
 | Limits in the table above | The owner, as the recommended choice for now | 24 December 2026 |
 | House rules | The owner | 24 December 2026 |
-| Principal concept sheet | The owner | 24 December 2026 |
-| Finisher storyboard | The owner | 24 December 2026 |
+| Throwing, limp bodies and letting go | Asked for by the owner | 24 December 2026 |
+| Principal concept sheet, second version | | |
+| Finisher storyboard, second version | | |
 
 ## Sources
 
