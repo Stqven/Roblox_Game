@@ -12,7 +12,7 @@ What pushes our rating up, whatever we do:
 
 - A school counts as a realistic setting.
 - The principal looks human, so catching a Student may count as violence against a human.
-- The game is locked to first person, so Roblox says to answer "Often and close up".
+- The game will be locked to first person, so Roblox says to answer "Often and close up".
 - Jumpscares, sustained tension and eerie audio all count as horrifying elements.
 
 What keeps it down: no blood, no wounds, no weapon, and a Student who vanishes. Roblox lists
@@ -35,9 +35,9 @@ characters disappearing as an unrealistic reaction to violence.
 | | Allowed | Not allowed |
 |---|---|---|
 | **Wounds** | None. A caught Student flickers into coloured blocks and vanishes within 1.5 s | Blood, cuts, bruises, broken limbs, bodies, stains |
-| **Screams** | One short gasp when grabbed, 0.7 s at most, cut off by a digital glitch sound | Screams of pain, crying, begging, choking, real recordings of children |
+| **Screams** | One short, startled gasp when grabbed, 0.7 s at most, cut off by a digital glitch sound | Screams of pain, crying, begging, choking, real recordings of children |
 | **Sudden scares** | Only from something in play: she spots you, or she grabs you. One sound of 1 s at most, no louder than the loudest chase sound, and at most once every 20 s for each player, except a grab | Random scares, pictures that fill the screen, scares in menus, the lobby or while spectating |
-| **Her face** | At least 3 studs from the Student's camera and at most 40% of the screen's height. Mouth closed. In view for the hold, 3 s at most | Lunging at the camera, a disfigured mouth, missing flesh, biting |
+| **Her face** | At least 3 studs from the Student's camera and at most 40% of the screen's height from chin to hairline. Mouth closed. In full view only for the hold, 3 s at most, then it fades with the picture | Lunging at the camera, a disfigured mouth, missing flesh, biting |
 | **Touch** | Both hands on the shoulders, both characters standing | Hitting, strangling, lifting, throwing, dragging |
 | **Flashing** | At most 3 flashes a second. With reduced motion on, a fade to black instead | Full-screen strobing |
 
@@ -47,14 +47,16 @@ characters disappearing as an unrealistic reaction to violence.
 - [The finisher](concepts/finisher.svg): three frames through the Student's eyes, three through the
   principal's and two from the side
 
-They settle the idea and are not the final art. `python3 docs/concepts/draw.py` redraws them.
+They settle the idea and are not the final art. Where a sketch and the table differ, the table wins:
+for example, her hands belong on the Student's shoulders. `python3 docs/concepts/draw.py` redraws them.
 
 ## Approval
 
 | Item | Approved by | Date |
 |---|---|---|
 | Target rating | The owner, as the recommended choice for now | 24 December 2026 |
-| House rules and limits | The owner, as the recommended choice for now | 24 December 2026 |
+| Limits in the table above | The owner, as the recommended choice for now | 24 December 2026 |
+| House rules | In use as the recommended default. Waiting for the owner's yes | |
 | Principal concept sheet | The owner | 24 December 2026 |
 | Finisher storyboard | The owner | 24 December 2026 |
 
