@@ -45,6 +45,11 @@
         "$path": "tests/controls/server"
       }
     },
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
+    },
     "StarterPlayer": {
       "$properties": {
         "CameraMode": "LockFirstPerson",

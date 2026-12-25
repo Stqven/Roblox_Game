@@ -7,6 +7,9 @@ local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 
 local InputService = {}
 
+-- The one binding with no key, which the client's InputController fires.
+local GATE_BINDING = "Client"
+
 local function newContext(name: string, actions: { [string]: { Enum.KeyCode } }): InputContext
 	local context = Instance.new("InputContext")
 	context.Name = name
@@ -17,6 +20,12 @@ local function newContext(name: string, actions: { [string]: { Enum.KeyCode } })
 			local binding = Instance.new("InputBinding")
 			binding.Name = key.Name
 			binding.KeyCode = key
+			binding.Parent = action
+		end
+		if #keys == 0 then
+			local binding = Instance.new("InputBinding")
+			binding.Name = GATE_BINDING
+			binding.Type = Enum.InputBindingType.Scriptable
 			binding.Parent = action
 		end
 		action.Parent = context

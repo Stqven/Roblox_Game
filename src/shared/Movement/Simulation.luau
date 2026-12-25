@@ -100,14 +100,14 @@ local function step(player: Player, _delta: number)
 
 	local look = face(player, humanoid, root)
 
-	-- Read here and never from the client, so a context that was forced on gains nothing.
+	-- Read here and never from the client, so a modified client gains nothing.
 	local role = (player:GetAttribute("Role") or "None") :: any
 	local status = (player:GetAttribute("Status") or "Lobby") :: any
 	local allowed = Actions.allowed(role, status)
 	local inputs = readInputs(player)
 	local override = Simulation.directionOverride
 	local move = (override and override(player)) or humanoid.MoveDirection
-	local running = allowed and Speed.isRunning(role, inputs.Sprint == true, move, look)
+	local running = allowed and not inputs.Blocked and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
 	local state = Actions.decode(read(character), inputs, {
 		role = role,
