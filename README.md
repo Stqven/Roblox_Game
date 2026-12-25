@@ -20,6 +20,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `controls.project.json` | The keyboard and mouse controls test place. Never published |
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
 | `roles.project.json` | The role test place, with `tests/roles`: run it as a multiplayer test with 3 players, and again with 1. Never published |
+| `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `spawn.project.json` | The spawning test place, with `tests/spawn`: run it as a multiplayer test with 6 players, and again with 2. Never published |
@@ -84,7 +85,8 @@ Roblox. Run `scripts/install-tools.sh` once, then on a Mac:
 .tools/rojo build gym.project.json --output build/gym.rbxl && open build/gym.rbxl
 ```
 
-On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio.
+On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio. The readout also times
+each sprint: how long to top speed and how far in the first 1.5 s.
 
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
@@ -102,6 +104,16 @@ Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Outp
 Press Play for most checks. For the rest, use a multiplayer test with 2 players. For the body test's
 facing check, or to run the controls test with delay, first set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
 75 ms each, and set them back to 0 afterwards.
+
+## Sprint test
+
+It drives the characters itself and prints `PASS` and `FAIL` lines. Press Play for the build-up
+(1 player, a few minutes). For the delay measurement, set the inbound and outbound minimum delay to
+75 ms each, use a multiplayer test with 2 players, and set them back to 0 afterwards.
+
+```
+.tools/rojo build sprint.project.json --output build/sprint.rbxl
+```
 
 ## Changing the map
 

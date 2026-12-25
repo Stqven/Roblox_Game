@@ -24,6 +24,8 @@ local FORWARD = Vector3.new(0, 0, -1)
 local EVERYTHING = { Sprint = true, Slide = true, Interact = true, Grab = true, Throw = true, LetGo = true }
 local NOTHING = { Sprint = false, Slide = false, Interact = false, Grab = false, Throw = false, LetGo = false }
 local CLICK, UNCLICK = { Grab = true, Throw = true }, { Grab = false, Throw = false }
+-- s, long enough for speed to build up to the top
+local BUILD = GameConfig.Student.SprintBuildTime + 0.2
 
 local passed, failed, skipped = 0, 0, 0
 
@@ -211,12 +213,21 @@ local function sprinting(player: Player)
 				directions[player] = move
 				fire(player, { Sprint = true })
 			end
-			task.wait(0.2)
+			task.wait(if runs then BUILD else 0.2)
 			speedCheck(`AC1 {name}, {if keyFirst then "key" else "direction"} first`, player, wanted)
 			fire(player, { Sprint = false })
 			directions[player] = nil
 		end
 	end
+
+	directions[player] = FORWARD
+	fire(player, { Sprint = true })
+	task.wait(BUILD)
+	directions[player] = -FORWARD
+	task.wait(0.1)
+	speedCheck("AC1 S during a sprint, at once", player, GameConfig.Student.WalkSpeed)
+	fire(player, { Sprint = false })
+	directions[player] = nil
 
 	become(player, "Chaser", "Alive")
 	local chaserCases: { { any } } = {
@@ -226,9 +237,13 @@ local function sprinting(player: Player)
 	for _, case in chaserCases do
 		directions[player] = case[2]
 		fire(player, { Sprint = true })
+		-- Backing away is checked straight after running, so it must be at once.
+		task.wait(if case[1] == "W" then BUILD else 0.1)
 		local wanted = if GameConfig.Debug.FreeChaserSprint then case[3] else GameConfig.Chaser.WalkSpeed
 		speedCheck(`AC1 Chaser {case[1]}`, player, wanted)
-		fire(player, { Sprint = false })
+		if case[1] ~= "W" then
+			fire(player, { Sprint = false })
+		end
 	end
 	directions[player] = nil
 end
