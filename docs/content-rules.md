@@ -56,7 +56,7 @@ for example, her hands belong on the Student's shoulders. `python3 docs/concepts
 |---|---|---|
 | Target rating | The owner, as the recommended choice for now | 24 December 2026 |
 | Limits in the table above | The owner, as the recommended choice for now | 24 December 2026 |
-| House rules | In use as the recommended default. Waiting for the owner's yes | |
+| House rules | The owner | 24 December 2026 |
 | Principal concept sheet | The owner | 24 December 2026 |
 | Finisher storyboard | The owner | 24 December 2026 |
 
