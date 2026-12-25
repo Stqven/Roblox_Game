@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local HudController = require(script.Parent.HudController)
+local InputController = require(script.Parent.InputController)
 local HudText = require(script.Parent.Parent.HudText)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TaskTypes = require(ReplicatedStorage.Shared.TaskTypes)
@@ -39,13 +40,10 @@ local function run()
 	local round = ReplicatedStorage:WaitForChild("RoundState")
 	RunService.PreRender:Connect(function()
 		local state = (round:GetAttribute("State") or "") :: string
-		-- On only for an Alive Student who is not typing or in the menu: InputController turns this
-		-- context on by those rules.
-		local context = player:FindFirstChild("StudentContext")
+		-- On only for an Alive Student who is not typing or in the menu.
 		ProximityPromptService.Enabled = state == "Playing"
-			and context ~= nil
-			and context:IsA("InputContext")
-			and context.Enabled
+			and player:GetAttribute("Role") == "Student"
+			and InputController.canAct()
 
 		local total = (round:GetAttribute("TasksTotal") or 0) :: number
 		label.Visible = total > 0 and SHOWN_IN[state] == true

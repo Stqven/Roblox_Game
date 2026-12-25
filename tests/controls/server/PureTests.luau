@@ -136,12 +136,7 @@ local function off(check: Check)
 			for _, count in presses do
 				total += count
 			end
-			local open = Actions.openContexts(role, status, true, false, false, false)
-			check(
-				`pure AC4 off for {role} {status}`,
-				total == 0 and state.held == 0 and not (open.StudentContext or open.ChaserContext or open.HoldContext),
-				names(state.held)
-			)
+			check(`pure AC4 off for {role} {status}`, total == 0 and state.held == 0, names(state.held))
 		end
 	end
 
@@ -152,15 +147,20 @@ local function off(check: Check)
 	})
 	check("pure AC4 held into the round", presses.Interact == 0 and presses.Slide == 0, `{presses.Interact} presses`)
 
-	local typing = Actions.openContexts("Chaser", "Alive", true, true, false, true)
-	check(
-		"pure AC4 off while typing",
-		not (typing.StudentContext or typing.ChaserContext or typing.HoldContext),
-		"contexts off"
-	)
-	local waits = Actions.openContexts("Chaser", "Alive", true, false, true, false)
-	local stays = Actions.openContexts("Chaser", "Alive", true, false, true, true)
-	check("pure AC3 holding context waits for the button", not waits.HoldContext and stays.HoldContext, "gate")
+	-- Typing stops everything, and a key held through it is not a press afterwards.
+	local typing = table.clone(everything)
+	typing.Blocked = true
+	local typed, during = play({ { typing, situation("Chaser", "Alive") } })
+	local typedTotal = 0
+	for _, count in typed do
+		typedTotal += count
+	end
+	check("pure AC4 off while typing", typedTotal == 0 and during.held == 0, names(during.held))
+	local after = play({
+		{ typing, situation("Chaser", "Alive") },
+		{ everything, situation("Chaser", "Alive") },
+	})
+	check("pure AC4 held through typing", after.Grab == 0 and after.Slide == 0 and after.Quiet == 0, "no presses")
 end
 
 return function(check: Check)

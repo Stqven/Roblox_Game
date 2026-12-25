@@ -460,7 +460,7 @@ local function clients()
 	check("two prompts 2 studs apart", count == 1, `{count} shown`)
 	local mine, theirs = ask:InvokeClient(one, "enabled"), ask:InvokeClient(chaser, "enabled")
 	check("prompts off for the Chaser", not theirs.prompts, `on {theirs.prompts}`)
-	if mine.context then
+	if mine.canAct then
 		check("prompts on for a Student", mine.prompts, `on {mine.prompts}`)
 	else
 		skip("prompts on for a Student", "its window is not focused: click it and run again")

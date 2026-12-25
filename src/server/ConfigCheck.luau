@@ -162,6 +162,7 @@ local expected: { [string]: { [string]: string } } = {
 		ChaserDistance = "number",
 		LoadTimeout = "number",
 		FallReturnTime = "number",
+		FaceHoldTime = "number",
 	},
 	Network = {
 		MaxCallsPerSecond = "number",

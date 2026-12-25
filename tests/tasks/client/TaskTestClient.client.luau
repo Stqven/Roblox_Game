@@ -81,8 +81,7 @@ ask.OnClientInvoke = function(what: string, part: BasePart?, far: boolean?): any
 		return count
 	elseif what == "enabled" then
 		task.wait(0.5)
-		local context = player:FindFirstChild("StudentContext") :: InputContext?
-		return { prompts = ProximityPromptService.Enabled, context = context ~= nil and context.Enabled }
+		return { prompts = ProximityPromptService.Enabled, canAct = InputController.canAct() }
 	end
 	return false
 end

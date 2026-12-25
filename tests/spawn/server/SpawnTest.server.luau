@@ -230,7 +230,10 @@ local function begin(before: (() -> ())?, fullLength: boolean?): (number, number
 		before()
 	end
 	waitState("Playing")
-	return id, os.clock() - started
+	local preparing = os.clock() - started
+	-- With deferred signals the services hear of Playing after this thread, so let them.
+	task.wait()
+	return id, preparing
 end
 
 local function finish()
