@@ -1,0 +1,67 @@
+# Content rules
+
+**Status: in use for now.** The owner chose the recommended rating and limits on 24 December 2026. They
+can change after a playtest. The owner approved both drawings the same day.
+
+## Target rating
+
+No higher than **Moderate**. The final rating is only known once the questionnaire is filled in from
+the finished game.
+
+What pushes our rating up, whatever we do:
+
+- A school counts as a realistic setting.
+- The principal looks human, so catching a Student may count as violence against a human.
+- The game will be locked to first person, so Roblox says to answer "Often and close up".
+- Jumpscares, sustained tension and eerie audio all count as horrifying elements.
+
+What keeps it down: no blood, no wounds, no weapon, and a Student who vanishes. Roblox lists
+characters disappearing as an unrealistic reaction to violence.
+
+## House rules
+
+1. No blood, gore, bodies or remains.
+2. No guns or other real weapons.
+3. The principal looks like a person but is clearly unnatural: glowing eyes, broken movement.
+4. Students are stylised, never realistic children.
+5. The school and everyone in it are made up. No real names, badges or places.
+6. No lockdown drills, school alarms, police or anything that resembles a real attack.
+7. The principal's size and wart are part of her look. They are never the joke, an insult or the
+   reason she is evil.
+8. Her run is animated from scratch. No traced frames, files, names, logos or sounds from any show.
+
+## Exactly what is allowed
+
+| | Allowed | Not allowed |
+|---|---|---|
+| **Wounds** | None. A caught Student flickers into coloured blocks and vanishes within 1.5 s | Blood, cuts, bruises, broken limbs, bodies, stains |
+| **Screams** | One short, startled gasp when grabbed, 0.7 s at most, cut off by a digital glitch sound | Screams of pain, crying, begging, choking, real recordings of children |
+| **Sudden scares** | Only from something in play: she spots you, or she grabs you. One sound of 1 s at most, no louder than the loudest chase sound, and at most once every 20 s for each player, except a grab | Random scares, pictures that fill the screen, scares in menus, the lobby or while spectating |
+| **Her face** | At least 3 studs from the Student's camera and at most 40% of the screen's height from chin to hairline. Mouth closed. In full view only for the hold, 3 s at most, then it fades with the picture | Lunging at the camera, a disfigured mouth, missing flesh, biting |
+| **Touch** | Both hands on the shoulders, both characters standing | Hitting, strangling, lifting, throwing, dragging |
+| **Flashing** | At most 3 flashes a second. With reduced motion on, a fade to black instead | Full-screen strobing |
+
+## Drawings
+
+- [The principal](concepts/principal.svg): front, side, face and chase run
+- [The finisher](concepts/finisher.svg): three frames through the Student's eyes, three through the
+  principal's and two from the side
+
+They settle the idea and are not the final art. Where a sketch and the table differ, the table wins:
+for example, her hands belong on the Student's shoulders. `python3 docs/concepts/draw.py` redraws them.
+
+## Approval
+
+| Item | Approved by | Date |
+|---|---|---|
+| Target rating | The owner, as the recommended choice for now | 24 December 2026 |
+| Limits in the table above | The owner, as the recommended choice for now | 24 December 2026 |
+| House rules | The owner | 24 December 2026 |
+| Principal concept sheet | The owner | 24 December 2026 |
+| Finisher storyboard | The owner | 24 December 2026 |
+
+## Sources
+
+- [Content ratings](https://create.roblox.com/docs/production/promotion/content-ratings)
+- [Intellectual property](https://create.roblox.com/docs/production/publishing/ip-guidelines)
+- [Restricted content policy](https://en.help.roblox.com/hc/en-us/articles/15869919570708-Restricted-Content-Policy)
