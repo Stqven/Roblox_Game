@@ -256,25 +256,29 @@ local function facingChecks(players: { Player })
 	for _, player in players do
 		place(player, Vector3.new(ARENA, 0, 20), 0)
 		task.wait(1)
-		local worst, counted = 0, 0
+		local worst, slow = 0, 0
 		for _, degrees in turns do
 			local reply = question(player, "turn", math.rad(degrees))
-			if reply.fps >= 30 then
-				local difference = yawOf(rootOf(player).CFrame) - reply.yaw
-				local off = math.deg(math.abs(math.atan2(math.sin(difference), math.cos(difference))))
-				worst, counted = math.max(worst, off), counted + 1
+			local difference = yawOf(rootOf(player).CFrame) - reply.yaw
+			local off = math.deg(math.abs(math.atan2(math.sin(difference), math.cos(difference))))
+			worst = math.max(worst, off)
+			if reply.fps < 30 then
+				slow += 1
 			end
 		end
 		question(player, "release")
 		local detail = string.format(
-			"%s: %.2f degrees off at worst in %d turns, ping %.0f ms",
+			"%s: %.2f degrees off at worst in %d turns, %d of them under 30 FPS, ping %.0f ms",
 			player.Name,
 			worst,
-			counted,
+			#turns,
+			slow,
 			player:GetNetworkPing() * 1000
 		)
-		if counted < #turns then
-			skip("AC6 facing", `{detail}. The rest ran under 30 FPS`)
+		-- Studio slows windows that are not in front. That only makes this harder, so a pass counts,
+		-- but a miss proves nothing.
+		if worst > 5 and slow > 0 then
+			skip("AC6 facing", detail)
 		else
 			check("AC6 facing", worst <= 5, detail)
 		end
