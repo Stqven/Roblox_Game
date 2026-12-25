@@ -25,6 +25,7 @@ local NECK_HEIGHT = 6.25
 local HEAD_UP = 0.7 -- head centre above the neck
 local STRIDE = 1.4 -- her feet reach further than the avatar's
 local OWN_VIEW_TOP = 3.3 -- her own view is inside anything higher, so she doesn't see it
+local OWN_SHOE_AHEAD = -1.75 -- in her own view the shoe tips reach past the hem
 
 -- Bottom, top, half width and half depth of each rounded slice of the dress.
 local SLICES = {
@@ -72,8 +73,16 @@ local looks: { [Model]: Look } = {}
 -- Characters that wear the look without being a player's, for the test place.
 local standIns: { [Model]: boolean } = {}
 
-local function part(parent: Instance, size: Vector3, colour: Color3, mesh: string?, material: any): BasePart
+local function part(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	colour: Color3,
+	mesh: string?,
+	material: any
+): BasePart
 	local made = Instance.new("Part")
+	made.Name = name
 	made.Anchored = true
 	made.CanCollide = false
 	made.CanTouch = false
@@ -95,28 +104,28 @@ end
 
 local function build(character: Model): Look
 	local folder = Instance.new("Folder")
-	folder.Name = "ChaserLook"
+	folder.Name = `ChaserLook_{character.Name}`
 
 	local slices = {}
 	for index, slice in SLICES do
 		local size = Vector3.new(slice[3] * 2, slice[2] - slice[1], slice[4] * 2)
-		slices[index] = part(folder, size, DRESS, "Round", nil)
+		slices[index] = part(folder, "Dress", size, DRESS, "Round", nil)
 	end
 	local head = {}
 	for index, entry in HEAD do
-		head[index] = part(folder, entry[1], entry[2], "Ball", entry[4])
+		head[index] = part(folder, "Head", entry[1], entry[2], "Ball", entry[4])
 	end
-	local neck = part(folder, Vector3.new(0.34, 0.5, 0.34), SKIN, "Round", nil)
+	local neck = part(folder, "Neck", Vector3.new(0.34, 0.5, 0.34), SKIN, "Round", nil)
 
 	local limbs = {}
 	for index, prefix in { "Left", "Right" } do
 		limbs[index] = {
 			side = if index == 1 then -1 else 1,
 			prefix = prefix,
-			upper = part(folder, Vector3.new(0.34, ARM_LENGTH, 0.34), DRESS, "Round", nil),
-			fore = part(folder, Vector3.new(0.27, ARM_LENGTH, 0.27), DRESS, "Round", nil),
-			hand = part(folder, Vector3.new(0.27, 0.8, 0.14), SKIN, "Ball", nil),
-			shoe = part(folder, Vector3.new(0.52, 0.38, 1.02), SHOE, "Ball", nil),
+			upper = part(folder, "Arm", Vector3.new(0.34, ARM_LENGTH, 0.34), DRESS, "Round", nil),
+			fore = part(folder, "Arm", Vector3.new(0.27, ARM_LENGTH, 0.27), DRESS, "Round", nil),
+			hand = part(folder, "Hand", Vector3.new(0.27, 0.8, 0.14), SKIN, "Ball", nil),
+			shoe = part(folder, "Shoe", Vector3.new(0.52, 0.38, 1.02), SHOE, "Ball", nil),
 		}
 	end
 
@@ -227,7 +236,8 @@ local function pose(character: Model, look: Look, own: boolean)
 			at = base:PointToObjectSpace(foot.Position)
 			lift = math.max(0, foot.Position.Y - foot.Size.Y / 2 - floor)
 		end
-		place(limb.shoe, base * CFrame.new(at.X, lift + 0.19, at.Z * STRIDE - 0.22), false)
+		local ahead = if own then at.Z * STRIDE * 0.3 + OWN_SHOE_AHEAD else at.Z * STRIDE - 0.22
+		place(limb.shoe, base * CFrame.new(at.X, lift + 0.19, ahead), false)
 	end
 
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)

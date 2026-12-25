@@ -1,5 +1,5 @@
 -- Test only, built by controls.project.json and never published. Presses actions through the test
--- bindings when the server asks, and says which contexts are on.
+-- bindings when the server asks, and types in a text box.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,6 +12,14 @@ local controllers = script.Parent.Parent:WaitForChild("Client"):WaitForChild("Co
 local InputController = require(controllers:WaitForChild("InputController") :: ModuleScript) :: any
 
 local ask = ReplicatedStorage:WaitForChild("ControlsTestAsk") :: RemoteFunction
+
+local gui = Instance.new("ScreenGui")
+gui.ResetOnSpawn = false
+local box = Instance.new("TextBox")
+box.Size = UDim2.fromOffset(200, 40)
+box.Position = UDim2.fromScale(0.4, 0.8)
+box.Parent = gui
+gui.Parent = player:WaitForChild("PlayerGui")
 
 -- While set, the view faces -Z, which is the direction the test calls forward.
 local facing = true
@@ -41,13 +49,17 @@ local function answer(question: string, value: any): any
 		task.wait(0.4)
 	elseif question == "release" then
 		facing = false
-	elseif question == "contexts" then
-		local on = {}
-		for name in Actions.contexts do
-			local context = player:FindFirstChild(name)
-			on[name] = context ~= nil and context:IsA("InputContext") and context.Enabled
+	elseif question == "canAct" then
+		return InputController.canAct()
+	elseif question == "type" then
+		-- A real text box, so that this goes through the same check as the chat.
+		if value then
+			box:CaptureFocus()
+		else
+			box:ReleaseFocus()
 		end
-		return on
+		task.wait(0.4)
+		return box:IsFocused()
 	end
 	return true
 end

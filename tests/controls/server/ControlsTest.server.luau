@@ -162,19 +162,34 @@ local function addTestBindings(player: Player)
 	end
 end
 
--- The open question: a client turning a server-made context off and on. If these fail, contexts
--- must stay on and the typing gate must move into the simulation.
-local function switching(player: Player)
+-- Typing must stop every action, and no key may be stuck or count as new when it ends.
+local function typing(player: Player)
 	become(player, "Student", "Alive")
+	directions[player] = FORWARD
+	resetPresses(player)
 	fire(player, { Sprint = true })
 	check("input reaches the server", raw(player, "StudentContext", "Sprint"), "Sprint held")
-	become(player, "Student", "Spectating")
-	check("a context turned off releases", not raw(player, "StudentContext", "Sprint"), "Sprint state on the server")
+	speedCheck("AC4 running before typing", player, GameConfig.Student.SprintSpeed)
+
+	check("the text box takes the keys", question(player, "type", true) == true, "focused")
+	speedCheck("AC4 typing stops the sprint", player, GameConfig.Student.WalkSpeed)
+	fire(player, { Slide = true, Interact = true })
+	check("AC4 typing makes no action", held(player) == 0 and presses[player].Slide == 0, counted(player))
+	fire(player, { Slide = false, Interact = false })
+	question(player, "type", false)
+	speedCheck("a key still held runs again", player, GameConfig.Student.SprintSpeed)
+	check("and is not a new press", presses[player].Sprint == 1, counted(player))
+
+	question(player, "type", true)
 	fire(player, { Sprint = false })
-	become(player, "Student", "Alive")
-	fire(player, { Sprint = true })
-	check("input arrives again once on", raw(player, "StudentContext", "Sprint"), "Sprint held")
-	fire(player, { Sprint = false })
+	question(player, "type", false)
+	check(
+		"a key let go while typing is not stuck",
+		held(player) == 0 and not raw(player, "StudentContext", "Sprint"),
+		"Sprint state on the server"
+	)
+	speedCheck("and the player walks", player, GameConfig.Student.WalkSpeed)
+	directions[player] = nil
 end
 
 local function sprinting(player: Player)
@@ -268,9 +283,7 @@ local function shift(player: Player)
 	directions[player] = nil
 end
 
-local function oneClick(player: Player, forced: boolean)
-	local how = if forced then "every context forced on" else "normal contexts"
-	question(player, "force", forced)
+local function oneClick(player: Player)
 	for _, seconds in { 0.1, 0.5, 2 } do
 		become(player, "Chaser", "Alive")
 		resetPresses(player)
@@ -279,7 +292,7 @@ local function oneClick(player: Player, forced: boolean)
 		task.wait(seconds)
 		fire(player, UNCLICK)
 		check(
-			`AC3 click held {seconds} s into holding, {how}`,
+			`AC3 click held {seconds} s into holding`,
 			presses[player].Grab == 1 and presses[player].Throw == 0,
 			counted(player)
 		)
@@ -287,13 +300,12 @@ local function oneClick(player: Player, forced: boolean)
 		resetPresses(player)
 		fire(player, CLICK)
 		fire(player, UNCLICK)
-		check(`AC3 next click, {how}`, presses[player].Throw == 1 and presses[player].Grab == 0, counted(player))
+		check("AC3 next click", presses[player].Throw == 1 and presses[player].Grab == 0, counted(player))
 		resetPresses(player)
 		fire(player, { LetGo = true })
 		fire(player, { LetGo = false })
-		check(`G lets go, {how}`, presses[player].LetGo == 1, counted(player))
+		check("G lets go", presses[player].LetGo == 1, counted(player))
 	end
-	question(player, "force", false)
 end
 
 local function allOff(player: Player)
@@ -307,40 +319,26 @@ local function allOff(player: Player)
 	directions[player] = FORWARD
 	for _, case in cases do
 		become(player, case[1], case[2])
-		local on = question(player, "contexts")
+		check(`AC4 client can't act as {case[1]} {case[2]}`, not question(player, "canAct"), "on the client")
+		resetPresses(player)
+		fire(player, EVERYTHING)
+		local humanoid = humanoidOf(player)
+		local walk = if case[1] == "Chaser" then GameConfig.Chaser.WalkSpeed else GameConfig.Student.WalkSpeed
 		check(
-			`AC4 contexts off for {case[1]} {case[2]}`,
-			not (on.StudentContext or on.ChaserContext or on.HoldContext),
-			"on the client"
+			`AC4 {case[1]} {case[2]}`,
+			counted(player) == "no presses"
+				and held(player) == 0
+				and humanoid.WalkSpeed == walk
+				and humanoid.JumpHeight == 0,
+			`{counted(player)}, speed {humanoid.WalkSpeed}, jump {humanoid.JumpHeight}`
 		)
-		for _, forced in { false, true } do
-			question(player, "force", forced)
-			resetPresses(player)
-			fire(player, EVERYTHING)
-			local humanoid = humanoidOf(player)
-			local walk = if case[1] == "Chaser" then GameConfig.Chaser.WalkSpeed else GameConfig.Student.WalkSpeed
-			check(
-				`AC4 {case[1]} {case[2]}{if forced then ", forced on" else ""}`,
-				counted(player) == "no presses"
-					and held(player) == 0
-					and humanoid.WalkSpeed == walk
-					and humanoid.JumpHeight == 0,
-				`{counted(player)}, speed {humanoid.WalkSpeed}, jump {humanoid.JumpHeight}`
-			)
-			fire(player, NOTHING)
-		end
-		question(player, "force", false)
+		fire(player, NOTHING)
 	end
 	directions[player] = nil
 
 	for _, role in { "Student", "Chaser" } do
 		become(player, role, "Alive")
-		local on = question(player, "contexts")
-		check(
-			`contexts for {role} Alive`,
-			on[`{role}Context`] == true and not on.HoldContext and on.StudentContext == (role == "Student"),
-			"on the client"
-		)
+		check(`client can act as {role} Alive`, question(player, "canAct") == true, "on the client")
 		local jump = humanoidOf(player).JumpHeight
 		check(`{role} can jump`, math.abs(jump - GameConfig.Movement.JumpHeight) < 0.01, `jump {jump}`)
 	end
@@ -398,15 +396,23 @@ local function run()
 	for _, player in players do
 		addTestBindings(player)
 		resetPresses(player)
+		-- Only one window can be in front, and the others count as blocked.
+		if #players >= 2 then
+			question(player, "force", true)
+		end
 	end
 	task.wait(1)
 
 	local player = players[1]
-	switching(player)
+	if #players == 1 then
+		typing(player)
+	else
+		skipped += 1
+		say("SKIPPED typing: needs a test window in front, so press Play with 1 player")
+	end
 	sprinting(player)
 	shift(player)
-	oneClick(player, false)
-	oneClick(player, true)
+	oneClick(player)
 	allOff(player)
 	if #players >= 2 then
 		twoPlayers(players[1], players[2])

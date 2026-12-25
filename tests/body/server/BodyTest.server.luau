@@ -19,6 +19,10 @@ local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript
 local ARENA = 150 -- x of the test pieces, clear of the gym
 local HALL = 200 -- x of the dim hallway
 local WIDE_GAP, NARROW_GAP = 2.6, 2.2
+-- Degrees down to look, and the least share of the screen the legs must cover there, in percent.
+local DOWN = { { 80, 4 }, { 60, 2 } }
+-- The torso of an avatar in use, which a default body's is not.
+local DEEP_TORSO = Vector3.new(2, 2.1, 1.2)
 local AVATARS: { [string]: { [string]: number } } = {
 	tallest = { HeightScale = 1.05, WidthScale = 1, DepthScale = 1, BodyTypeScale = 1, ProportionScale = 0 },
 	shortest = { HeightScale = 0.9, WidthScale = 0.7, DepthScale = 0.7, BodyTypeScale = 0, ProportionScale = 0 },
@@ -167,7 +171,27 @@ local function viewChecks(player: Player, name: string)
 		math.abs(seen.eyeHeight - GameConfig.View.StandEyeHeight) <= 0.05,
 		string.format("%.3f studs above the floor", seen.eyeHeight)
 	)
-	check(`AC2 {name} parts shown`, seen.head == 1 and seen.foot == 0, `head {seen.head}, foot {seen.foot}`)
+	check(
+		`AC2 {name} parts shown`,
+		seen.head == 1 and seen.torso == 1 and seen.foot == 0,
+		`hidden: head {seen.head}, torso {seen.torso}, foot {seen.foot}`
+	)
+	for _, down in DOWN do
+		question(player, "look", Vector2.new(0, -math.rad(down[1])))
+		local shares = question(player, "screen")
+		check(
+			`AC2 {name} legs on screen {down[1]} degrees down`,
+			shares.legs >= down[2] and shares.torso == 0,
+			string.format(
+				"legs %.1f%% (at least %g), arms %.1f%%, torso %.1f%%",
+				shares.legs,
+				down[2],
+				shares.arms,
+				shares.torso
+			)
+		)
+	end
+	question(player, "look", Vector2.zero)
 end
 
 local function bodyChecks(player: Player, name: string)
@@ -197,6 +221,21 @@ local function walksThrough(player: Player, x: number): boolean
 	task.wait(0.2)
 	character:SetAttribute("TestWalk", nil)
 	return through
+end
+
+-- The default body with its torso made as deep and wide as a real avatar's. Only what is drawn is
+-- measured, so the joints can stay as they were.
+local function deepTorsoChecks(player: Player)
+	if not spawnAs(player, AVATARS.tallest) then
+		check("AC2 deep torso spawns", false, "no round body within 30 s")
+		return
+	end
+	task.wait(1)
+	local torso = (player.Character :: Model):FindFirstChild("UpperTorso") :: BasePart
+	torso.Size = DEEP_TORSO
+	task.wait(1)
+	say(`deep torso is {torso.Size}`)
+	viewChecks(player, "deep torso")
 end
 
 local function avatarChecks(player: Player)
@@ -239,6 +278,15 @@ local function chaserChecks(player: Player)
 	task.wait(1)
 	local worn = question(player, "chaser")
 	check("temporary Chaser is drawn", worn.parts > 30 and worn.foot == 1, `{worn.parts} parts, foot {worn.foot}`)
+	question(player, "look", Vector2.new(0, -math.rad(80)))
+	local shares = question(player, "screen")
+	local avatar = shares.legs + shares.torso + shares.arms
+	check(
+		"AC2 Chaser sees her dress and shoe tips",
+		shares.Dress >= 5 and shares.Shoe > 0 and avatar == 0,
+		string.format("dress %.1f%%, shoes %.2f%%, avatar under it %.2f%%", shares.Dress, shares.Shoe, avatar)
+	)
+	question(player, "look", Vector2.zero)
 	PlayerState.setRole(player, "None")
 	task.wait(1)
 	local off = question(player, "chaser")
@@ -248,6 +296,54 @@ end
 local function yawOf(frame: CFrame): number
 	local right = frame.RightVector
 	return math.atan2(-right.Z, right.X)
+end
+
+local function degreesOff(player: Player, yaw: number): number
+	local difference = yawOf(rootOf(player).CFrame) - yaw
+	return math.deg(math.abs(math.atan2(math.sin(difference), math.cos(difference))))
+end
+
+-- Places the body as a new spawn does, facing left, while the client's view stays where it was: a
+-- camera turn that is lost, and then one that comes late.
+local function spawnFacingChecks(player: Player)
+	place(player, Vector3.new(ARENA, 0, 20), 0)
+	question(player, "look", Vector2.zero)
+	task.wait(1)
+	local character = player.Character :: Model
+	local function spawnFacingLeft()
+		character:SetAttribute("ViewHeldFor", nil)
+		character:SetAttribute("ViewLeads", nil)
+		character:SetAttribute("SpawnLook", Vector3.new(-1, 0, 0))
+	end
+
+	-- The game turns the camera once for each character, on the first spawn direction it gets. Use
+	-- that up on the way the view already faces, so that the turn below really is lost.
+	character:SetAttribute("SpawnLook", Vector3.new(0, 0, -1))
+	task.wait(1)
+
+	spawnFacingLeft()
+	task.wait(1)
+	local held = degreesOff(player, math.pi / 2)
+	task.wait(GameConfig.Spawn.FaceHoldTime)
+	local freed = degreesOff(player, 0)
+	check(
+		"spawn facing, camera turn lost",
+		held <= 5 and freed <= 5,
+		string.format("%.1f degrees off the spawn while held, %.1f off the view afterwards", held, freed)
+	)
+
+	spawnFacingLeft()
+	task.wait(1)
+	held = degreesOff(player, math.pi / 2)
+	question(player, "look", Vector2.new(math.pi / 2, 0))
+	question(player, "look", Vector2.zero)
+	task.wait(0.5)
+	freed = degreesOff(player, 0)
+	check(
+		"spawn facing, camera turn late",
+		held <= 5 and freed <= 5,
+		string.format("%.1f degrees off the spawn while held, %.1f off the view after it turned", held, freed)
+	)
 end
 
 -- Ten turns each, two of them half turns and several across the seam at 180 degrees.
@@ -319,13 +415,31 @@ local function run()
 		return
 	end
 
+	-- Roblox can take seconds to show a client the first move after it joins, with no game code too.
+	for _, each in players do
+		place(each, Vector3.new(ARENA, 0, 20), 0)
+		local started = os.clock()
+		local settled = waitFor(30, function()
+			return (question(each, "where") - rootOf(each).Position).Magnitude < 1
+		end)
+		check(`{each.Name} has settled after joining`, settled, string.format("%.1f s", os.clock() - started))
+	end
+
 	local player = players[1]
 	avatarChecks(player)
+	deepTorsoChecks(player)
+	spawnFacingChecks(player)
 	wallChecks(player)
 	chaserChecks(player)
 	question(player, "release")
 	if #players >= 2 then
 		facingChecks(players)
+		local seen = question(players[2], "sees", player.Name)
+		check(
+			"others see the whole body",
+			seen.head == 0 and seen.torso == 0,
+			`as {players[2].Name} draws it, hidden: head {seen.head}, torso {seen.torso}`
+		)
 	else
 		skip("AC6 facing", "needs a multiplayer test with 2 players")
 	end

@@ -256,11 +256,15 @@ local function try(player: Player, record: Record, spot: BasePart?, deadline: nu
 	local load = startLoad(player, record, spot)
 	while os.clock() < deadline do
 		if load.done then
-			local root = rootOf(player.Character)
+			local character = player.Character
+			local root = rootOf(character)
 			if not load.ok then
 				return nil
 			elseif root then
 				return root
+			elseif character and character:IsDescendantOf(Workspace) then
+				-- In the world with no root part, it will not get one.
+				return nil
 			end
 		end
 		RunService.Heartbeat:Wait()
