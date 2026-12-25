@@ -187,6 +187,13 @@ local function typing(player: Player)
 		"Sprint state on the server"
 	)
 	speedCheck("and the player walks", player, GameConfig.Student.WalkSpeed)
+
+	local flicker = question(player, "flicker")
+	check(
+		"off and on within one step leaves actions on",
+		flicker.blocked and flicker.canAct and not raw(player, "GateContext", "Blocked"),
+		`was off {flicker.blocked}, client on {flicker.canAct}, server off {raw(player, "GateContext", "Blocked")}`
+	)
 	directions[player] = nil
 end
 
