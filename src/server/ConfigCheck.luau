@@ -77,6 +77,10 @@ local expected: { [string]: { [string]: string } } = {
 	Body = {
 		Diameter = "number",
 		Clearance = "number",
+		Height = "number",
+		BoxWidth = "number",
+		BoxHeight = "number",
+		BoxDepth = "number",
 	},
 	Vision = {
 		TunnelAngle = "number",
@@ -100,6 +104,9 @@ local expected: { [string]: { [string]: string } } = {
 		BobHeight = "number",
 		ShakeMax = "number",
 		FaceTurnTime = "number",
+		GlideSpeed = "number",
+		GlideTime = "number",
+		LookDownPush = "number",
 	},
 	Grab = {
 		Cooldown = "number",
@@ -151,6 +158,7 @@ local expected: { [string]: { [string]: string } } = {
 		ChaserDistance = "number",
 		LoadTimeout = "number",
 		FallReturnTime = "number",
+		FaceHoldTime = "number",
 	},
 	Network = {
 		MaxCallsPerSecond = "number",

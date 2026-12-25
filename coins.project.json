@@ -1,0 +1,41 @@
+{
+  "name": "Roblox_Game_CoinsTest",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true,
+        "PlayerCharacterDestroyBehavior": "Enabled",
+        "SignalBehavior": "Deferred"
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "CFrame": [0, -8, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Size": [64, 16, 64]
+        }
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$className": "Folder",
+        "Services": {
+          "$className": "Folder",
+          "DataService": {
+            "$path": "src/server/Services/DataService.luau"
+          }
+        }
+      },
+      "CoinsTest": {
+        "$path": "tests/coins/server"
+      }
+    }
+  }
+}

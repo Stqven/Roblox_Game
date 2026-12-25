@@ -16,7 +16,12 @@
         "StreamingEnabled": true,
         "StreamingMinRadius": 256,
         "StreamingTargetRadius": 1024,
-        "StreamingIntegrityMode": "PauseOutsideLoadedArea"
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "AuthorityMode": "Server",
+        "NextGenerationReplication": "Enabled",
+        "PlayerScriptsUseInputActionSystem": "Enabled",
+        "UseFixedSimulation": "Enabled",
+        "SignalBehavior": "Deferred"
       },
       "Baseplate": {
         "$className": "Part",
@@ -47,7 +52,8 @@
     },
     "StarterPlayer": {
       "$properties": {
-        "CameraMode": "LockFirstPerson"
+        "CameraMode": "LockFirstPerson",
+        "CameraMaxZoomDistance": 0.5
       },
       "StarterPlayerScripts": {
         "Client": {

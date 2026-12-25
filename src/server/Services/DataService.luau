@@ -10,8 +10,10 @@ local DataService = {}
 type PlayerData = { coins: number? }
 
 local store: DataStore? = nil
--- Only players whose data loaded are saved, so a failed load can't wipe progress.
-local loaded: { [Player]: boolean } = {}
+-- Only players whose data loaded are saved, so a failed load can't wipe progress. Each one's Coins
+-- value is kept here too: a player who is leaving may have lost their children by the time the save
+-- runs, and this still holds the last value.
+local loaded: { [Player]: IntValue } = {}
 
 local function keyFor(player: Player): string
 	return "player_" .. player.UserId
@@ -19,13 +21,8 @@ end
 
 local function save(player: Player)
 	local dataStore = store
-	if not dataStore or not loaded[player] then
-		return
-	end
-
-	local leaderstats = player:FindFirstChild("leaderstats")
-	local coins = leaderstats and leaderstats:FindFirstChild("Coins")
-	if not coins or not coins:IsA("IntValue") then
+	local coins = loaded[player]
+	if not dataStore or not coins then
 		return
 	end
 
@@ -57,7 +54,7 @@ local function onPlayerAdded(player: Player)
 				coins.Value = result.coins
 			end
 			if player.Parent then
-				loaded[player] = true
+				loaded[player] = coins
 			end
 		else
 			warn(`Could not load {player.Name}, so this session won't be saved: {result}`)
@@ -70,9 +67,10 @@ local function onPlayerAdded(player: Player)
 	leaderstats.Parent = player
 end
 
-function DataService.start()
+-- standIn replaces the real data store, for the coin test only.
+function DataService.start(standIn: any?)
 	local ok, result = pcall(function()
-		return DataStoreService:GetDataStore("PlayerData")
+		return standIn or DataStoreService:GetDataStore("PlayerData")
 	end)
 	if ok then
 		store = result
