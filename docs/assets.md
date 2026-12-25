@@ -19,4 +19,5 @@ sounds, images, meshes or animations.
 
 | Drawing | Source | Licence | Owner |
 |---|---|---|---|
+| `docs/concepts/principal.svg` and `finisher.svg` | Drawn by `docs/concepts/draw.py` | Our own work | The team |
 | `docs/maps/school.svg` | Drawn by `tools/map/build_map.py` | Our own work | The team |

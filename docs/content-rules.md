@@ -1,7 +1,7 @@
 # Content rules
 
 **Status: in use for now.** The owner chose the recommended rating and limits on 24 December 2026. They
-can change after a playtest. The drawings are not approved yet.
+can change after a playtest. The owner approved both drawings the same day.
 
 ## Target rating
 
@@ -43,8 +43,11 @@ characters disappearing as an unrealistic reaction to violence.
 
 ## Drawings
 
-A concept sheet of the principal and a storyboard of the finisher are drafted. They are added here once
-approved. No final art, animation or sound for either is made before that.
+- [The principal](concepts/principal.svg): front, side, face and chase run
+- [The finisher](concepts/finisher.svg): three frames through the Student's eyes, three through the
+  principal's and two from the side
+
+They settle the idea and are not the final art. `python3 docs/concepts/draw.py` redraws them.
 
 ## Approval
 
@@ -52,8 +55,8 @@ approved. No final art, animation or sound for either is made before that.
 |---|---|---|
 | Target rating | The owner, as the recommended choice for now | 24 December 2026 |
 | House rules and limits | The owner, as the recommended choice for now | 24 December 2026 |
-| Principal concept sheet | | |
-| Finisher storyboard | | |
+| Principal concept sheet | The owner | 24 December 2026 |
+| Finisher storyboard | The owner | 24 December 2026 |
 
 ## Sources
 
