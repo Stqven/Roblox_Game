@@ -394,6 +394,17 @@ local function run()
 		end
 	end
 	task.wait(1)
+	-- A window that has just lost focus can need a moment to turn its actions back on.
+	for _, player in players do
+		local began = os.clock()
+		while #players >= 2 and raw(player, "GateContext", "Blocked") and os.clock() - began < 5 do
+			task.wait()
+		end
+		if #players >= 2 then
+			local took = string.format("%.2f s after the first second", os.clock() - began)
+			check("actions come back on", not raw(player, "GateContext", "Blocked"), took)
+		end
+	end
 
 	local player = players[1]
 	if #players == 1 then
