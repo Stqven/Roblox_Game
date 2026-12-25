@@ -2,8 +2,8 @@
 
 **Status: in use for now.** The owner chose the recommended rating and limits on 24 December 2026. They
 can change after a playtest. Later that day the owner changed the principal's dress, walk and run, and
-asked for a finisher that throws the Student. The new drawings are **drafts until the owner approves
-them**.
+asked for a finisher that throws the Student. They approved a moving preview of both on
+25 December 2026, and the new drawings show the same design.
 
 ## Target rating
 
@@ -63,8 +63,8 @@ for example, her hands belong on the Student's shoulders. `python3 docs/concepts
 | Limits in the table above | The owner, as the recommended choice for now | 24 December 2026 |
 | House rules | The owner | 24 December 2026 |
 | Throwing, limp bodies and letting go | Asked for by the owner | 24 December 2026 |
-| Principal concept sheet, second version | | |
-| Finisher storyboard, second version | | |
+| Principal concept sheet, second version | The owner, from the moving preview | 25 December 2026 |
+| Finisher storyboard, second version | The owner, from the moving preview | 25 December 2026 |
 
 ## Sources
 
