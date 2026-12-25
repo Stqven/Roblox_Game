@@ -167,6 +167,7 @@ local function playRound()
 	enter("Playing", GameConfig.Round.Duration)
 	while RoundState.getState() == "Playing" do
 		local students = countIn()
+		RoundState.setStudentsLeft(students)
 		if hadStudents and students == 0 then
 			RoundService.endRound(roundId, "AllOut")
 		elseif timeIsUp() then
@@ -194,8 +195,10 @@ end
 local function run()
 	while true do
 		while not enoughPlayers() do
+			RoundState.setPlayersNeeded(math.max(0, minPlayers() - #presentPlayers()))
 			RunService.Heartbeat:Wait()
 		end
+		RoundState.setPlayersNeeded(0)
 		enter("Intermission", GameConfig.Round.Intermission)
 		while enoughPlayers() and not timeIsUp() do
 			RunService.Heartbeat:Wait()

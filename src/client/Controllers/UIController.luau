@@ -1,32 +1,43 @@
 -- Shows the player's coins on screen.
 local Players = game:GetService("Players")
 
+local HudController = require(script.Parent.HudController)
+local HudText = require(script.Parent.Parent.HudText)
+
 local UIController = {}
+
+local WIDTH = 0.2 -- of the safe area's width
+-- How many times its text size the longest coins text is wide.
+local TEXT_LENGTH = 8
 
 function UIController.start()
 	local player = Players.LocalPlayer
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "HUD"
+	gui.Name = "Coins"
 	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 
-	local label = Instance.new("TextLabel")
-	label.Name = "Coins"
-	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.Position = UDim2.new(0.5, 0, 0, 12)
-	label.Size = UDim2.fromOffset(180, 40)
-	label.BackgroundTransparency = 0.3
-	label.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextSize = 22
-	label.Text = "Loading..."
+	local label = HudController.newLabel("Coins")
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.fromScale(0.5, 0.98)
+	label.Text = HudText.CoinsLoading
 	label.Parent = gui
 
 	gui.Parent = player:WaitForChild("PlayerGui")
 
+	local function resize()
+		local area = gui.AbsoluteSize
+		local textSize = HudController.textSize(area.Y, area.X * WIDTH, TEXT_LENGTH)
+		label.TextSize = textSize
+		label.Size = UDim2.new(WIDTH, 0, 0, HudController.lineHeight(textSize))
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	resize()
+
 	local coins = player:WaitForChild("leaderstats"):WaitForChild("Coins") :: IntValue
 	local function update()
-		label.Text = `Coins: {coins.Value}`
+		label.Text = (HudText.Coins:gsub("{count}", tostring(coins.Value)))
 	end
 	coins.Changed:Connect(update)
 	update()

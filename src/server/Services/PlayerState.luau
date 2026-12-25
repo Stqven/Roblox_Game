@@ -1,6 +1,8 @@
 -- Owns each player's role and status. The attributes on Player are the only copy.
 --
 -- A caught Student ends in "Spectating".
+-- GrabReadyAt, also on Player, is when the Chaser may grab again. The grab system must set it on each
+-- accepted press to Workspace:GetServerTimeNow() + GameConfig.Grab.Cooldown. The HUD draws it.
 -- Attributes used by predicted movement live on the character and are written only by the movement
 -- simulation. Never mix them with these.
 local Players = game:GetService("Players")
