@@ -19,6 +19,14 @@ return table.freeze({
 	NoRoleYet = "No role yet",
 	StudentsLeft = "Students left: {count}",
 
+	-- The card shown when a round gives a player a role.
+	RoleCardTitle = table.freeze({
+		Chaser = "You are the Chaser",
+		Student = "You are a Student",
+	}) :: { [string]: string },
+	ChaserGoal = "Catch every Student before time runs out.",
+	StudentGoal = "Don't get caught before time runs out.",
+
 	-- Keyed by the server's Reason. A winner is never shown.
 	Reason = table.freeze({
 		AllOut = "All Students are out",

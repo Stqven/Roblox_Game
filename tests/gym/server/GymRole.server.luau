@@ -1,5 +1,5 @@
 -- Test only, built by gym.project.json and never published. Makes every player a Student who is
--- Alive, so that sprinting and jumping work in the gym: nothing assigns roles yet.
+-- Alive, so that sprinting and jumping work in the gym, where no round runs to assign roles.
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 

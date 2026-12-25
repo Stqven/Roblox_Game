@@ -479,9 +479,13 @@ local function startRound(roundId: number)
 		record.job = task.defer(roundJob, player, record, spot, roundId)
 	end
 
-	-- RoundService holds Preparing while this runs, and limits how long.
+	-- RoundService holds Preparing while this runs, and limits how long. It runs to the end of
+	-- Preparing even when everyone is ready, so that a respawn made late in it is waited for too.
 	local deadline = os.clock() + GameConfig.Spawn.LoadTimeout
-	while isPending() and os.clock() < deadline do
+	local function preparing(): boolean
+		return RoundState.getState() == "Preparing" and Workspace:GetServerTimeNow() < RoundState.getEndTime()
+	end
+	while (isPending() or preparing()) and os.clock() < deadline do
 		RunService.Heartbeat:Wait()
 	end
 end
@@ -500,6 +504,31 @@ local function cleanupRound(_roundId: number)
 			PlayerState.setStatus(player, "Lobby")
 		end
 	end
+end
+
+-- Loads a player in the round again, at a Chaser point, when they are made the Chaser during
+-- Preparing. A new character, so that the camera is turned to face the new way. Does not yield.
+function SpawnService.respawn(player: Player)
+	local points = tagged("ChaserSpawn")
+	if RoundState.getState() ~= "Preparing" or #points == 0 then
+		return
+	end
+	local used = {}
+	for other, record in records do
+		local spot = record.spot
+		if other ~= player and spot and CollectionService:HasTag(spot, "StudentSpawn") then
+			table.insert(used, spot)
+		end
+	end
+	local record = recordFor(player)
+	stopJob(record)
+	stopFall(record)
+	unwatch(record)
+	local spot = chaserPoint(points, used)
+	record.spot = spot
+	record.pending = true
+	-- Deferred, so the job is recorded before it can finish.
+	record.job = task.defer(roundJob, player, record, spot, RoundState.getId())
 end
 
 -- Everyone in the round can move from the same moment.

@@ -19,6 +19,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `body.project.json` | The first-person and body test place, on the gym map. Never published |
 | `controls.project.json` | The keyboard and mouse controls test place. Never published |
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
+| `roles.project.json` | The role test place, with `tests/roles`: run it as a multiplayer test with 3 players, and again with 1. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `spawn.project.json` | The spawning test place, with `tests/spawn`: run it as a multiplayer test with 6 players, and again with 2. Never published |
@@ -61,8 +62,17 @@ Each time you work:
 | G | | Let go while holding (not built yet) |
 | Space | Jump | Jump |
 
-They work only for a player who is Alive in a round with a role. Nothing assigns roles yet, so in the
-normal game everyone can only walk.
+They work only for a player who is Alive in a round with a role. Each round one player is the Chaser
+and the rest are Students, and everyone takes a turn.
+
+In Studio only, these change who gets which role:
+
+- To force a role, set the `ForceRole` attribute to `Chaser` or `Student` on a Player, in the server
+  view, for example `game.Players.NAME:SetAttribute("ForceRole", "Chaser")`. It applies from the next
+  Preparing until cleared and counts as a turn. If everyone is forced to Student there is no Chaser.
+- For one against one, set `RoundMinPlayers` on Workspace to 2. With 1, a lone player is the Chaser
+  unless forced.
+- `RoundAutoRoles = false` on Workspace stops roles being assigned, for tests that set them.
 
 ## Movement test gym
 
