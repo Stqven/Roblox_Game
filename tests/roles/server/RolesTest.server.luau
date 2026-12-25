@@ -304,15 +304,10 @@ local function correct(name: string, player: Player)
 		`role {seen.role}, {seen.looks} ChaserLook folders`
 	)
 	if not seen.focused then
-		skip(`{name} {player.Name} {role} controls`, "the window lost focus, which closes its contexts")
+		skip(`{name} {player.Name} {role} controls`, "the window lost focus, which blocks its actions")
 		return
 	end
-	local on = seen.contexts
-	check(
-		`{name} {player.Name} {role} controls at unlock`,
-		on.ChaserContext == chaser and on.StudentContext == not chaser and not on.HoldContext,
-		`Student {on.StudentContext}, Chaser {on.ChaserContext}, Hold {on.HoldContext}`
-	)
+	check(`{name} {player.Name} {role} controls at unlock`, seen.canAct == true, `can act {seen.canAct}`)
 end
 
 local function rolesCleared(name: string)

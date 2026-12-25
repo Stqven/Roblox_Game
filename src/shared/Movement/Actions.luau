@@ -7,7 +7,9 @@ local PlayerTypes = require(ReplicatedStorage.Shared.PlayerTypes)
 
 local Actions = {}
 
--- The input contexts, the actions in each and their keys. InputService creates them.
+-- The input contexts, the actions in each and their keys. InputService creates them, and they stay
+-- on: turning one off while a key is held leaves that key held on the server, even after it is let
+-- go. Blocked has no key. The client sends it while keys are going somewhere else, such as the chat.
 Actions.contexts = table.freeze({
 	StudentContext = {
 		Sprint = { Enum.KeyCode.LeftControl, Enum.KeyCode.C },
@@ -22,6 +24,9 @@ Actions.contexts = table.freeze({
 	HoldContext = {
 		Throw = { Enum.KeyCode.MouseLeftButton },
 		LetGo = { Enum.KeyCode.G },
+	},
+	GateContext = {
+		Blocked = {},
 	},
 }) :: { [string]: { [string]: { Enum.KeyCode } } }
 
@@ -73,7 +78,8 @@ end
 
 -- inputs says which actions' keys are down, by action name.
 function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Situation): State
-	local allowed = Actions.allowed(situation.role, situation.status)
+	-- Blocked only stops actions. A key held through it is still down, so it isn't a new press after.
+	local allowed = Actions.allowed(situation.role, situation.status) and not inputs.Blocked
 	local chaser = situation.role == "Chaser"
 	local holdingSince = if not situation.holding
 		then -1
@@ -143,24 +149,6 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 		clickOwner = clickOwner,
 		shiftOwner = shiftOwner,
 		holdingSince = holdingSince,
-	}
-end
-
--- Which contexts a client should have on. blocked is true while typing, in the Roblox menu or away
--- from the window. The holding context waits for the mouse button to be up before it comes on.
-function Actions.openContexts(
-	role: PlayerTypes.Role,
-	status: PlayerTypes.Status,
-	holding: boolean,
-	blocked: boolean,
-	mouseDown: boolean,
-	holdOpen: boolean
-): { [string]: boolean }
-	local open = not blocked and Actions.allowed(role, status)
-	return {
-		StudentContext = open and role == "Student",
-		ChaserContext = open and role == "Chaser",
-		HoldContext = open and role == "Chaser" and holding and (holdOpen or not mouseDown),
 	}
 end
 

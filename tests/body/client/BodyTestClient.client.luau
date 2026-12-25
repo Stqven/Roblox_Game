@@ -53,6 +53,62 @@ local function visibility(character: Model, name: string): number
 	return if part and part:IsA("BasePart") then part.LocalTransparencyModifier else -1
 end
 
+local COLUMNS, ROWS = 96, 54
+
+-- What kind of thing a drawn part is, from its name. Her sleeves and hands are not the avatar's arms.
+local function kindOf(part: Instance, worn: Instance?): string
+	local name = part.Name
+	if worn and part:IsDescendantOf(worn) then
+		return if name == "Dress" or name == "Shoe" then name else "other"
+	elseif string.find(name, "Foot") or string.find(name, "Leg") then
+		return "legs"
+	elseif string.find(name, "Torso") then
+		return "torso"
+	elseif string.find(name, "Arm") or string.find(name, "Hand") then
+		return "arms"
+	end
+	return "other"
+end
+
+-- The share of the screen, in percent, that each kind of the player's own drawn parts covers: a ray
+-- through each point of a grid, against only what is drawn.
+local function onScreen(): { [string]: number }
+	local camera = Workspace.CurrentCamera :: Camera
+	local drawn: { Instance } = {}
+	local worn = Workspace:FindFirstChild(`ChaserLook_{player.Name}`)
+	local function add(root: Instance)
+		for _, instance in root:GetDescendants() do
+			if instance:IsA("BasePart") and instance.Transparency < 1 and instance.LocalTransparencyModifier < 1 then
+				-- The temporary look takes no rays. Here, on a test client only, it has to.
+				if root == worn then
+					instance.CanQuery = true
+				end
+				table.insert(drawn, instance)
+			end
+		end
+	end
+	add(player.Character :: Model)
+	if worn then
+		add(worn)
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = drawn
+	local shares = { legs = 0, torso = 0, arms = 0, Dress = 0, Shoe = 0, other = 0 } :: { [string]: number }
+	local size = camera.ViewportSize
+	for column = 1, COLUMNS do
+		for row = 1, ROWS do
+			local ray = camera:ViewportPointToRay((column - 0.5) * size.X / COLUMNS, (row - 0.5) * size.Y / ROWS)
+			local hit = Workspace:Raycast(ray.Origin, ray.Direction * 20, params)
+			if hit then
+				shares[kindOf(hit.Instance, worn)] += 100 / (COLUMNS * ROWS)
+			end
+		end
+	end
+	return shares
+end
+
 local function answer(question: string, value: any): any
 	local camera = Workspace.CurrentCamera :: Camera
 	if question == "look" then
@@ -71,6 +127,9 @@ local function answer(question: string, value: any): any
 			frames += 1
 		end
 		return { yaw = value, fps = frames / (os.clock() - start) }
+	elseif question == "where" then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		return if root and root:IsA("BasePart") then root.Position else Vector3.one * math.huge
 	elseif question == "view" then
 		local hit = Workspace:Raycast(camera.CFrame.Position, Vector3.new(0, -50, 0), mapParams())
 		local character = player.Character :: Model
@@ -80,13 +139,22 @@ local function answer(question: string, value: any): any
 			distance = (camera.CFrame.Position - camera.Focus.Position).Magnitude,
 			eyeHeight = if hit then hit.Distance else -1,
 			head = visibility(character, "Head"),
+			torso = visibility(character, "UpperTorso"),
 			foot = visibility(character, "LeftFoot"),
 		}
+	elseif question == "screen" then
+		return onScreen()
+	elseif question == "sees" then
+		-- Another player's body, as this client draws it.
+		local character = (Players:FindFirstChild(value) :: Player).Character
+		return if character
+			then { head = visibility(character, "Head"), torso = visibility(character, "UpperTorso") }
+			else { head = -1, torso = -1 }
 	elseif question == "walls" then
 		return wallFrames
 	elseif question == "chaser" then
 		local character = player.Character :: Model
-		local look = Workspace:FindFirstChild("ChaserLook")
+		local look = Workspace:FindFirstChild(`ChaserLook_{player.Name}`)
 		return {
 			parts = if look then #look:GetChildren() else 0,
 			foot = visibility(character, "LeftFoot"),

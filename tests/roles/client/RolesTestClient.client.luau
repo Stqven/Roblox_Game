@@ -6,13 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local Actions = require(ReplicatedStorage:WaitForChild("Shared").Movement.Actions)
+local controllers = script.Parent.Parent:WaitForChild("Client"):WaitForChild("Controllers")
+local InputController = require(controllers:WaitForChild("InputController") :: ModuleScript) :: any
 
 local player = Players.LocalPlayer
 local report = ReplicatedStorage:WaitForChild("RolesTestReport") :: RemoteEvent
 local ask = ReplicatedStorage:WaitForChild("RolesTestAsk") :: RemoteFunction
 
--- InputController closes its contexts once the window has lost focus.
+-- InputController blocks every action once the window has lost focus.
 local focused = true
 UserInputService.WindowFocusReleased:Connect(function()
 	focused = false
@@ -22,18 +23,13 @@ UserInputService.WindowFocused:Connect(function()
 end)
 
 local function unlocked()
-	local contexts = {}
-	for name in Actions.contexts do
-		local context = player:FindFirstChild(name)
-		contexts[name] = context ~= nil and context:IsA("InputContext") and context.Enabled
-	end
 	local looks = 0
 	for _, child in Workspace:GetChildren() do
-		if child.Name == "ChaserLook" then
+		if string.find(child.Name, "^ChaserLook_") then
 			looks += 1
 		end
 	end
-	return { role = player:GetAttribute("Role"), contexts = contexts, looks = looks, focused = focused }
+	return { role = player:GetAttribute("Role"), canAct = InputController.canAct(), looks = looks, focused = focused }
 end
 
 local function onCharacterAdded(character: Model)
