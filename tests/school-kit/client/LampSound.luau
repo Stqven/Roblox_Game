@@ -8,8 +8,9 @@ local Workspace = game:GetService("Workspace")
 local HUM_ASSET = "rbxassetid://9114245063" -- "Electric Hum 1 (SFX)"
 local TICK_ASSET = "rbxassetid://9114247527" -- "Electricity Static 23 (SFX)", 0.4 s
 
--- Low, so that footsteps stay clearly louder. Players listen for them.
-local HUM_VOLUME = 0.08
+-- Low, so that footsteps stay clearly louder. Players listen for them. Every lamp plays the same hum,
+-- so it adds up: at these volumes the hum is about level with a tick, and below the tick's peaks.
+local HUM_VOLUME = 0.02
 local TICK_VOLUME = 0.2
 -- Volume by distance in studs: silent from 30. A lamp is about 9 studs above a player's head.
 local FALLOFF = { [0] = 1, [9] = 0.7, [15] = 0.35, [22] = 0.12, [30] = 0 }
