@@ -4,6 +4,9 @@
 -- get the round id. Start runs when Preparing begins and cleanup runs after Results. A system must
 -- stop its own threads and connections in cleanup.
 --
+-- Preparing lasts at least Round.Preparing. A system registered with holdsPlaying also holds it
+-- there while its start runs, up to Spawn.LoadTimeout real seconds from the start of Preparing.
+--
 -- The round id is already open during Preparing, so a handler that may only act during play must
 -- also check that RoundState.getState() is "Playing".
 local Players = game:GetService("Players")
@@ -21,7 +24,7 @@ local RoundService = {}
 local CLEANUP_LIMIT = 2 -- s
 
 type Callback = (roundId: number) -> ()
-type System = { name: string, start: Callback, cleanup: Callback }
+type System = { name: string, start: Callback, cleanup: Callback, holdsPlaying: boolean }
 type Running = { system: System, thread: thread }
 
 local systems: { System } = {}
@@ -113,13 +116,13 @@ function RoundService.endRound(roundId: number, reason: string): boolean
 end
 
 -- A system registered during a round joins from the next one.
-function RoundService.register(name: string, start: Callback, cleanup: Callback)
+function RoundService.register(name: string, start: Callback, cleanup: Callback, holdsPlaying: boolean?)
 	for _, system in systems do
 		if system.name == name then
 			error(`Round system {name} is already registered`)
 		end
 	end
-	table.insert(systems, { name = name, start = start, cleanup = cleanup })
+	table.insert(systems, { name = name, start = start, cleanup = cleanup, holdsPlaying = holdsPlaying == true })
 end
 
 -- Runs on its own thread, so an error or a yield can't hold up the round.
@@ -157,11 +160,20 @@ local function playRound()
 	local roundId = RoundState.openRound()
 	enter("Preparing", GameConfig.Round.Preparing)
 
-	local starts = {}
+	-- Real seconds, so speeding up the states doesn't shorten it.
+	local holdDeadline = os.clock() + GameConfig.Spawn.LoadTimeout
+	local starts, holding = {}, {}
 	for _, system in inRound do
-		table.insert(starts, launch(system, "start", system.start, roundId))
+		local running = launch(system, "start", system.start, roundId)
+		table.insert(starts, running)
+		if system.holdsPlaying then
+			table.insert(holding, running)
+		end
 	end
 	waitForTime()
+	while not allFinished(holding) and os.clock() < holdDeadline do
+		RunService.Heartbeat:Wait()
+	end
 
 	hadStudents = false
 	enter("Playing", GameConfig.Round.Duration)

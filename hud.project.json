@@ -2,6 +2,11 @@
   "name": "Roblox_Game_HudTest",
   "tree": {
     "$className": "DataModel",
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
     "Workspace": {
       "$attributes": {
         "RoundSpeed": 60,
