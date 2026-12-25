@@ -1277,8 +1277,8 @@
 <text x="2236" y="439.6" font-size="16" text-anchor="start" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">Student spawn pad, zones 1 to 4</text>
 <text x="2236" y="439.6" font-size="16" text-anchor="start" fill="#000000">Student spawn pad, zones 1 to 4</text>
 <path d="M2212 451 l13 23 h-26 z" fill="#c00000" stroke="#000000"/>
-<text x="2236" y="469.6" font-size="16" text-anchor="start" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">Chaser spawn (faces north)</text>
-<text x="2236" y="469.6" font-size="16" text-anchor="start" fill="#000000">Chaser spawn (faces north)</text>
+<text x="2236" y="469.6" font-size="16" text-anchor="start" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">Chaser spawn (faces south)</text>
+<text x="2236" y="469.6" font-size="16" text-anchor="start" fill="#000000">Chaser spawn (faces south)</text>
 <rect x="2198" y="486" width="28" height="16" fill="#969691" stroke="#000000"/>
 <text x="2236" y="499.6" font-size="16" text-anchor="start" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">Gym stairs, rising south</text>
 <text x="2236" y="499.6" font-size="16" text-anchor="start" fill="#000000">Gym stairs, rising south</text>

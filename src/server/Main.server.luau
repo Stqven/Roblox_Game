@@ -14,6 +14,7 @@ local RateLimiter = require(script.Parent.RateLimiter)
 local RemoteGuard = require(script.Parent.Services.RemoteGuard)
 local RoundService = require(script.Parent.Services.RoundService)
 local RoundState = require(script.Parent.Services.RoundState)
+local SpawnService = require(script.Parent.Services.SpawnService)
 
 BodyService.start()
 PlayerState.start()
@@ -21,4 +22,7 @@ RoundState.start()
 RateLimiter.start()
 RemoteGuard.start()
 DataService.start()
+-- Round systems start in the order they register. Role assignment (KAN-24) must register before
+-- this and set roles without yielding.
+SpawnService.start()
 RoundService.start()
