@@ -3,13 +3,14 @@
 --
 -- It leaves attributes on the character for other systems to read: ActionsHeld and ActionsPressed,
 -- sets made by Actions and read with Actions.has. A press is set for one step only, so a system that
--- acts on one must run in the simulation too.
+-- acts on one must run in the simulation too. SprintState adds the build-up of speed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Actions = require(script.Parent.Actions)
 local Authority = require(script.Parent.Authority)
 local Speed = require(script.Parent.Speed)
+local SprintState = require(script.Parent.SprintState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local Simulation = {}
@@ -119,7 +120,14 @@ local function step(player: Player, _delta: number)
 	write(character, state)
 
 	-- Walking stays on for everyone; jumping only while actions are allowed.
-	humanoid.WalkSpeed = Speed.target(role, running, Actions.has(state.held, "Quiet"))
+	humanoid.WalkSpeed = SprintState.step(player, character, humanoid, root, {
+		role = role,
+		allowed = allowed,
+		running = running,
+		quiet = Actions.has(state.held, "Quiet"),
+		move = move,
+		look = look,
+	})
 	humanoid.JumpHeight = if allowed then GameConfig.Movement.JumpHeight else 0
 end
 

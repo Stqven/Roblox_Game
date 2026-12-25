@@ -9,6 +9,9 @@ local Authority = {}
 -- so that a Move made by the step is not overwritten.
 local PRIORITY = 3000
 
+-- s, the length of one step: the frequency bound below.
+Authority.STEP = 1 / 60
+
 type Step = (player: Player, delta: number) -> ()
 
 -- The players whose characters this side simulates.

@@ -62,14 +62,21 @@ local function speeds(check: Check)
 		check(`pure AC1 {name} without sprint`, not Speed.isRunning("Student", false, move, look), "walks")
 	end
 	local student, chaser = GameConfig.Student, GameConfig.Chaser
+	for _, gain in { 0, 0.5, 1 } do
+		local wantedStudent = student.WalkSpeed + gain * (student.SprintSpeed - student.WalkSpeed)
+		local wantedChaser = chaser.WalkSpeed + gain * (chaser.ChaseSpeed - chaser.WalkSpeed)
+		check(
+			`pure speeds at gain {gain}`,
+			Speed.current("Student", gain, false) == wantedStudent
+				and Speed.current("Student", gain, true) == wantedStudent
+				and Speed.current("Chaser", gain, false) == wantedChaser,
+			"student and chaser"
+		)
+	end
 	check(
-		"pure speeds",
-		Speed.target("Student", true, false) == student.SprintSpeed
-			and Speed.target("Student", false, true) == student.WalkSpeed
-			and Speed.target("Chaser", true, false) == chaser.ChaseSpeed
-			and Speed.target("Chaser", false, true) == chaser.QuietSpeed
-			and Speed.target("Chaser", false, false) == chaser.WalkSpeed,
-		"walk, sprint, quiet and chase"
+		"pure quiet walk",
+		Speed.current("Chaser", 0, true) == chaser.QuietSpeed and Speed.current("Chaser", 0.5, true) > chaser.WalkSpeed,
+		"only with no gain"
 	)
 end
 

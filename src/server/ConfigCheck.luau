@@ -108,6 +108,7 @@ local expected: { [string]: { [string]: string } } = {
 		GlideSpeed = "number",
 		GlideTime = "number",
 		LookDownPush = "number",
+		GlideStepMax = "number",
 	},
 	Grab = {
 		Cooldown = "number",
@@ -140,6 +141,7 @@ local expected: { [string]: { [string]: string } } = {
 		WalkRadius = "number",
 		RunRadius = "number",
 		VoiceRadius = "number",
+		SprintStepVolume = "number",
 	},
 	Sighting = {
 		Range = "number",
