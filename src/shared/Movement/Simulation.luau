@@ -4,6 +4,8 @@
 -- It leaves attributes on the character for other systems to read: ActionsHeld and ActionsPressed,
 -- sets made by Actions and read with Actions.has. A press is set for one step only, so a system that
 -- acts on one must run in the simulation too. SprintState adds the build-up of speed.
+-- GrabStartedAt and GrabReadyTime, on the clock of time(), are the Chaser's last swing and when the
+-- next may start. -1 and 0 before there is one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -11,6 +13,7 @@ local Actions = require(script.Parent.Actions)
 local Authority = require(script.Parent.Authority)
 local Speed = require(script.Parent.Speed)
 local SprintState = require(script.Parent.SprintState)
+local Swing = require(script.Parent.Swing)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local Simulation = {}
@@ -53,15 +56,27 @@ local function spawnYaw(character: Model, root: BasePart, viewYaw: number?, delt
 	return yaw
 end
 
--- Turns the body to where the view faces, so that the server agrees about where a player looks.
--- Returns the direction the body faces.
-local function face(player: Player, character: Model, humanoid: Humanoid, root: BasePart, delta: number): Vector3
+-- Turns the body to where the view faces, so that the server agrees about where a player looks,
+-- by at most maxTurn radians if given. Returns the direction the body faces.
+local function face(
+	player: Player,
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	delta: number,
+	maxTurn: number?
+): Vector3
 	humanoid.AutoRotate = false
 	local viewYaw = Authority.viewYaw(player)
 	local yaw = spawnYaw(character, root, viewYaw, delta) or viewYaw
 	-- NaN is the one value that does not equal itself.
 	if not yaw or yaw ~= yaw or math.abs(yaw) == math.huge then
 		return root.CFrame.LookVector
+	end
+	if maxTurn then
+		local now = yawOf(root.CFrame)
+		local turn = math.atan2(math.sin(yaw - now), math.cos(yaw - now))
+		yaw = now + math.clamp(turn, -maxTurn, maxTurn)
 	end
 	if apart(yaw, yawOf(root.CFrame)) > TURN_TOLERANCE then
 		root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw, 0)
@@ -126,7 +141,12 @@ local function step(player: Player, delta: number)
 		return
 	end
 
-	local look = face(player, character, humanoid, root, delta)
+	local now = time()
+	local grabStartedAt = (character:GetAttribute("GrabStartedAt") or -1) :: any
+	local grabReadyTime = (character:GetAttribute("GrabReadyTime") or 0) :: any
+	-- A swing can't be spun round: the body turns slowly until it is over.
+	local maxTurn = if Swing.isSwinging(grabStartedAt, now) then math.rad(GameConfig.Grab.TurnLimit) * delta else nil
+	local look = face(player, character, humanoid, root, delta, maxTurn)
 
 	-- Read here and never from the client, so a modified client gains nothing.
 	local role = (player:GetAttribute("Role") or "None") :: any
@@ -142,9 +162,26 @@ local function step(player: Player, delta: number)
 		status = status,
 		holding = player:GetAttribute("Holding") == true,
 		running = running,
-		now = time(),
+		now = now,
 	})
 	write(character, state)
+
+	-- A refused press is forgotten, and doesn't put the next swing off.
+	local round = ReplicatedStorage:FindFirstChild("RoundState")
+	if
+		Actions.has(state.pressed, "Grab")
+		and Swing.canStart(now, grabReadyTime, {
+			role = role,
+			status = status,
+			holding = player:GetAttribute("Holding") == true,
+			playing = round ~= nil and round:GetAttribute("State") == "Playing",
+		})
+	then
+		grabStartedAt = now
+		grabReadyTime = now + GameConfig.Grab.Cooldown
+	end
+	set(character, "GrabStartedAt", grabStartedAt)
+	set(character, "GrabReadyTime", grabReadyTime)
 
 	-- Walking stays on for everyone; jumping only while actions are allowed.
 	humanoid.WalkSpeed = SprintState.step(player, character, humanoid, root, {

@@ -21,6 +21,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
 | `roles.project.json` | The role test place, with `tests/roles`: run it as a multiplayer test with 3 players, and again with 1. Never published |
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
+| `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `spawn.project.json` | The spawning test place, with `tests/spawn`: run it as a multiplayer test with 6 players, and again with 2. Never published |
@@ -59,12 +60,16 @@ Each time you work:
 | Left Ctrl or C, while moving forward | Sprint | Sprint |
 | Left Shift | Slide (not built yet) | Slide while sprinting, otherwise quiet walk |
 | E | Interact (not built yet) | |
-| Left mouse | | Grab, or throw while holding (not built yet) |
+| Left mouse | | Grab. Throwing while holding is not built yet |
 | G | | Let go while holding (not built yet) |
 | Space | Jump | Jump |
 
 They work only for a player who is Alive in a round with a role. Each round one player is the Chaser
 and the rest are Students, and everyone takes a turn.
+
+The Chaser's grab catches the closest Student within 8 studs and 35 degrees of straight ahead, with
+no wall or window between them. A grabbed Student has no way out until the round ends, because
+throwing and letting go are not built yet.
 
 In Studio only, these change who gets which role:
 
@@ -113,6 +118,17 @@ It drives the characters itself and prints `PASS` and `FAIL` lines. Press Play f
 
 ```
 .tools/rojo build sprint.project.json --output build/sprint.rbxl
+```
+
+## Grab test
+
+It moves the players and presses grab itself, and prints `PASS` and `FAIL` lines. Use a multiplayer
+test with 3 players; with 2 it skips the checks that need two Students. Run it again with the inbound
+and outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whether a Student can
+tell a hit from a miss by ear is for people to judge.
+
+```
+.tools/rojo build grab.project.json --output build/grab.rbxl
 ```
 
 ## Changing the map

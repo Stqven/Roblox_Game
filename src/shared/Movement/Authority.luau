@@ -50,4 +50,20 @@ function Authority.bind(step: Step)
 	end, Enum.StepFrequency.Hz60, PRIORITY)
 end
 
+-- Runs step 60 times a second on the server only, just after the step given to bind. For rules that
+-- read what that step did. It does nothing on a client.
+function Authority.bindServer(step: (delta: number) -> ())
+	if not RunService:IsServer() then
+		return
+	end
+	local failed = false
+	RunService:BindToAnimation(function(delta: number)
+		local ok, problem = pcall(step, delta)
+		if not ok and not failed then
+			failed = true
+			warn(`A server step failed: {problem}`)
+		end
+	end, Enum.StepFrequency.Hz60, PRIORITY + 1)
+end
+
 return Authority

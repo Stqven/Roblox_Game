@@ -1,9 +1,12 @@
 -- Owns each player's role and status. The attributes on Player are the only copy.
 --
 -- A caught Student ends in "Spectating".
--- GrabReadyAt, also on Player, is when the Chaser may grab again. The grab system must set it on each
--- accepted press to Workspace:GetServerTimeNow() + GameConfig.Grab.Cooldown. The HUD draws it.
--- Holding, also on Player, is whether the Chaser has a Student in her hands. The grab system sets it.
+-- GrabReadyAt, also on Player, is when the Chaser may grab again, on the clock of
+-- Workspace:GetServerTimeNow(). GrabService sets it at each swing. The HUD draws it.
+-- GrabResult, also on Player, is how her last swing ended: its number then "Hit" or "Miss", as one
+-- string so that both arrive together.
+-- Holding, also on Player, is whether the Chaser has a Student in her hands. Nothing sets it true
+-- yet, and nothing frees a "Grabbed" Student before the round ends.
 -- Attributes used by predicted movement live on the character and are written only by the movement
 -- simulation. Never mix them with these.
 local Players = game:GetService("Players")
@@ -35,6 +38,14 @@ end
 
 function PlayerState.setHolding(player: Player, holding: boolean)
 	player:SetAttribute("Holding", holding)
+end
+
+function PlayerState.setGrabReadyAt(player: Player, readyAt: number)
+	player:SetAttribute("GrabReadyAt", readyAt)
+end
+
+function PlayerState.setGrabResult(player: Player, result: string)
+	player:SetAttribute("GrabResult", result)
 end
 
 -- Publishes the starting values without replacing any that are already set.

@@ -9,6 +9,7 @@ ConfigCheck.run(GameConfig)
 
 local BodyService = require(script.Parent.Services.BodyService)
 local DataService = require(script.Parent.Services.DataService)
+local GrabService = require(script.Parent.Services.GrabService)
 local InputService = require(script.Parent.Services.InputService)
 local PlayerState = require(script.Parent.Services.PlayerState)
 local RateLimiter = require(script.Parent.RateLimiter)
@@ -27,6 +28,7 @@ RoundState.start()
 RateLimiter.start()
 RemoteGuard.start()
 DataService.start()
+GrabService.start()
 -- Round systems start in the order they register. Roles come first and are set without yielding, so
 -- that SpawnService reads them.
 RoleService.start()
