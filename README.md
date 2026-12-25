@@ -16,7 +16,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `map` (generated) | Workspace > Map |
 | `default.project.json` | Maps the folders above, plus the baseplate |
 | `gym.project.json` | The movement test gym, a local test place |
-| `school-kit.project.json` with `kit` and `tests/school-kit` | The school style kit's test hallway, never published to the live game |
+| `school-kit.project.json` with `tests/school-kit` | The school style kit's test hallway, never published to the live game |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 
 ## Deploy setup
@@ -64,15 +64,15 @@ To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 
 ## School style kit
 
-The look of the school, with a test hallway beside a greybox copy of it. The rules, the steps only a
+The look of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
 person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
 
 ```
 .tools/rojo build school-kit.project.json --output build/school-kit.rbxl && open build/school-kit.rbxl
 ```
 
-To change it, edit the scripts in `tools/kit` and run them again. Don't edit `kit/textures`,
-`kit/materials`, `tests/school-kit/map` or `docs/concepts/school-style.svg` by hand.
+To change it, edit `tools/kit/build_hallway.py` and run it again. Don't edit `tests/school-kit/map` by
+hand.
 
 ## Changing the map
 

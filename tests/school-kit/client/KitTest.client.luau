@@ -1,15 +1,15 @@
 -- Test only, built by school-kit.project.json and never published to the live game. Moves between
--- the hallway, its greybox twin and the swatches, and measures what the hallway's look costs.
--- It changes nothing on the server.
+-- the dim hallway and its greybox twin, and measures what the hallway's look costs. It changes
+-- nothing on the server.
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local Workspace = game:GetService("Workspace")
 
+local LightFlicker = require(script.Parent:WaitForChild("LightFlicker"))
+
 local GREY_X = 400
-local SWATCH_X = -200
-local SWATCH_PITCH = 20
-local SWATCHES = 6
 local EYE_HEIGHT = 4.5
 local START_Z = -2
 local SETTLE_SECONDS = 10
@@ -30,7 +30,23 @@ local camera = Workspace.CurrentCamera
 local map = Workspace:WaitForChild("Map")
 
 local measuring = false
-local swatch = 0
+
+-- The place file holds the dim look. The greybox is seen under the engine's default lighting, as the
+-- game has it now, so that the measurement compares the whole look with today's.
+local LOOK = { "Ambient", "OutdoorAmbient", "Brightness", "ClockTime", "FogColor", "FogStart", "FogEnd" }
+local DEFAULT: { [string]: any } = {
+	Ambient = Color3.new(0, 0, 0),
+	OutdoorAmbient = Color3.fromRGB(127, 127, 127),
+	Brightness = 1,
+	ClockTime = 14,
+	FogColor = Color3.fromRGB(192, 192, 192),
+	FogStart = 0,
+	FogEnd = 100000,
+}
+local dim: { [string]: any } = {}
+for _, property in LOOK do
+	dim[property] = (Lighting :: any)[property]
+end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "SchoolKitTest"
@@ -66,6 +82,45 @@ report.Parent = gui
 
 gui.Parent = player:WaitForChild("PlayerGui")
 
+-- A soft darkening at the screen's edges, drawn with gradients so that nothing is uploaded.
+local vignette = Instance.new("ScreenGui")
+vignette.Name = "SchoolKitVignette"
+vignette.ResetOnSpawn = false
+vignette.IgnoreGuiInset = true
+vignette.DisplayOrder = -1
+for _, edge in
+	{
+		{ position = UDim2.fromScale(0, 0), size = UDim2.fromScale(0.18, 1), turn = 0 },
+		{ position = UDim2.fromScale(0.82, 0), size = UDim2.fromScale(0.18, 1), turn = 180 },
+		{ position = UDim2.fromScale(0, 0), size = UDim2.fromScale(1, 0.18), turn = 90 },
+		{ position = UDim2.fromScale(0, 0.82), size = UDim2.fromScale(1, 0.18), turn = 270 },
+	}
+do
+	local shade = Instance.new("Frame")
+	shade.Position = edge.position
+	shade.Size = edge.size
+	shade.BorderSizePixel = 0
+	shade.BackgroundColor3 = Color3.new(0, 0, 0)
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = edge.turn
+	gradient.Transparency = NumberSequence.new(0.45, 1)
+	gradient.Parent = shade
+	shade.Parent = vignette
+end
+vignette.Parent = player.PlayerGui
+
+local function setLook(kit: boolean)
+	for _, property in LOOK do
+		(Lighting :: any)[property] = if kit then dim[property] else DEFAULT[property]
+	end
+	for _, effect in Lighting:GetChildren() do
+		if effect:IsA("PostEffect") then
+			effect.Enabled = kit
+		end
+	end
+	vignette.Enabled = kit
+end
+
 local context = Instance.new("InputContext")
 context.Name = "SchoolKitTest"
 context.Parent = gui
@@ -76,6 +131,7 @@ local function show(words: string)
 end
 
 local function walkTo(x: number)
+	setLook(x ~= GREY_X)
 	camera.CameraType = Enum.CameraType.Custom
 	local character = player.Character
 	if character then
@@ -155,8 +211,7 @@ end
 local function measure()
 	local kitHall = map:FindFirstChild("Kit")
 	local greyHall = map:FindFirstChild("Grey")
-	local swatches = map:FindFirstChild("Swatches")
-	if not (kitHall and greyHall and swatches) then
+	if not (kitHall and greyHall) then
 		show("The halls are missing from this place.")
 		return
 	end
@@ -183,7 +238,7 @@ local function measure()
 			local x = if name == "Kit" then 0 else GREY_X
 			kitHall.Parent = if name == "Kit" then map else nil
 			greyHall.Parent = if name == "Grey" then map else nil
-			swatches.Parent = nil
+			setLook(name == "Kit")
 			if root and root:IsA("BasePart") and character then
 				character:PivotTo(CFrame.new(x, 3, -0.8))
 			end
@@ -203,7 +258,7 @@ local function measure()
 
 	kitHall.Parent = map
 	greyHall.Parent = map
-	swatches.Parent = map
+	setLook(true)
 	if root and root:IsA("BasePart") then
 		root.Anchored = false
 	end
@@ -232,26 +287,16 @@ local buttons = {
 		end,
 	},
 	{
-		name = "Swatches",
-		key = Enum.KeyCode.Three,
-		-- Each press moves on to the next pair, seen from 15 studs in front of its worn panel.
-		act = function()
-			show("")
-			local x = SWATCH_X - 58.5 + swatch * SWATCH_PITCH + 13
-			swatch = (swatch + 1) % SWATCHES
-			look(Vector3.new(x, EYE_HEIGHT, 15), -Vector3.zAxis)
-		end,
-	},
-	{
 		name = "Reading spot",
-		key = Enum.KeyCode.Four,
+		key = Enum.KeyCode.Three,
 		-- 15 studs from the face of the worn lockers, looking west.
 		act = function()
 			show("")
+			setLook(true)
 			look(Vector3.new(5, EYE_HEIGHT, -30), -Vector3.xAxis)
 		end,
 	},
-	{ name = "Measure", key = Enum.KeyCode.Five, act = measure },
+	{ name = "Measure", key = Enum.KeyCode.Four, act = measure },
 }
 
 for order, entry in buttons do
@@ -284,3 +329,5 @@ for order, entry in buttons do
 		end
 	end)
 end
+
+LightFlicker.start()
