@@ -422,6 +422,19 @@ ROOF = [
     ("Roof_Gym", (-62, -10, 30, 31, 68, 132)),
 ]
 
+# The way a pad faces, as the marker's rotation: a turn about the vertical. North is -Z.
+FACINGS = {
+    "N": [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    "E": [0, 0, -1, 0, 1, 0, 1, 0, 0],
+    "S": [-1, 0, 0, 0, 1, 0, 0, 0, -1],
+    "W": [0, 0, 1, 0, 1, 0, -1, 0, 0],
+}
+FACING_CLEAR = 10  # least clear view ahead of a pad, in studs
+FACING_SPREAD = 10  # degrees either side of straight ahead that must be as clear
+# zone: the way each of its pads faces, in the order below
+STUDENT_FACINGS = {1: "SSESW", 2: "EEEEE", 3: "NNNNN", 4: "WWWWW"}
+CHASER_FACINGS = {1: "S", 2: "S"}
+
 # zone: its spawn pads (x, z)
 STUDENT_SPAWNS = {
     1: [(-43, -63), (-35, -63), (-26, -55), (-17, -63), (-9, -63)],  # Classroom D
@@ -572,6 +585,8 @@ def default_layout():
         "murals": dict(MURALS),
         "student_spawns": {zone: list(pads) for zone, pads in STUDENT_SPAWNS.items()},
         "chaser_spawns": dict(CHASER_SPAWNS),
+        "student_facings": dict(STUDENT_FACINGS),
+        "chaser_facings": dict(CHASER_FACINGS),
         "task_spots": {room: list(spots) for room, spots in TASK_SPOTS.items()},
         "safe_points": dict(SAFE_POINTS),
     }
@@ -1151,26 +1166,38 @@ def marker(name, tag, position, size, class_name="Part", zone=None, **properties
     return entry
 
 
+def face(entry, way):
+    entry["properties"]["CFrame"][3:] = FACINGS[way]
+    return entry
+
+
 def build_markers(layout):
     parts = []
     for zone, pads in layout["student_spawns"].items():
         for index, (x, z) in enumerate(pads, 1):
-            parts.append(
-                marker(
-                    "StudentSpawn_%d_%d" % (zone, index),
-                    "StudentSpawn",
-                    (x, 0.5, z),
-                    (4, 1, 4),
-                    class_name="SpawnLocation",
-                    zone=zone,
-                    Neutral=True,
-                    Duration=0,
-                )
+            entry = marker(
+                "StudentSpawn_%d_%d" % (zone, index),
+                "StudentSpawn",
+                (x, 0.5, z),
+                (4, 1, 4),
+                class_name="SpawnLocation",
+                zone=zone,
+                Neutral=True,
+                Duration=0,
             )
-    # No rotation, so the chaser faces north (-Z).
+            parts.append(face(entry, layout["student_facings"][zone][index - 1]))
     for zone, (x, z) in layout["chaser_spawns"].items():
-        name = "ChaserSpawn_%d" % zone
-        parts.append(marker(name, "ChaserSpawn", (x, 0.5, z), (4, 1, 4), zone=zone))
+        entry = marker(
+            "ChaserSpawn_%d" % zone,
+            "ChaserSpawn",
+            (x, 0.5, z),
+            (4, 1, 4),
+            class_name="SpawnLocation",
+            zone=zone,
+            Neutral=True,
+            Duration=0,
+        )
+        parts.append(face(entry, layout["chaser_facings"][zone]))
     for room, spots in layout["task_spots"].items():
         for index, position in enumerate(spots, 1):
             parts.append(marker("TaskSpot_%s%d" % (room, index), "TaskSpot", position, (1, 1, 1)))
@@ -2200,6 +2227,23 @@ def near_pairs(boxes, reach):
             yield a, b
 
 
+def check_facings(spawns, grid, eye, fail):
+    """Every spawn looks at least FACING_CLEAR studs before it meets something, at eye height."""
+    for spawn in spawns:
+        # A part's front is the reverse of its back vector, the third column of its rotation.
+        ahead = math.atan2(-spawn.rotation[2][2], -spawn.rotation[0][2])
+        for degrees in range(-FACING_SPREAD, FACING_SPREAD + 1):
+            angle = ahead + math.radians(degrees)
+            dx, dz = math.cos(angle), math.sin(angle)
+            for n in range(FACING_CLEAR * 4 + 1):
+                if grid.hit(spawn.centre[0] + dx * n / 4, eye, spawn.centre[2] + dz * n / 4):
+                    fail("%s faces something %.2f studs away" % (spawn.name, n / 4))
+                    break
+            else:
+                continue
+            break
+
+
 def check_parts(boxes, layout, config):
     """Returns (failures, measurements)."""
     failures = []
@@ -2222,8 +2266,12 @@ def check_parts(boxes, layout, config):
         if not box.collides and box not in jambs:
             fail("%s does not collide" % box.name)
     for box in boxes:
-        if box.group != "Collision" and box.rotation != [[1, 0, 0], [0, 1, 0], [0, 0, 1]]:
-            fail("%s is rotated; only collision parts may be" % box.name)
+        if box.group not in ("Collision", "Markers") and box.rotation != [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+        ]:
+            fail("%s is rotated; only collision parts and markers may be" % box.name)
     decor = ("Mural_", "Sign_", "Restroom_", "Gallery_")
     for box in group("Landmarks"):
         if not box.name.startswith(decor) and not box.collides:
@@ -2333,6 +2381,12 @@ def check_parts(boxes, layout, config):
     distances = []
     opaque = Grid([b for b in solid if b.transparency == 0])
     eye = config["eye_height"]
+    check_facings(students + chasers, Grid([b for b in solid if b.collides or b in jambs]), eye, fail)
+    for chaser in chasers:
+        if chaser.class_name != "SpawnLocation" or chaser.props.get("Neutral") is not True:
+            fail("%s is not a neutral SpawnLocation" % chaser.name)
+        if chaser.props.get("Duration") != 0:
+            fail("%s gives a forcefield" % chaser.name)
     for chaser in chasers:
         for student in students:
             ax, az = student.centre[0], student.centre[2]
@@ -2745,7 +2799,7 @@ def legend(picture):
     row(picture.locker_marker, "Locker task point")
     row(picture.task, "Task spot")
     row(swatch("#1a4fd0"), "Student spawn pad, zones 1 to 4")
-    row(picture.chaser, "Chaser spawn (faces north)")
+    row(picture.chaser, "Chaser spawn (faces south)")
     row(swatch(hex_colour(STAIR_COLOUR)), "Gym stairs, rising south")
     row(swatch(hex_colour(GALLERY_COLOUR)), "Gallery, upstairs")
     row(swatch(hex_colour(RESTROOM_COLOUR)), "Restroom doors (stay closed)")

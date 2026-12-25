@@ -29,7 +29,18 @@ export type Definition = {
 
 local Remotes = {}
 
-Remotes.list = table.freeze({}) :: { [string]: Definition }
+Remotes.list = table.freeze({
+	-- The client's new round character is in the world and its area has loaded.
+	SpawnReady = {
+		unreliable = false,
+		fromClient = {
+			args = {},
+			roles = { "None", "Student", "Chaser" },
+			statuses = { "Alive" },
+			needsRound = true,
+		},
+	},
+}) :: { [string]: Definition }
 
 -- Yields until the server has created the remote.
 function Remotes.get(name: string): RemoteEvent | UnreliableRemoteEvent
