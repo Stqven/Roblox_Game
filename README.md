@@ -17,6 +17,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `default.project.json` | Maps the folders above, plus the baseplate |
 | `gym.project.json` | The movement test gym, a local test place |
 | `body.project.json` | The first-person and body test place, on the gym map. Never published |
+| `controls.project.json` | The keyboard and mouse controls test place. Never published |
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
@@ -48,9 +49,24 @@ Each time you work:
 4. In Studio, open the Rojo plugin and click Connect.
 5. Run `scripts/check.sh` again before you open a pull request into `develop`.
 
+## Controls
+
+| Key | Student | Chaser |
+|---|---|---|
+| Left Ctrl or C, while moving forward | Sprint | Sprint |
+| Left Shift | Slide (not built yet) | Slide while sprinting, otherwise quiet walk |
+| E | Interact (not built yet) | |
+| Left mouse | | Grab, or throw while holding (not built yet) |
+| G | | Let go while holding (not built yet) |
+| Space | Jump | Jump |
+
+They work only for a player who is Alive in a round with a role. Nothing assigns roles yet, so in the
+normal game everyone can only walk.
+
 ## Movement test gym
 
-A local test place with labelled pieces and a movement readout. Never publish it or save it to
+A local test place with labelled pieces and a movement readout, where every player is a Student who is
+Alive. Never publish it or save it to
 Roblox. Run `scripts/install-tools.sh` once, then on a Mac:
 
 ```
@@ -62,17 +78,18 @@ On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio.
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
 
-## Body and coin tests
+## Body, coin and controls tests
 
 Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:
 
 ```
 .tools/rojo build body.project.json --output build/body.rbxl
 .tools/rojo build coins.project.json --output build/coins.rbxl
+.tools/rojo build controls.project.json --output build/controls.rbxl
 ```
 
 Press Play for most checks. For the rest, use a multiplayer test with 2 players. For the body test's
-facing check, first set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
+facing check, or to run the controls test with delay, first set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
 75 ms each, and set them back to 0 afterwards.
 
 ## Changing the map
