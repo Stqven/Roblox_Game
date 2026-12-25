@@ -180,6 +180,9 @@ return table.freeze({
 		LockerHold = 1, -- s
 		TrayHold = 1, -- s, TEMPORARY
 		PapersPerRoom = 3, -- papers, TEMPORARY
+		PromptDistance = 8, -- studs, TEMPORARY
+		DistanceTolerance = 2, -- studs the server allows beyond PromptDistance, TEMPORARY
+		HoldTolerance = 0.2, -- s a hold may arrive short, or end before its trigger, TEMPORARY
 	}),
 
 	Spawn = table.freeze({

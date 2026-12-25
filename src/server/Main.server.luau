@@ -17,6 +17,7 @@ local RoundService = require(script.Parent.Services.RoundService)
 local RoundState = require(script.Parent.Services.RoundState)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
 local SpawnService = require(script.Parent.Services.SpawnService)
+local TaskService = require(script.Parent.Services.TaskService)
 
 BodyService.start()
 InputService.start()
@@ -29,4 +30,6 @@ DataService.start()
 -- Round systems start in the order they register. Role assignment (KAN-24) must register before
 -- this and set roles without yielding.
 SpawnService.start()
+-- After spawning, which sets every status that the task count reads.
+TaskService.start()
 RoundService.start()

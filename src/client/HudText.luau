@@ -18,6 +18,7 @@ return table.freeze({
 	NoRoleThisRound = "No role this round",
 	NoRoleYet = "No role yet",
 	StudentsLeft = "Students left: {count}",
+	Tasks = "Tasks: {done} / {total}",
 
 	-- Keyed by the server's Reason. A winner is never shown.
 	Reason = table.freeze({

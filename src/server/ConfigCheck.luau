@@ -153,6 +153,9 @@ local expected: { [string]: { [string]: string } } = {
 		LockerHold = "number",
 		TrayHold = "number",
 		PapersPerRoom = "number",
+		PromptDistance = "number",
+		DistanceTolerance = "number",
+		HoldTolerance = "number",
 	},
 	Spawn = {
 		StudentZones = "number",

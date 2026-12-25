@@ -28,6 +28,8 @@ function RoundState.start()
 	folder:SetAttribute("Survivors", 0)
 	folder:SetAttribute("PlayersNeeded", 0)
 	folder:SetAttribute("StudentsLeft", 0)
+	folder:SetAttribute("TasksDone", 0)
+	folder:SetAttribute("TasksTotal", 0)
 	folder.Parent = ReplicatedStorage
 end
 
@@ -54,12 +56,23 @@ function RoundState.setStudentsLeft(count: number)
 	folder:SetAttribute("StudentsLeft", count)
 end
 
+function RoundState.setTasks(done: number, total: number)
+	folder:SetAttribute("TasksDone", done)
+	folder:SetAttribute("TasksTotal", total)
+end
+
+-- Finished and total tasks. A total of 0 means there are none, never that all are done.
+function RoundState.getTasks(): (number, number)
+	return (folder:GetAttribute("TasksDone") or 0) :: any, (folder:GetAttribute("TasksTotal") or 0) :: any
+end
+
 function RoundState.openRound(): number
 	lastId += 1
 	folder:SetAttribute("Winner", "")
 	folder:SetAttribute("Reason", "")
 	folder:SetAttribute("Survivors", 0)
 	folder:SetAttribute("StudentsLeft", 0)
+	RoundState.setTasks(0, 0)
 	folder:SetAttribute("RoundId", lastId)
 	return lastId
 end
