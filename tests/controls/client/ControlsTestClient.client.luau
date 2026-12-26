@@ -60,6 +60,15 @@ local function answer(question: string, value: any): any
 		end
 		task.wait(0.4)
 		return box:IsFocused()
+	elseif question == "flicker" then
+		-- Into the text box and out again within one step. setForced makes the controller look at once.
+		box:CaptureFocus()
+		InputController.setForced(false)
+		local was = InputController.canAct()
+		box:ReleaseFocus()
+		InputController.setForced(false)
+		task.wait(0.4)
+		return { blocked = not was, canAct = InputController.canAct() }
 	end
 	return true
 end
