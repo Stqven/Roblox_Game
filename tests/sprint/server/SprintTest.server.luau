@@ -473,8 +473,11 @@ local function route4(): any
 	return walkThenSprint(4)
 end
 
--- One run seen from both screens. Returns whether it counts, and whether it stayed within limits.
-local function watched(runner: Player, watcher: Player, name: string, bypass: boolean): (boolean, boolean)
+type Side = { counts: boolean, ok: boolean }
+
+-- One run seen from both screens. For each screen, returns whether it counts, and whether it stayed
+-- within its limit.
+local function watched(runner: Player, watcher: Player, name: string, bypass: boolean): { [string]: Side }
 	runner:SetAttribute("SprintTestBypass", bypass)
 	place(runner, ARENA_X, 30, 0)
 	local log = {}
@@ -491,8 +494,16 @@ local function watched(runner: Player, watcher: Player, name: string, bypass: bo
 	logs[runner] = nil
 	runner:SetAttribute("SprintTestBypass", false)
 
-	local ok = result.jerk <= 0.2 and seen.jump <= 1
-	local counts = result.fps >= 30 and seen.fps >= 30
+	local sides: { [string]: Side } = {
+		runner = { counts = result.fps >= 30, ok = result.jerk <= 0.2 },
+		watcher = { counts = seen.fps >= 30, ok = seen.jump <= 1 },
+	}
+	local under = {}
+	for who, side in sides do
+		if not side.counts then
+			table.insert(under, who)
+		end
+	end
 	say(
 		string.format(
 			"%s: runner view %.3f, watcher %.3f (raw %.3f), FPS %.0f and %.0f, %d rollbacks%s",
@@ -503,7 +514,7 @@ local function watched(runner: Player, watcher: Player, name: string, bypass: bo
 			result.fps,
 			seen.fps,
 			result.rollbacks,
-			if counts then "" else ", DISCARDED (under 30 FPS)"
+			if #under == 0 then "" else `, NOT COUNTED for {table.concat(under, " and ")} (under 30 FPS)`
 		)
 	)
 	local found: { [string]: { any } } = { runner = result.jerks, watcher = seen.jumps }
@@ -513,7 +524,7 @@ local function watched(runner: Player, watcher: Player, name: string, bypass: bo
 			say(string.format("  %s jump %.3f at step %d: %s, %s", who, jump.size, jump.k, label, why))
 		end
 	end
-	return counts, ok
+	return sides
 end
 
 local function networked(runner: Player, watcher: Player)
@@ -530,30 +541,43 @@ local function networked(runner: Player, watcher: Player)
 		watched(runner, watcher, string.format("start %.0f s after joining", os.clock() - joined[runner] + 3), false)
 	end
 
-	local totals: { [string]: { counted: number, over: number } } =
-		{ build = { counted = 0, over = 0 }, constant = { counted = 0, over = 0 } }
-	for attempt = 1, AC4_RUNS * 3 do
+	-- Studio slows a window that is not in front to about 15 FPS, so each screen's runs are counted
+	-- while its own window is in front, and the windows are switched once.
+	local totals = {}
+	for _, who in { "runner", "watcher" } do
+		totals[who] = { build = { counted = 0, over = 0 }, constant = { counted = 0, over = 0 } }
+	end
+	local function finished(who: string): boolean
+		return totals[who].build.counted >= AC4_RUNS and totals[who].constant.counted >= AC4_RUNS
+	end
+	local switched = false
+	for attempt = 1, AC4_RUNS * 4 do
 		for _, kind in { "build", "constant" } do
-			local total = totals[kind]
-			if total.counted >= AC4_RUNS then
-				continue
-			end
-			local counts, ok = watched(runner, watcher, `{kind} run {attempt}`, kind == "constant")
-			if counts then
-				total.counted += 1
-				total.over += if ok then 0 else 1
+			local sides = watched(runner, watcher, `{kind} run {attempt}`, kind == "constant")
+			for who, side in sides do
+				local total = totals[who][kind]
+				if side.counts and total.counted < AC4_RUNS then
+					total.counted += 1
+					total.over += if side.ok then 0 else 1
+				end
 			end
 		end
-		if totals.build.counted >= AC4_RUNS and totals.constant.counted >= AC4_RUNS then
+		if finished("runner") and finished("watcher") then
 			break
+		elseif not switched and (finished("runner") or finished("watcher")) then
+			switched = true
+			say("SWITCH: bring the other player's window to the front within 10 s")
+			task.wait(10)
 		end
 	end
-	local build, constant = totals.build, totals.constant
-	check(
-		"AC4 jumps within 1 stud and view within 0.2",
-		build.counted >= AC4_RUNS and build.over == 0,
-		`{build.over} of {build.counted} build-up runs over, {constant.over} of {constant.counted} at constant speed`
-	)
+	for who, limit in { runner = "own view within 0.2 studs", watcher = "runner jumps within 1 stud" } do
+		local build, constant = totals[who].build, totals[who].constant
+		check(
+			`AC4 {who}: {limit}`,
+			build.counted >= AC4_RUNS and build.over == 0,
+			`{build.over} of {build.counted} build-up runs over, {constant.over} of {constant.counted} at constant speed`
+		)
+	end
 
 	-- The labels must be able to say OURS.
 	place(runner, ARENA_X, 30, 0)
