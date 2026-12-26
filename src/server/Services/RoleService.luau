@@ -122,15 +122,20 @@ local function cleanupRound(_roundId: number)
 end
 
 -- The last check before Playing. A turn counts from here, so someone who leaves in Preparing is not
--- charged one.
-local function beforePlaying(_roundId: number)
+-- charged one. A Chaser replaced in the last moments has no character yet, so Playing waits for it,
+-- until RoundService says this is the last time it asks.
+local function beforePlaying(_roundId: number, last: boolean): boolean
 	if not enabled() then
-		return
+		return true
 	end
 	ensureChaser()
+	if SpawnService.isPending() and not last then
+		return false
+	end
 	if chaser and chaserIsIn() then
 		turns.record(chaser.UserId)
 	end
+	return true
 end
 
 local function onPlayerAdded(player: Player)
