@@ -14,6 +14,7 @@ local expected: { [string]: { [string]: string } } = {
 		Results = "number",
 		MinPlayers = "number",
 		MaxPlayers = "number",
+		RoleCardTime = "number",
 	},
 	Student = {
 		WalkSpeed = "number",
