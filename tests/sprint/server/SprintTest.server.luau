@@ -150,6 +150,18 @@ local function firstHeld(log: { any }): number?
 	return nil
 end
 
+-- The steps with the sprint key held. A log goes on after a route ends, and letting go of the key
+-- there slows the player down like any other release.
+local function sprintingPart(log: { any }): { any }
+	local part = {}
+	for _, record in log do
+		if holding(record) then
+			table.insert(part, record)
+		end
+	end
+	return part
+end
+
 local function flat(vector: Vector3): Vector3
 	return Vector3.new(vector.X, 0, vector.Z)
 end
@@ -314,7 +326,7 @@ local function rules(player: Player)
 		{ "180 degrees at once", { yaw = 180 }, 1 },
 	}
 	for _, case in turns do
-		log = run(player, walkThenSprint(4, { at(3, case[2]) }))
+		log = sprintingPart(run(player, walkThenSprint(4, { at(3, case[2]) })))
 		local count, lowest = halvings(log)
 		check(
 			`turn of {case[1]}`,
@@ -342,17 +354,21 @@ local function rules(player: Player)
 
 	local wall = solid("SprintTestWall", Vector3.new(ARENA_X, 5, -30), Vector3.new(40, 10, 2))
 	task.wait(1)
-	log = run(player, walkThenSprint(5))
-	local last = log[#log]
-	check("head-on wall", last.gain < 0.05 and last.walk < walk + 1, string.format("gain %.3f", last.gain))
+	log = sprintingPart(run(player, walkThenSprint(5)))
+	local last = log[#log] or { gain = -1, walk = 0 }
+	check(
+		"head-on wall",
+		last.gain >= 0 and last.gain < 0.05 and last.walk < walk + 1,
+		string.format("gain %.3f", last.gain)
+	)
 	wall:Destroy()
 
 	wall = solid("SprintTestWall", Vector3.new(ARENA_X + 13, 5, -40), Vector3.new(2, 10, 140))
 	task.wait(1)
 	-- 30 degrees to the wall's face.
 	local graze = { duration = 4.5, segments = { at(0, { yaw = -30, sprint = false }), at(1, { yaw = -30 }) } }
-	log = run(player, graze)
-	last = log[#log]
+	log = sprintingPart(run(player, graze))
+	last = log[#log] or { gain = -1, position = Vector3.zero }
 	check(
 		"30 degree graze along a wall",
 		last.gain == 1 and last.position.X > ARENA_X + 9,

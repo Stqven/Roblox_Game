@@ -13,6 +13,7 @@ local client = script.Parent.Parent:WaitForChild("Client")
 local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
 local Controllers = client:WaitForChild("Controllers")
 local ViewController = require(Controllers:WaitForChild("ViewController") :: ModuleScript) :: any
+local InputController = require(Controllers:WaitForChild("InputController") :: ModuleScript) :: any
 
 local ask = ReplicatedStorage:WaitForChild("SprintTestAsk") :: RemoteFunction
 
@@ -26,6 +27,8 @@ local rollbacks = 0
 local holdSlow = false
 
 SprintBot.start()
+-- This window may not be the one in front, which would turn the sprint off.
+InputController.setForced(true)
 
 local function rootOf(character: Model?): BasePart?
 	local root = character and character:FindFirstChild("HumanoidRootPart")
