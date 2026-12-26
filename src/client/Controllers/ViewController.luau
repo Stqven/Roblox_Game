@@ -1,6 +1,7 @@
 -- The local player's first-person view. It moves the camera's position only, never its turning,
 -- which the server reads as the way the player faces. It also shows the player's own arms and legs,
 -- without the head and torso, and turns off the Backpack and, during a round, the Reset button.
+-- SprintFeel adds the bob and the wider view of a sprint.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8,6 +9,7 @@ local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local SprintFeel = require(script.Parent.Parent.SprintFeel)
 local ViewGlide = require(script.Parent.Parent.ViewGlide)
 
 local ViewController = {}
@@ -113,7 +115,14 @@ local function beforeWall(eye: Vector3, view: Vector3): Vector3
 	return if hit then eye + direction.Unit * hit.Distance else view
 end
 
-local function moveCamera(camera: Camera, humanoid: Humanoid, root: BasePart, glide: ViewGlide.Glide, delta: number)
+local function moveCamera(
+	camera: Camera,
+	humanoid: Humanoid,
+	root: BasePart,
+	glide: ViewGlide.Glide,
+	bob: Vector3,
+	delta: number
+)
 	local eye = eyePosition(humanoid, root)
 	local offset = ViewGlide.step(glide, {
 		position = root.Position,
@@ -128,7 +137,8 @@ local function moveCamera(camera: Camera, humanoid: Humanoid, root: BasePart, gl
 		then flat.Unit * GameConfig.View.LookDownPush * math.max(0, -look.Y)
 		else Vector3.zero
 
-	local move = beforeWall(eye, eye + push + offset) - camera.CFrame.Position
+	-- The bob is added here, so that the glide never takes it for a movement of the body.
+	local move = beforeWall(eye, eye + push + offset + bob) - camera.CFrame.Position
 	camera.CFrame += move
 	-- Moved together, so Roblox's camera still measures first-person distance.
 	camera.Focus += move
@@ -165,6 +175,7 @@ function ViewController.start()
 	keepResetButton(player)
 
 	local glide = ViewGlide.new()
+	local feel = SprintFeel.new()
 	local lastCharacter: Model? = nil
 
 	-- After Roblox's camera has placed the view.
@@ -173,6 +184,8 @@ function ViewController.start()
 		if character ~= lastCharacter then
 			lastCharacter = character
 			glide = ViewGlide.new()
+			SprintFeel.reset(feel)
+			feel = SprintFeel.new()
 		end
 		if not character then
 			return
@@ -182,11 +195,15 @@ function ViewController.start()
 		local root = character:FindFirstChild("HumanoidRootPart")
 		showBody(character)
 		if not camera or not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+			SprintFeel.reset(feel)
 			return
 		end
 		-- A camera that something else is using, to spectate for example, is left alone.
 		if camera.CameraType == Enum.CameraType.Custom and camera.CameraSubject == humanoid then
-			moveCamera(camera, humanoid, root, glide, delta)
+			local bob = SprintFeel.step(feel, player:GetAttribute("Role"), camera, humanoid, root, delta)
+			moveCamera(camera, humanoid, root, glide, bob, delta)
+		else
+			SprintFeel.reset(feel)
 		end
 	end)
 end
