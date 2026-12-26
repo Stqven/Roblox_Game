@@ -34,6 +34,7 @@ local expected: { [string]: { [string]: string } } = {
 		SharpTurnAngle = "number",
 		SharpTurnWindow = "number",
 		SharpTurnKeep = "number",
+		SprintAngle = "number",
 	},
 	Stamina = {
 		Max = "number",

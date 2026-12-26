@@ -44,6 +44,7 @@ return table.freeze({
 		SharpTurnAngle = 100, -- degrees
 		SharpTurnWindow = 0.3, -- s
 		SharpTurnKeep = 0.5,
+		SprintAngle = 60, -- degrees from straight ahead that still count as forward
 	}),
 
 	Stamina = table.freeze({
