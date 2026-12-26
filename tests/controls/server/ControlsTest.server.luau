@@ -394,16 +394,21 @@ local function run()
 		end
 	end
 	task.wait(1)
-	-- A window that has just lost focus can need a moment to turn its actions back on.
-	for _, player in players do
+	-- A window that has just lost focus can need a moment to turn its actions back on, and can flicker
+	-- until then, so this waits for a whole second without a block.
+	if #players >= 2 then
 		local began = os.clock()
-		while #players >= 2 and raw(player, "GateContext", "Blocked") and os.clock() - began < 5 do
+		local blockedAt = began
+		while os.clock() - blockedAt < 1 and os.clock() - began < 8 do
+			for _, player in players do
+				if raw(player, "GateContext", "Blocked") then
+					blockedAt = os.clock()
+				end
+			end
 			task.wait()
 		end
-		if #players >= 2 then
-			local took = string.format("%.2f s after the first second", os.clock() - began)
-			check("actions come back on", not raw(player, "GateContext", "Blocked"), took)
-		end
+		local took = blockedAt - began
+		check("actions come back on within 2 s", took < 2, string.format("last block %.2f s in", took))
 	end
 
 	local player = players[1]

@@ -14,6 +14,8 @@ local InputController = {}
 
 -- Longer than the action normally takes to follow, which is a frame or two.
 local RESEND_AFTER = 0.25 -- s
+-- How long the other value is held first. One frame is too short to count.
+local RESEND_HOLD = 0.1 -- s
 
 local windowFocused = true
 local forced = false
@@ -21,6 +23,7 @@ local action: InputAction? = nil
 local binding: InputBinding? = nil
 local sent = false
 local sentAt = 0
+local heldUntil = 0
 
 -- Whether keys are going somewhere else: a text box, the chat, the Roblox menu or another window.
 local function blocked(): boolean
@@ -36,10 +39,13 @@ end
 
 -- The action has been seen to stay on after windows changed places, which left every action off.
 -- Firing the same value again does nothing then, but the other value and then this one does. So when
--- the two still differ after a moment, this fires the other value and the next frame corrects it.
+-- the two still differ after a moment, this fires the other value and shortly after the right one.
 local function update()
 	local gate, fire = action, binding
 	if not gate or not fire then
+		return
+	end
+	if os.clock() < heldUntil then
 		return
 	end
 	local now = blocked()
@@ -50,6 +56,7 @@ local function update()
 		fire:Fire(now)
 	elseif differs and os.clock() - sentAt > RESEND_AFTER then
 		sent = not now
+		heldUntil = os.clock() + RESEND_HOLD
 		fire:Fire(not now)
 	end
 end
