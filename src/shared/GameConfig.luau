@@ -21,6 +21,7 @@ return table.freeze({
 		Results = 8, -- s
 		MinPlayers = 3, -- players, TEMPORARY
 		MaxPlayers = 6, -- players, SET
+		RoleCardTime = 3, -- s, TEMPORARY
 	}),
 
 	Student = table.freeze({

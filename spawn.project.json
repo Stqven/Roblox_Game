@@ -10,7 +10,8 @@
     "Workspace": {
       "$attributes": {
         "RoundSpeed": 60,
-        "RoundMinPlayers": 1
+        "RoundMinPlayers": 1,
+        "RoundAutoRoles": false
       },
       "$properties": {
         "FilteringEnabled": true,
