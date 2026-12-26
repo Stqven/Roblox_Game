@@ -55,7 +55,7 @@ return function(check: Check)
 
 	check("pure 180 and -180 are one yaw", Sprint.roundYaw(math.pi) == Sprint.roundYaw(-math.pi), "same")
 	local worst = 0
-	for degrees = -360, 360, 7 do
+	for degrees = -360, 360, 0.1 do
 		local difference = Sprint.roundYaw(math.rad(degrees)) - math.rad(degrees)
 		worst = math.max(worst, math.abs(math.atan2(math.sin(difference), math.cos(difference))))
 	end

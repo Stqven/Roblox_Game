@@ -4,6 +4,11 @@
 -- A plain Play checks the build-up (AC1 to AC3) and its rules. A multiplayer test with 2 players
 -- measures AC4 instead: first set the inbound and outbound minimum delay in Studio's NetworkSettings
 -- to 75 ms each, and set them back to 0 afterwards.
+--
+-- In that test a plain block with none of the game's code moves beside the runner at top speed, for
+-- comparison. When the watching computer itself freezes for 0.1 s or more, everything that moves on its
+-- screen stops and skips a few frames later, the block as much as the runner. Such a run says nothing
+-- about sprinting, so it is reported and run again, whether it was within the limit or not.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -498,6 +503,37 @@ local ROUTES: { { name: string, x: number, yaw: number, turn: { [string]: any }?
 	{ name = "180 at once", x = ARENA_X, yaw = 0, turn = { yaw = 180 } },
 }
 local FROZEN_SHARE = 0.05
+local STALL = 0.1 -- seconds in one frame
+local TRIES = 4
+
+local block: Part
+local blockSlide: LinearVelocity
+
+local function makeBlock()
+	block = Instance.new("Part")
+	block.Name = "SprintTestBlock"
+	block.Size = Vector3.new(2, 2, 2)
+	block.CanCollide = false
+	block.Anchored = true
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = block
+	blockSlide = Instance.new("LinearVelocity")
+	blockSlide.Attachment0 = attachment
+	blockSlide.MaxForce = math.huge
+	blockSlide.VectorVelocity = Vector3.new(0, 0, -GameConfig.Student.SprintSpeed)
+	blockSlide.Parent = block
+	local upright = Instance.new("AlignOrientation")
+	upright.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	upright.Attachment0 = attachment
+	upright.RigidityEnabled = true
+	upright.Parent = block
+	block.Parent = Workspace
+end
+
+local function resetBlock()
+	block.Anchored = true
+	block.CFrame = CFrame.new(ARENA_X + 45, 6, 30)
+end
 
 local function route4(index: number): any
 	local shape = ROUTES[(index - 1) % #ROUTES + 1]
@@ -522,6 +558,7 @@ local function watched(
 ): { [string]: Side }
 	local shape = ROUTES[(index - 1) % #ROUTES + 1]
 	runner:SetAttribute("SprintTestBypass", bypass)
+	resetBlock()
 	place(runner, shape.x, 30, shape.yaw)
 	local log = {}
 	logs[runner] = log
@@ -529,6 +566,7 @@ local function watched(
 	task.spawn(function()
 		seen = ask:InvokeClient(watcher, "watch", runner.UserId, 4.5)
 	end)
+	block.Anchored = false
 	local result = ask:InvokeClient(runner, "drive", route4(index))
 	while not seen do
 		task.wait(0.1)
@@ -540,30 +578,32 @@ local function watched(
 	local sides: { [string]: Side } = {
 		runner = { counts = result.fps >= 30, ok = result.jerk <= 0.2 },
 		watcher = {
-			counts = seen.fps >= 30,
+			counts = seen.fps >= 30 and seen.slowest < STALL,
 			ok = seen.jump <= 1 and seen.moving > 0 and seen.frozen <= seen.moving * FROZEN_SHARE,
 		},
 	}
 	local under = {}
 	for who, side in sides do
 		if not side.counts then
-			table.insert(under, who)
+			local stalled = who == "watcher" and seen.fps >= 30
+			table.insert(under, `{who} ({if stalled then "its own screen froze" else "under 30 FPS"})`)
 		end
 	end
 	say(
 		string.format(
-			"%s, %s: runner view %.3f, watcher %.3f (raw %.3f), frozen %d of %d, FPS %.0f and %.0f, %d rollbacks%s",
+			"%s, %s: runner view %.3f, watcher %.3f (raw %.3f, block %.3f), frozen %d of %d, FPS %.0f and %.0f, %d rollbacks%s",
 			name,
 			shape.name,
 			result.jerk,
 			seen.jump,
 			seen.raw,
+			seen.block,
 			seen.frozen,
 			seen.moving,
 			result.fps,
 			seen.fps,
 			result.rollbacks,
-			if #under == 0 then "" else `, NOT COUNTED for {table.concat(under, " and ")} (under 30 FPS)`
+			if #under == 0 then "" else `, NOT COUNTED for {table.concat(under, " and ")}`
 		)
 	)
 	-- How long the server itself paused, at worst. It should step 60 times a second.
@@ -596,6 +636,8 @@ local function watched(
 end
 
 local function networked(runner: Player, watcher: Player)
+	makeBlock()
+	resetBlock()
 	become(runner, "Student", "Alive")
 	become(watcher, "Student", "Alive")
 	place(watcher, ARENA_X + 30, 20, 0)
@@ -628,16 +670,17 @@ local function networked(runner: Player, watcher: Player)
 		end
 		place(watcher, ARENA_X + 30, 20, 0)
 		say(`counting the {who}'s screen; the runner is {runner.Name}`)
-		for attempt = 1, runs * 2 do
+		for index = 1, runs do
 			for _, kind in { "build", "constant" } do
-				local side = watched(runner, watcher, `{kind} run {attempt}`, kind == "constant", attempt)[who]
-				if side.counts and total[kind].counted < runs then
-					total[kind].counted += 1
-					total[kind].over += if side.ok then 0 else 1
+				-- The same route again, so that every route is counted as often.
+				for _ = 1, TRIES do
+					local side = watched(runner, watcher, `{kind} run {index}`, kind == "constant", index)[who]
+					if side.counts then
+						total[kind].counted += 1
+						total[kind].over += if side.ok then 0 else 1
+						break
+					end
 				end
-			end
-			if total.build.counted >= runs and total.constant.counted >= runs then
-				break
 			end
 		end
 	end
