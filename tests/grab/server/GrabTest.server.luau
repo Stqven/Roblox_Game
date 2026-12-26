@@ -435,13 +435,28 @@ local function run()
 		end
 		return total
 	end
-	waitFor(90, function()
+	if not waitFor(180, function()
 		return count() >= wanted
-	end)
-	task.wait(8)
+	end) then
+		error(`Timed out waiting for {wanted} clients, {count()} ready`)
+	end
 	local players = {}
 	for player in readyPlayers do
 		table.insert(players, player)
+	end
+	-- Several test windows starting on one computer can lag by many seconds. Each must answer and draw
+	-- 5 frames within a second, three times running.
+	for _, player in players do
+		local quick = 0
+		local keepsUp = waitFor(180, function()
+			local asked = os.clock()
+			question(player, "frames")
+			quick = if os.clock() - asked < 1 then quick + 1 else 0
+			return quick >= 3
+		end)
+		if not keepsUp then
+			error(`{player.Name} never kept up`)
+		end
 	end
 	if #players < 2 then
 		skip("grabs between players", "needs a multiplayer test with 2 or 3 players")

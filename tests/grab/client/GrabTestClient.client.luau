@@ -83,6 +83,10 @@ local function answer(question: string, value: any): any
 	elseif question == "face" then
 		held = value
 		task.wait(0.3)
+	elseif question == "frames" then
+		for _ = 1, 5 do
+			RunService.PreRender:Wait()
+		end
 	elseif question == "press" then
 		press()
 	elseif question == "spam" then
