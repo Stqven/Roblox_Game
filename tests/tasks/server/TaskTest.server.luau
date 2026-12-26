@@ -460,18 +460,19 @@ local function clients()
 	check("two prompts 2 studs apart", count == 1, `{count} shown`)
 	local mine, theirs = ask:InvokeClient(one, "enabled"), ask:InvokeClient(chaser, "enabled")
 	check("prompts off for the Chaser", not theirs.prompts, `on {theirs.prompts}`)
-	if mine.canAct then
-		check("prompts on for a Student", mine.prompts, `on {mine.prompts}`)
-	else
-		skip("prompts on for a Student", "its window is not focused: click it and run again")
-	end
+	check("prompts on for a Student", mine.canAct and mine.prompts, `on {mine.prompts}, can act {mine.canAct}`)
 
 	local pressed = ask:InvokeClient(one, "press", tasks[1].part)
 	task.wait(1)
 	check("AC1 client press", done() == 1, `prompt shown {pressed.shown}, triggers {arrived}, done {done()}`)
 	for _, player in Players:GetPlayers() do
-		local label = ask:InvokeClient(player, "label")
 		local expected = `Tasks: 1 / {total()}`
+		local label = ask:InvokeClient(player, "label")
+		local deadline = os.clock() + 3
+		while label.text ~= expected and os.clock() < deadline do
+			task.wait(0.1)
+			label = ask:InvokeClient(player, "label")
+		end
 		check(`AC1 {player.Name}`, label.visible and label.text == expected, `"{label.text}", shown {label.visible}`)
 	end
 	ask:InvokeClient(one, "press", tasks[1].part)
@@ -484,8 +485,8 @@ local function clients()
 	task.wait(1)
 	check(
 		"AC5 client from 100 studs",
-		done() == 1,
-		`prompt shown {far.shown}, trigger reached the server {arrived > before}, done {done()}`
+		far.pressed and done() == 1,
+		`prompt shown {far.shown}, pressed {far.pressed}, reached the server {arrived > before}, done {done()}`
 	)
 	standAt(one, tasks[2].part, 5)
 	ask:InvokeClient(one, "press", tasks[2].part)
@@ -497,11 +498,26 @@ local function clients()
 	finish()
 end
 
+-- Runs something for the first two Students at once, and waits for both.
+local function both(what: string, part: BasePart): { any }
+	local answers, finished = {}, 0
+	for index = 1, 2 do
+		task.spawn(function()
+			answers[index] = ask:InvokeClient(students[index], what, part)
+			finished += 1
+		end)
+	end
+	waitFor(`both to {what}`, 40, function()
+		return finished == 2
+	end)
+	return answers
+end
+
 local function race()
 	Dummy.hold = 0
 	everyone("Student")
-	local raced, wrong, both = 0, 0, 0
-	while raced < RACES do
+	local raced, wrong, close, void = 0, 0, 0, 0
+	while raced < RACES and void < RACES do
 		local tasks = begin()
 		for _, made in tasks do
 			local arrived = 0
@@ -511,24 +527,27 @@ local function race()
 			end)
 			standAt(students[1], made.part, NEAR)
 			standAt(students[2], made.part, -NEAR)
-			local before, finished = done(), 0
-			for index = 1, 2 do
-				task.spawn(function()
-					ask:InvokeClient(students[index], "press", made.part)
-					finished += 1
-				end)
-			end
-			waitFor("both presses", 20, function()
-				return finished == 2
-			end)
+			local before = done()
+			both("aim", made.part)
+			local answers = both("press", made.part)
 			task.wait(0.5)
-			raced += 1
-			both += if arrived == 2 then 1 else 0
-			wrong += if done() == before + 1 then 0 else 1
+			if answers[1].pressed or answers[2].pressed then
+				raced += 1
+				close += if arrived == 2 then 1 else 0
+				wrong += if done() == before + 1 then 0 else 1
+			else
+				-- Neither window showed the prompt in time, so nobody pressed.
+				void += 1
+				wrong += if done() == before then 0 else 1
+			end
 		end
 		finish()
 	end
-	check("AC3 two clients", wrong == 0, `{raced} races, {wrong} wrong counts, both triggers arrived in {both}`)
+	check(
+		"AC3 two clients",
+		wrong == 0 and raced >= RACES and close > 0,
+		`{raced} races, {wrong} wrong counts, both triggers arrived in {close}, nobody pressed in {void} more`
+	)
 	Dummy.hold = GameConfig.Tasks.PickupHold
 end
 
@@ -551,7 +570,13 @@ local function cleanups()
 				left += 1
 			end
 		end
+		-- The empty list is sent as the cleanup runs, and a slow window can show it a moment later.
 		local mine = ask:InvokeClient(students[1], "places")
+		local deadline = os.clock() + 3
+		while mine.count > 0 and os.clock() < deadline do
+			task.wait(0.1)
+			mine = ask:InvokeClient(students[1], "places")
+		end
 		check(
 			`AC4 cleanup {way}`,
 			made > 0 and left == 0 and mine.count == 0 and not Workspace:FindFirstChild("Tasks"),
@@ -620,6 +645,17 @@ local function run()
 	chaser = all[1]
 	students = { table.unpack(all, 2) }
 	say(`{#all} clients`)
+	-- Several test windows starting on one computer can lag by many seconds. Each must answer and draw
+	-- 5 frames within a second, three times running.
+	for _, player in all do
+		local quick = 0
+		waitFor(`{player.Name} to keep up`, 180, function()
+			local asked = os.clock()
+			ask:InvokeClient(player, "frames")
+			quick = if os.clock() - asked < 1 then quick + 1 else 0
+			return quick >= 3
+		end)
+	end
 
 	noTypes()
 	scarce()

@@ -37,32 +37,57 @@ RunService:BindToRenderStep("TaskTest", Enum.RenderPriority.Camera.Value + 3, fu
 	end
 end)
 
--- Presses E through the engine, the way a changed client could: with the line of sight off, and with
--- far set, from any distance.
-local function press(part: BasePart, far: boolean): { found: boolean, shown: boolean }
+-- Looks at a part until its prompt shows, as a player would before pressing. A slow window can take
+-- seconds. Gives up if the prompt is switched off, or after 10 s.
+local function aimAt(part: BasePart, far: boolean): ProximityPrompt?
 	local prompt = part:WaitForChild("ProximityPrompt", 5)
 	if not prompt or not prompt:IsA("ProximityPrompt") then
-		return { found = false, shown = false }
+		return nil
 	end
 	-- A test window without focus has its prompts off.
 	InputController.setForced(true)
+	-- The way a changed client could: with the line of sight off, and with far set, from any distance.
 	prompt.RequiresLineOfSight = false
 	if far then
 		prompt.MaxActivationDistance = 1000
 	end
 	aim = part.Position
-	task.wait(1)
+	local deadline = os.clock() + 10
+	while not shown[prompt] and prompt.Enabled and os.clock() < deadline do
+		RunService.Heartbeat:Wait()
+	end
+	return prompt
+end
+
+-- Holds E through the engine until the prompt triggers here, or for 3 s.
+local function press(part: BasePart, far: boolean): { found: boolean, shown: boolean, pressed: boolean }
+	local prompt = aimAt(part, far)
+	if not prompt then
+		return { found = false, shown = false, pressed = false }
+	end
 	local wasShown = shown[prompt] == true
+	local pressed = false
+	local connection = prompt.Triggered:Connect(function()
+		pressed = true
+	end)
 	prompt:InputHoldBegin()
-	task.wait(prompt.HoldDuration + 0.3)
+	local deadline = os.clock() + 3
+	while not pressed and wasShown and os.clock() < deadline do
+		RunService.Heartbeat:Wait()
+	end
 	prompt:InputHoldEnd()
+	task.wait(0.3)
+	connection:Disconnect()
 	InputController.setForced(false)
-	return { found = true, shown = wasShown }
+	return { found = true, shown = wasShown, pressed = pressed }
 end
 
 ask.OnClientInvoke = function(what: string, part: BasePart?, far: boolean?): any
 	if what == "press" then
 		return press(part :: BasePart, far == true)
+	elseif what == "aim" then
+		local prompt = aimAt(part :: BasePart, false)
+		return prompt ~= nil and shown[prompt] == true
 	elseif what == "label" then
 		local hud = player:WaitForChild("PlayerGui"):WaitForChild("HUD")
 		local label = hud:WaitForChild("TasksSlot"):WaitForChild("Tasks") :: TextLabel
@@ -80,8 +105,17 @@ ask.OnClientInvoke = function(what: string, part: BasePart?, far: boolean?): any
 		InputController.setForced(false)
 		return count
 	elseif what == "enabled" then
+		-- As if this window were in front, so that only the role and status decide.
+		InputController.setForced(true)
 		task.wait(0.5)
-		return { prompts = ProximityPromptService.Enabled, canAct = InputController.canAct() }
+		local result = { prompts = ProximityPromptService.Enabled, canAct = InputController.canAct() }
+		InputController.setForced(false)
+		return result
+	elseif what == "frames" then
+		for _ = 1, 5 do
+			RunService.PreRender:Wait()
+		end
+		return true
 	end
 	return false
 end
