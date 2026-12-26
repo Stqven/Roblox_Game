@@ -3,13 +3,14 @@
 --
 -- It leaves attributes on the character for other systems to read: ActionsHeld and ActionsPressed,
 -- sets made by Actions and read with Actions.has. A press is set for one step only, so a system that
--- acts on one must run in the simulation too.
+-- acts on one must run in the simulation too. SprintState adds the build-up of speed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Actions = require(script.Parent.Actions)
 local Authority = require(script.Parent.Authority)
 local Speed = require(script.Parent.Speed)
+local SprintState = require(script.Parent.SprintState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local Simulation = {}
@@ -26,8 +27,13 @@ local function yawOf(frame: CFrame): number
 	return math.atan2(-right.Z, right.X)
 end
 
+-- The shortest way round from b to a.
+local function between(a: number, b: number): number
+	return math.atan2(math.sin(a - b), math.cos(a - b))
+end
+
 local function apart(a: number, b: number): number
-	return math.abs(math.atan2(math.sin(a - b), math.cos(a - b)))
+	return math.abs(between(a, b))
 end
 
 -- A new character keeps the way it was placed until its player's view has been turned there, so the
@@ -52,8 +58,26 @@ local function spawnYaw(character: Model, root: BasePart, viewYaw: number?, delt
 	return yaw
 end
 
+-- Spins the body so that it faces yaw at the end of this step. Writing the CFrame instead would look
+-- like a teleport on every other screen: the runner freezes and skips for as long as it is written.
+local function turnTo(root: BasePart, yaw: number)
+	local turn = between(yaw, yawOf(root.CFrame))
+	if root.Anchored then
+		-- Physics doesn't move it.
+		if math.abs(turn) > TURN_TOLERANCE then
+			root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw, 0)
+		end
+		return
+	end
+	local spin = if math.abs(turn) > TURN_TOLERANCE then turn / Authority.STEP else 0
+	local current = root.AssemblyAngularVelocity
+	if current.Y ~= spin then
+		root.AssemblyAngularVelocity = Vector3.new(current.X, spin, current.Z)
+	end
+end
+
 -- Turns the body to where the view faces, so that the server agrees about where a player looks.
--- Returns the direction the body faces.
+-- Returns the direction the body faces. Roblox's own turning is switched off by InputService.
 local function face(player: Player, character: Model, humanoid: Humanoid, root: BasePart, delta: number): Vector3
 	humanoid.AutoRotate = false
 	local viewYaw = Authority.viewYaw(player)
@@ -62,9 +86,7 @@ local function face(player: Player, character: Model, humanoid: Humanoid, root: 
 	if not yaw or yaw ~= yaw or math.abs(yaw) == math.huge then
 		return root.CFrame.LookVector
 	end
-	if apart(yaw, yawOf(root.CFrame)) > TURN_TOLERANCE then
-		root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw, 0)
-	end
+	turnTo(root, yaw)
 	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 end
 
@@ -87,8 +109,8 @@ local function readInputs(player: Player): { [string]: boolean }
 end
 
 -- Every attribute is created on the first step, and none ever changes its type.
-local function read(character: Model): Actions.State
-	local initial = Actions.initial()
+local function read(character: Model, inputs: { [string]: boolean }): Actions.State
+	local initial = Actions.initial(inputs)
 	return {
 		down = (character:GetAttribute("ActionsDown") or initial.down) :: any,
 		held = (character:GetAttribute("ActionsHeld") or initial.held) :: any,
@@ -136,7 +158,7 @@ local function step(player: Player, delta: number)
 	local move = (override and override(player)) or humanoid.MoveDirection
 	local running = allowed and not inputs.Blocked and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
-	local state = Actions.decode(read(character), inputs, {
+	local state = Actions.decode(read(character, inputs), inputs, {
 		role = role,
 		status = status,
 		holding = player:GetAttribute("Holding") == true,
@@ -146,7 +168,14 @@ local function step(player: Player, delta: number)
 	write(character, state)
 
 	-- Walking stays on for everyone; jumping only while actions are allowed.
-	humanoid.WalkSpeed = Speed.target(role, running, Actions.has(state.held, "Quiet"))
+	humanoid.WalkSpeed = SprintState.step(player, character, humanoid, root, {
+		role = role,
+		allowed = allowed,
+		running = running,
+		quiet = Actions.has(state.held, "Quiet"),
+		move = move,
+		look = look,
+	})
 	humanoid.JumpHeight = if allowed then GameConfig.Movement.JumpHeight else 0
 end
 

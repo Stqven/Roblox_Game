@@ -3,7 +3,6 @@
 -- server asks.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local controllers = script.Parent.Parent:WaitForChild("Client"):WaitForChild("Controllers")
@@ -13,14 +12,8 @@ local player = Players.LocalPlayer
 local report = ReplicatedStorage:WaitForChild("RolesTestReport") :: RemoteEvent
 local ask = ReplicatedStorage:WaitForChild("RolesTestAsk") :: RemoteFunction
 
--- InputController blocks every action once the window has lost focus.
-local focused = true
-UserInputService.WindowFocusReleased:Connect(function()
-	focused = false
-end)
-UserInputService.WindowFocused:Connect(function()
-	focused = true
-end)
+-- This window may not be the one in front, which would block every action.
+InputController.setForced(true)
 
 local function unlocked()
 	local looks = 0
@@ -29,7 +22,7 @@ local function unlocked()
 			looks += 1
 		end
 	end
-	return { role = player:GetAttribute("Role"), canAct = InputController.canAct(), looks = looks, focused = focused }
+	return { role = player:GetAttribute("Role"), canAct = InputController.canAct(), looks = looks }
 end
 
 local function onCharacterAdded(character: Model)

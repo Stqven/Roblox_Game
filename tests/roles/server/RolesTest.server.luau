@@ -303,10 +303,6 @@ local function correct(name: string, player: Player)
 		seen.role == role and seen.looks == #withRole("Chaser"),
 		`role {seen.role}, {seen.looks} ChaserLook folders`
 	)
-	if not seen.focused then
-		skip(`{name} {player.Name} {role} controls`, "the window lost focus, which blocks its actions")
-		return
-	end
 	check(`{name} {player.Name} {role} controls at unlock`, seen.canAct == true, `can act {seen.canAct}`)
 end
 
