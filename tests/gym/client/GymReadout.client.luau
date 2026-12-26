@@ -1,10 +1,12 @@
 -- Test only, built by gym.project.json and never published. Shows what the local character is
--- doing, and measures its walk speed from where it actually goes. It changes nothing.
+-- doing, and measures its walk speed and the start of each sprint from where it actually goes. It
+-- changes nothing.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local WALK_SECONDS = 10
@@ -13,6 +15,7 @@ local STRAIGHT = 0.98 -- distance covered in a straight line, as a share of the 
 local STILL_SPEED = 1 -- studs/s
 local CORRECTION = 1 -- studs moved beyond what the speed explains
 local FPS_SECONDS = 0.5
+local DISTANCE_SECONDS = 1.5
 
 type Sample = { time: number, position: Vector3, path: number }
 
@@ -25,6 +28,10 @@ local correction: { distance: number, time: number }? = nil
 local walk = "--"
 local unprinted = false
 local frames, frameStart, fps = 0, os.clock(), 0
+-- The sprint being measured, and the last results.
+local sprint: { start: number, origin: Vector3, lastTime: number, lastDistance: number }? = nil
+local sprinting = false
+local buildTime, buildDistance = "--", "--"
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "GymReadout"
@@ -34,7 +41,7 @@ local label = Instance.new("TextLabel")
 label.Name = "Readout"
 label.AnchorPoint = Vector2.new(0, 0.5)
 label.Position = UDim2.new(0, 12, 0.5, 0)
-label.Size = UDim2.fromOffset(330, 150)
+label.Size = UDim2.fromOffset(330, 186)
 label.BackgroundTransparency = 0.3
 label.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 label.TextColor3 = Color3.new(1, 1, 1)
@@ -92,6 +99,34 @@ local function measureWalk(now: number, position: Vector3)
 	unprinted = true
 end
 
+-- From the step the sprint key is first held: how long to top speed, and how far in 1.5 s.
+local function measureSprint(character: Model, position: Vector3, speed: number)
+	local held = Actions.has((character:GetAttribute("ActionsHeld") or 0) :: any, "Sprint")
+	if held and not sprinting then
+		sprint = { start = time(), origin = position, lastTime = 0, lastDistance = 0 }
+		buildTime, buildDistance = "--", "--"
+	elseif not held then
+		sprint = nil
+	end
+	sprinting = held
+	if not sprint then
+		return
+	end
+	local elapsed = time() - sprint.start
+	local distance = (position - sprint.origin).Magnitude
+	if buildTime == "--" and speed >= GameConfig.Student.SprintSpeed - 0.1 then
+		buildTime = string.format("%.2f s", elapsed)
+		print(`[TestGym] sprint to top speed: {buildTime}`)
+	end
+	if buildDistance == "--" and elapsed >= DISTANCE_SECONDS then
+		-- Between the last two frames, so that the frame rate doesn't add to the distance.
+		local share = (DISTANCE_SECONDS - sprint.lastTime) / math.max(elapsed - sprint.lastTime, 1e-3)
+		buildDistance = string.format("%.1f", sprint.lastDistance + (distance - sprint.lastDistance) * share)
+		print(`[TestGym] sprint distance in 1.5 s: {buildDistance}`)
+	end
+	sprint.lastTime, sprint.lastDistance = elapsed, distance
+end
+
 local function sample(delta: number)
 	local root = rootOf(player.Character)
 	if not root then
@@ -112,6 +147,7 @@ local function sample(delta: number)
 		end
 	end
 	lastPosition, lastSpeed = position, speed
+	measureSprint(player.Character :: Model, flat(position), flat(root.AssemblyLinearVelocity).Magnitude)
 
 	if corrected or flat(root.AssemblyLinearVelocity).Magnitude < STILL_SPEED then
 		endRun()
@@ -170,6 +206,8 @@ local function redraw()
 		`Eye height: {eyeHeightText(character)}`,
 		`Last correction: {corrected}`,
 		`10 s walk: {walk}`,
+		`Sprint to top: {buildTime}`,
+		`Sprint 1.5 s: {buildDistance} studs`,
 		string.format("FPS: %.0f", fps),
 	}, "\n")
 end
@@ -178,6 +216,7 @@ end
 player.CharacterAdded:Connect(function()
 	endRun()
 	lastPosition, lastSpeed = nil, 0
+	sprint, sprinting = nil, false
 end)
 
 RunService.PostSimulation:Connect(sample)

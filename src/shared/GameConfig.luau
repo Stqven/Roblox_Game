@@ -21,6 +21,7 @@ return table.freeze({
 		Results = 8, -- s
 		MinPlayers = 3, -- players, TEMPORARY
 		MaxPlayers = 6, -- players, SET
+		RoleCardTime = 3, -- s, TEMPORARY
 	}),
 
 	Student = table.freeze({
@@ -44,6 +45,7 @@ return table.freeze({
 		SharpTurnAngle = 100, -- degrees
 		SharpTurnWindow = 0.3, -- s
 		SharpTurnKeep = 0.5,
+		SprintAngle = 60, -- degrees from straight ahead that still count as forward
 	}),
 
 	Stamina = table.freeze({
@@ -93,6 +95,11 @@ return table.freeze({
 	Body = table.freeze({
 		Diameter = 2.4, -- studs, the smallest width
 		Clearance = 0.15, -- studs, at least this much wider than any body part
+		Height = 5.5, -- studs, every avatar is scaled to this
+		-- The engine's one box that collides for the whole avatar. Inside the round body's width.
+		BoxWidth = 2, -- studs
+		BoxHeight = 3, -- studs
+		BoxDepth = 1, -- studs
 	}),
 
 	-- Angles are total horizontal angles.
@@ -120,6 +127,10 @@ return table.freeze({
 		BobHeight = 0.1, -- studs
 		ShakeMax = 0.1, -- studs
 		FaceTurnTime = 0.3, -- s, TEMPORARY
+		GlideSpeed = 12, -- studs/s, fastest the view follows after a server correction, TEMPORARY
+		GlideTime = 0.07, -- s, TEMPORARY
+		LookDownPush = 0.4, -- studs the view moves forward when looking straight down
+		GlideStepMax = 0.16, -- studs, most the glide moves the view in one frame, TEMPORARY
 	}),
 
 	Grab = table.freeze({
@@ -156,6 +167,7 @@ return table.freeze({
 		WalkRadius = 60, -- studs
 		RunRadius = 85, -- studs
 		VoiceRadius = 50, -- studs
+		SprintStepVolume = 1.5, -- times a walking step's loudness at top speed, TEMPORARY
 	}),
 
 	Sighting = table.freeze({
@@ -178,6 +190,7 @@ return table.freeze({
 		ChaserDistance = 120, -- studs
 		LoadTimeout = 10, -- s
 		FallReturnTime = 2, -- s
+		FaceHoldTime = 5, -- s, longest a body that is free to move waits for its view, TEMPORARY
 	}),
 
 	Network = table.freeze({

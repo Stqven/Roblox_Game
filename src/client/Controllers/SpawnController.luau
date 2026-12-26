@@ -4,9 +4,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local SpawnController = {}
+
+local STAYED = 10 -- frames the camera has to keep the new direction
+local CLOSE = math.cos(math.rad(5))
 
 -- Runs the callback with the attribute's value, now or when the server's copy of it arrives.
 local function whenSet(character: Model, name: string, callback: (any) -> ())
@@ -20,12 +24,26 @@ local function whenSet(character: Model, name: string, callback: (any) -> ())
 	end)
 end
 
--- Roblox's camera keeps the direction it finds, so turning it once is enough.
-local function face(look: Vector3)
-	local camera = Workspace.CurrentCamera
-	if camera then
-		local distance = (camera.CFrame.Position - camera.Focus.Position).Magnitude
-		camera.CFrame = CFrame.lookAlong(camera.Focus.Position - look * distance, look)
+-- Roblox's camera keeps the direction it finds, but can turn itself as it takes up a new character,
+-- so the turn is repeated until it has stayed.
+local function face(player: Player, character: Model, look: Vector3)
+	local deadline = os.clock() + GameConfig.Spawn.FaceHoldTime
+	local stayed = 0
+	while player.Character == character and stayed < STAYED and os.clock() < deadline do
+		local camera = Workspace.CurrentCamera
+		if camera then
+			local flat = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+			if flat.Magnitude > 0.001 and flat.Unit:Dot(look) >= CLOSE then
+				if camera.CameraSubject == character:FindFirstChildOfClass("Humanoid") then
+					stayed += 1
+				end
+			else
+				stayed = 0
+				local distance = (camera.CFrame.Position - camera.Focus.Position).Magnitude
+				camera.CFrame = CFrame.lookAlong(camera.Focus.Position - look * distance, look)
+			end
+		end
+		task.wait()
 	end
 end
 
@@ -38,9 +56,7 @@ local function onCharacterAdded(player: Player, character: Model)
 		while player.Character == character and not character:IsDescendantOf(Workspace) do
 			task.wait()
 		end
-		if player.Character == character then
-			face(look)
-		end
+		face(player, character, look)
 	end)
 
 	whenSet(character, "SpawnRound", function(roundId)

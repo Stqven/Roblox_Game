@@ -17,6 +17,11 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `default.project.json` | Maps the folders above, plus the baseplate |
 | `gym.project.json` | The movement test gym, a local test place |
 | `school-kit.project.json` with `tests/school-kit` | The school style kit's test hallway, never published to the live game |
+| `body.project.json` | The first-person and body test place, on the gym map. Never published |
+| `controls.project.json` | The keyboard and mouse controls test place. Never published |
+| `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
+| `roles.project.json` | The role test place, with `tests/roles`: run it as a multiplayer test with 3 players, and again with 1. Never published |
+| `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `spawn.project.json` | The spawning test place, with `tests/spawn`: run it as a multiplayer test with 6 players, and again with 2. Never published |
@@ -50,16 +55,41 @@ Each time you work:
 4. In Studio, open the Rojo plugin and click Connect.
 5. Run `scripts/check.sh` again before you open a pull request into `develop`.
 
+## Controls
+
+| Key | Student | Chaser |
+|---|---|---|
+| Left Ctrl or C, while moving forward | Sprint | Sprint |
+| Left Shift | Slide (not built yet) | Slide while sprinting, otherwise quiet walk |
+| E | Interact (not built yet) | |
+| Left mouse | | Grab, or throw while holding (not built yet) |
+| G | | Let go while holding (not built yet) |
+| Space | Jump | Jump |
+
+They work only for a player who is Alive in a round with a role. Each round one player is the Chaser
+and the rest are Students, and everyone takes a turn.
+
+In Studio only, these change who gets which role:
+
+- To force a role, set the `ForceRole` attribute to `Chaser` or `Student` on a Player, in the server
+  view, for example `game.Players.NAME:SetAttribute("ForceRole", "Chaser")`. It applies from the next
+  Preparing until cleared and counts as a turn. If everyone is forced to Student there is no Chaser.
+- For one against one, set `RoundMinPlayers` on Workspace to 2. With 1, a lone player is the Chaser
+  unless forced.
+- `RoundAutoRoles = false` on Workspace stops roles being assigned, for tests that set them.
+
 ## Movement test gym
 
-A local test place with labelled pieces and a movement readout. Never publish it or save it to
+A local test place with labelled pieces and a movement readout, where every player is a Student who is
+Alive. Never publish it or save it to
 Roblox. Run `scripts/install-tools.sh` once, then on a Mac:
 
 ```
 .tools/rojo build gym.project.json --output build/gym.rbxl && open build/gym.rbxl
 ```
 
-On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio.
+On Windows, build and then double-click `build/gym.rbxl`. Press Play in Studio. The readout also times
+each sprint: how long to top speed and how far in the first 1.5 s.
 
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
@@ -75,6 +105,30 @@ person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
 
 To change it, edit `tools/kit/build_hallway.py` and run it again. Don't edit `tests/school-kit/map` by
 hand.
+
+## Body, coin and controls tests
+
+Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:
+
+```
+.tools/rojo build body.project.json --output build/body.rbxl
+.tools/rojo build coins.project.json --output build/coins.rbxl
+.tools/rojo build controls.project.json --output build/controls.rbxl
+```
+
+Press Play for most checks. For the rest, use a multiplayer test with 2 players. For the body test's
+facing check, or to run the controls test with delay, first set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
+75 ms each, and set them back to 0 afterwards.
+
+## Sprint test
+
+It drives the characters itself and prints `PASS` and `FAIL` lines. Press Play for the build-up
+(1 player, a few minutes). For the delay measurement, set the inbound and outbound minimum delay to
+75 ms each, use a multiplayer test with 2 players, and set them back to 0 afterwards.
+
+```
+.tools/rojo build sprint.project.json --output build/sprint.rbxl
+```
 
 ## Changing the map
 

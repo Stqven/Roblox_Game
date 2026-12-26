@@ -9,6 +9,7 @@
     },
     "Workspace": {
       "$attributes": {
+        "RoundAutoRoles": false,
         "RoundSpeed": 60,
         "RoundMinPlayers": 1
       },
@@ -17,7 +18,12 @@
         "StreamingEnabled": true,
         "StreamingMinRadius": 256,
         "StreamingTargetRadius": 1024,
-        "StreamingIntegrityMode": "PauseOutsideLoadedArea"
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "AuthorityMode": "Server",
+        "NextGenerationReplication": "Enabled",
+        "PlayerScriptsUseInputActionSystem": "Enabled",
+        "UseFixedSimulation": "Enabled",
+        "SignalBehavior": "Deferred"
       },
       "Baseplate": {
         "$className": "Part",
@@ -47,6 +53,12 @@
       }
     },
     "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson",
+        "CameraMaxZoomDistance": 0.5,
+        "EnableMouseLockOption": false,
+        "CharacterUseJumpPower": false
+      },
       "StarterPlayerScripts": {
         "Client": {
           "$path": "src/client"

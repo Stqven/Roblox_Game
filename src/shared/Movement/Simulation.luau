@@ -1,0 +1,187 @@
+-- One movement step for one character, run by both sides from the same code. It runs inside the
+-- engine's simulation, so it must not yield, and may write only what the simulation allows.
+--
+-- It leaves attributes on the character for other systems to read: ActionsHeld and ActionsPressed,
+-- sets made by Actions and read with Actions.has. A press is set for one step only, so a system that
+-- acts on one must run in the simulation too. SprintState adds the build-up of speed.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Actions = require(script.Parent.Actions)
+local Authority = require(script.Parent.Authority)
+local Speed = require(script.Parent.Speed)
+local SprintState = require(script.Parent.SprintState)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+
+local Simulation = {}
+
+-- For the controls test place only: the direction to treat a player as moving in, so that a test
+-- needs no movement keys.
+Simulation.directionOverride = nil :: ((Player) -> Vector3?)?
+
+local TURN_TOLERANCE = 0.001 -- radians
+local REACHED = math.rad(10) -- this close, the view has been turned to where the body was placed
+
+local function yawOf(frame: CFrame): number
+	local right = frame.RightVector
+	return math.atan2(-right.Z, right.X)
+end
+
+-- The shortest way round from b to a.
+local function between(a: number, b: number): number
+	return math.atan2(math.sin(a - b), math.cos(a - b))
+end
+
+local function apart(a: number, b: number): number
+	return math.abs(between(a, b))
+end
+
+-- A new character keeps the way it was placed until its player's view has been turned there, so the
+-- old view can't turn the body, or a camera that starts from the body. Returns the yaw to hold, or
+-- nil once the view leads. It stops waiting once the player has been free to move for
+-- Spawn.FaceHoldTime, so a client can't hold its body still for ever. Just after joining, the view
+-- can take longer than that to arrive, which is why the time held in Preparing doesn't count.
+-- Kept in attributes, so that prediction can roll it back.
+local function spawnYaw(character: Model, root: BasePart, viewYaw: number?, delta: number): number?
+	local look = character:GetAttribute("SpawnLook")
+	if typeof(look) ~= "Vector3" or character:GetAttribute("ViewLeads") then
+		return nil
+	end
+	local yaw = math.atan2(-look.X, -look.Z)
+	local held = character:GetAttribute("ViewHeldFor")
+	local time = (if type(held) == "number" then held else 0) + (if root.Anchored then 0 else delta)
+	if (viewYaw and apart(viewYaw, yaw) <= REACHED) or time >= GameConfig.Spawn.FaceHoldTime then
+		character:SetAttribute("ViewLeads", true)
+		return nil
+	end
+	character:SetAttribute("ViewHeldFor", time)
+	return yaw
+end
+
+-- Spins the body so that it faces yaw at the end of this step. Writing the CFrame instead would look
+-- like a teleport on every other screen: the runner freezes and skips for as long as it is written.
+local function turnTo(root: BasePart, yaw: number)
+	local turn = between(yaw, yawOf(root.CFrame))
+	if root.Anchored then
+		-- Physics doesn't move it.
+		if math.abs(turn) > TURN_TOLERANCE then
+			root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw, 0)
+		end
+		return
+	end
+	local spin = if math.abs(turn) > TURN_TOLERANCE then turn / Authority.STEP else 0
+	local current = root.AssemblyAngularVelocity
+	if current.Y ~= spin then
+		root.AssemblyAngularVelocity = Vector3.new(current.X, spin, current.Z)
+	end
+end
+
+-- Turns the body to where the view faces, so that the server agrees about where a player looks.
+-- Returns the direction the body faces. Roblox's own turning is switched off by InputService.
+local function face(player: Player, character: Model, humanoid: Humanoid, root: BasePart, delta: number): Vector3
+	humanoid.AutoRotate = false
+	local viewYaw = Authority.viewYaw(player)
+	local yaw = spawnYaw(character, root, viewYaw, delta) or viewYaw
+	-- NaN is the one value that does not equal itself.
+	if not yaw or yaw ~= yaw or math.abs(yaw) == math.huge then
+		return root.CFrame.LookVector
+	end
+	turnTo(root, yaw)
+	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+end
+
+-- Which actions' keys are down, from every context under the player.
+local function readInputs(player: Player): { [string]: boolean }
+	local inputs: { [string]: boolean } = {}
+	for contextName, actions in Actions.contexts do
+		local context = player:FindFirstChild(contextName)
+		if not context then
+			continue
+		end
+		for name in actions do
+			local action = context:FindFirstChild(name)
+			if action and action:IsA("InputAction") and action:GetState() == true then
+				inputs[name] = true
+			end
+		end
+	end
+	return inputs
+end
+
+-- Every attribute is created on the first step, and none ever changes its type.
+local function read(character: Model, inputs: { [string]: boolean }): Actions.State
+	local initial = Actions.initial(inputs)
+	return {
+		down = (character:GetAttribute("ActionsDown") or initial.down) :: any,
+		held = (character:GetAttribute("ActionsHeld") or initial.held) :: any,
+		pressed = (character:GetAttribute("ActionsPressed") or initial.pressed) :: any,
+		clickOwner = (character:GetAttribute("ClickOwner") or initial.clickOwner) :: any,
+		shiftOwner = (character:GetAttribute("ShiftOwner") or initial.shiftOwner) :: any,
+		holdingSince = (character:GetAttribute("HoldingSince") or initial.holdingSince) :: any,
+	}
+end
+
+local function set(character: Model, name: string, value: string | number)
+	if character:GetAttribute(name) ~= value then
+		character:SetAttribute(name, value)
+	end
+end
+
+local function write(character: Model, state: Actions.State)
+	set(character, "ActionsDown", state.down)
+	set(character, "ActionsHeld", state.held)
+	set(character, "ActionsPressed", state.pressed)
+	set(character, "ClickOwner", state.clickOwner)
+	set(character, "ShiftOwner", state.shiftOwner)
+	set(character, "HoldingSince", state.holdingSince)
+end
+
+local function step(player: Player, delta: number)
+	local character = player.Character
+	if not character or not character:IsDescendantOf(Workspace) then
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+		return
+	end
+
+	local look = face(player, character, humanoid, root, delta)
+
+	-- Read here and never from the client, so a modified client gains nothing.
+	local role = (player:GetAttribute("Role") or "None") :: any
+	local status = (player:GetAttribute("Status") or "Lobby") :: any
+	local allowed = Actions.allowed(role, status)
+	local inputs = readInputs(player)
+	local override = Simulation.directionOverride
+	local move = (override and override(player)) or humanoid.MoveDirection
+	local running = allowed and not inputs.Blocked and Speed.isRunning(role, inputs.Sprint == true, move, look)
+
+	local state = Actions.decode(read(character, inputs), inputs, {
+		role = role,
+		status = status,
+		holding = player:GetAttribute("Holding") == true,
+		running = running,
+		now = time(),
+	})
+	write(character, state)
+
+	-- Walking stays on for everyone; jumping only while actions are allowed.
+	humanoid.WalkSpeed = SprintState.step(player, character, humanoid, root, {
+		role = role,
+		allowed = allowed,
+		running = running,
+		quiet = Actions.has(state.held, "Quiet"),
+		move = move,
+		look = look,
+	})
+	humanoid.JumpHeight = if allowed then GameConfig.Movement.JumpHeight else 0
+end
+
+-- Call once on the server and once on each client.
+function Simulation.start()
+	Authority.bind(step)
+end
+
+return Simulation
