@@ -21,7 +21,8 @@ local PureSprint = require(script.Parent:WaitForChild("PureSprint") :: ModuleScr
 local ARENA_X = 200
 local LANE_X, LANE_Z = 0, 10
 local RUNS = 5
-local AC4_RUNS = 10
+-- Two of each route, unless the SprintTestRuns attribute on Workspace asks for more.
+local AC4_RUNS = 12
 
 local passed, failed = 0, 0
 
@@ -148,6 +149,18 @@ local function firstHeld(log: { any }): number?
 		end
 	end
 	return nil
+end
+
+-- The steps with the sprint key held. A log goes on after a route ends, and letting go of the key
+-- there slows the player down like any other release.
+local function sprintingPart(log: { any }): { any }
+	local part = {}
+	for _, record in log do
+		if holding(record) then
+			table.insert(part, record)
+		end
+	end
+	return part
 end
 
 local function flat(vector: Vector3): Vector3
@@ -314,7 +327,7 @@ local function rules(player: Player)
 		{ "180 degrees at once", { yaw = 180 }, 1 },
 	}
 	for _, case in turns do
-		log = run(player, walkThenSprint(4, { at(3, case[2]) }))
+		log = sprintingPart(run(player, walkThenSprint(4, { at(3, case[2]) })))
 		local count, lowest = halvings(log)
 		check(
 			`turn of {case[1]}`,
@@ -322,6 +335,23 @@ local function rules(player: Player)
 			string.format("%d halvings, lowest gain %.2f", count, lowest)
 		)
 	end
+
+	local character = player.Character :: Model
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart
+	for _, yaw in { 37, 180, -90 } do
+		run(player, walkThenSprint(2, { at(1.5, { yaw = yaw }) }))
+		local look = root.CFrame.LookVector
+		local wanted = Vector3.new(-math.sin(math.rad(yaw)), 0, -math.cos(math.rad(yaw)))
+		local off = math.deg(look:Angle(wanted))
+		check(`body faces the view after turning to {yaw}`, off < 1, string.format("%.2f degrees off", off))
+	end
+	-- A body pushed aside must turn back, and must not keep spinning.
+	root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(50), 0)
+	task.wait(1)
+	local spin = root.AssemblyAngularVelocity.Magnitude
+	check("body stops spinning once it faces the view", spin < 0.05, string.format("%.3f radians a second", spin))
+	local stock = (player :: any).InputContexts.CharacterContext.RotationAction :: InputAction
+	check("Roblox's own turning is off", not stock.Enabled, `enabled: {stock.Enabled}`)
 
 	log = run(player, walkThenSprint(4, { at(1.7, { jump = true }), at(1.8) }))
 	local airGain, changed, airSteps, after = nil, 0, 0, false
@@ -342,17 +372,21 @@ local function rules(player: Player)
 
 	local wall = solid("SprintTestWall", Vector3.new(ARENA_X, 5, -30), Vector3.new(40, 10, 2))
 	task.wait(1)
-	log = run(player, walkThenSprint(5))
-	local last = log[#log]
-	check("head-on wall", last.gain < 0.05 and last.walk < walk + 1, string.format("gain %.3f", last.gain))
+	log = sprintingPart(run(player, walkThenSprint(5)))
+	local last = log[#log] or { gain = -1, walk = 0 }
+	check(
+		"head-on wall",
+		last.gain >= 0 and last.gain < 0.05 and last.walk < walk + 1,
+		string.format("gain %.3f", last.gain)
+	)
 	wall:Destroy()
 
 	wall = solid("SprintTestWall", Vector3.new(ARENA_X + 13, 5, -40), Vector3.new(2, 10, 140))
 	task.wait(1)
 	-- 30 degrees to the wall's face.
 	local graze = { duration = 4.5, segments = { at(0, { yaw = -30, sprint = false }), at(1, { yaw = -30 }) } }
-	log = run(player, graze)
-	last = log[#log]
+	log = sprintingPart(run(player, graze))
+	last = log[#log] or { gain = -1, position = Vector3.zero }
 	check(
 		"30 degree graze along a wall",
 		last.gain == 1 and last.position.X > ARENA_X + 9,
@@ -453,21 +487,49 @@ local function cause(server: { any }, client: any, upTo: number): (string, strin
 	return "UNKNOWN", "no difference found in the record"
 end
 
-local function route4(): any
-	return walkThenSprint(4)
+-- Turning is what once made a runner stutter on other screens, and running at exactly 0 degrees hid
+-- it, so the runs take these in turn. x is where to start from, to stay on the floor.
+local ROUTES: { { name: string, x: number, yaw: number, turn: { [string]: any }? } } = {
+	{ name = "straight at 0", x = ARENA_X, yaw = 0 },
+	{ name = "straight at 90", x = ARENA_X + 50, yaw = 90 },
+	{ name = "straight at 37", x = ARENA_X + 40, yaw = 37 },
+	{ name = "turning 60 a second", x = ARENA_X, yaw = 0, turn = { yaw = 90, rate = 60 } },
+	{ name = "turning 360 a second", x = ARENA_X, yaw = 0, turn = { yaw = 180, rate = 360 } },
+	{ name = "180 at once", x = ARENA_X, yaw = 0, turn = { yaw = 180 } },
+}
+local FROZEN_SHARE = 0.05
+
+local function route4(index: number): any
+	local shape = ROUTES[(index - 1) % #ROUTES + 1]
+	local route =
+		{ duration = 4, segments = { at(0, { yaw = shape.yaw, sprint = false }), at(1, { yaw = shape.yaw }) } }
+	if shape.turn then
+		table.insert(route.segments, at(2.6, shape.turn))
+	end
+	return route
 end
 
--- One run seen from both screens. Returns whether it counts, and whether it stayed within limits.
-local function watched(runner: Player, watcher: Player, name: string, bypass: boolean): (boolean, boolean)
+type Side = { counts: boolean, ok: boolean }
+
+-- One run seen from both screens. For each screen, returns whether it counts, and whether it stayed
+-- within its limit.
+local function watched(
+	runner: Player,
+	watcher: Player,
+	name: string,
+	bypass: boolean,
+	index: number
+): { [string]: Side }
+	local shape = ROUTES[(index - 1) % #ROUTES + 1]
 	runner:SetAttribute("SprintTestBypass", bypass)
-	place(runner, ARENA_X, 30, 0)
+	place(runner, shape.x, 30, shape.yaw)
 	local log = {}
 	logs[runner] = log
 	local seen: any = nil
 	task.spawn(function()
 		seen = ask:InvokeClient(watcher, "watch", runner.UserId, 4.5)
 	end)
-	local result = ask:InvokeClient(runner, "drive", route4())
+	local result = ask:InvokeClient(runner, "drive", route4(index))
 	while not seen do
 		task.wait(0.1)
 	end
@@ -475,19 +537,49 @@ local function watched(runner: Player, watcher: Player, name: string, bypass: bo
 	logs[runner] = nil
 	runner:SetAttribute("SprintTestBypass", false)
 
-	local ok = result.jerk <= 0.2 and seen.jump <= 1
-	local counts = result.fps >= 30 and seen.fps >= 30
+	local sides: { [string]: Side } = {
+		runner = { counts = result.fps >= 30, ok = result.jerk <= 0.2 },
+		watcher = {
+			counts = seen.fps >= 30,
+			ok = seen.jump <= 1 and seen.moving > 0 and seen.frozen <= seen.moving * FROZEN_SHARE,
+		},
+	}
+	local under = {}
+	for who, side in sides do
+		if not side.counts then
+			table.insert(under, who)
+		end
+	end
 	say(
 		string.format(
-			"%s: runner view %.3f, watcher %.3f (raw %.3f), FPS %.0f and %.0f, %d rollbacks%s",
+			"%s, %s: runner view %.3f, watcher %.3f (raw %.3f), frozen %d of %d, FPS %.0f and %.0f, %d rollbacks%s",
 			name,
+			shape.name,
 			result.jerk,
 			seen.jump,
 			seen.raw,
+			seen.frozen,
+			seen.moving,
 			result.fps,
 			seen.fps,
 			result.rollbacks,
-			if counts then "" else ", DISCARDED (under 30 FPS)"
+			if #under == 0 then "" else `, NOT COUNTED for {table.concat(under, " and ")} (under 30 FPS)`
+		)
+	)
+	-- How long the server itself paused, at worst. It should step 60 times a second.
+	local pause, pausedAt = 0, 0
+	for step = 2, #log do
+		local gap = log[step].clock - log[step - 1].clock
+		if gap > pause then
+			pause, pausedAt = gap, log[step].k
+		end
+	end
+	say(
+		string.format(
+			"  server's longest pause %.0f ms at step %d, watcher's slowest frame %.0f ms",
+			pause * 1000,
+			pausedAt,
+			seen.slowest * 1000
 		)
 	)
 	local found: { [string]: { any } } = { runner = result.jerks, watcher = seen.jumps }
@@ -495,15 +587,19 @@ local function watched(runner: Player, watcher: Player, name: string, bypass: bo
 		for _, jump in list do
 			local label, why = cause(log, result, jump.k + 12)
 			say(string.format("  %s jump %.3f at step %d: %s, %s", who, jump.size, jump.k, label, why))
+			if jump.trail then
+				say(`  studs/ms of the frames up to it: {jump.trail}`)
+			end
 		end
 	end
-	return counts, ok
+	return sides
 end
 
 local function networked(runner: Player, watcher: Player)
 	become(runner, "Student", "Alive")
 	become(watcher, "Student", "Alive")
 	place(watcher, ARENA_X + 30, 20, 0)
+	local runs = (Workspace:GetAttribute("SprintTestRuns") or AC4_RUNS) :: number
 	for _, player in { runner, watcher } do
 		say(string.format("%s ping %.0f ms", player.Name, (ask:InvokeClient(player, "ping") :: number) * 1000))
 	end
@@ -511,40 +607,55 @@ local function networked(runner: Player, watcher: Player)
 	for _, after in { 4, 40 } do
 		-- Placing takes 2 s and the route walks for 1 s before it sprints.
 		task.wait(math.max(0, joined[runner] + after - 3 - os.clock()))
-		watched(runner, watcher, string.format("start %.0f s after joining", os.clock() - joined[runner] + 3), false)
+		local since = os.clock() - joined[runner] + 3
+		watched(runner, watcher, string.format("REPORT, not judged: start %.0f s after joining", since), false, 1)
 	end
 
-	local totals: { [string]: { counted: number, over: number } } =
-		{ build = { counted = 0, over = 0 }, constant = { counted = 0, over = 0 } }
-	for attempt = 1, AC4_RUNS * 3 do
-		for _, kind in { "build", "constant" } do
-			local total = totals[kind]
-			if total.counted >= AC4_RUNS then
-				continue
-			end
-			local counts, ok = watched(runner, watcher, `{kind} run {attempt}`, kind == "constant")
-			if counts then
-				total.counted += 1
-				total.over += if ok then 0 else 1
-			end
+	-- Studio slows a window that is not in front to about 15 FPS, so each screen's runs are counted
+	-- while the player in front has that part. Bring either player's window to the front, once.
+	local totals = {}
+	for _, who in { "watcher", "runner" } do
+		local total = { build = { counted = 0, over = 0 }, constant = { counted = 0, over = 0 } }
+		totals[who] = total
+		local rates: { [Player]: number } = {}
+		for _, player in { runner, watcher } do
+			rates[player] = ask:InvokeClient(player, "fps")
 		end
-		if totals.build.counted >= AC4_RUNS and totals.constant.counted >= AC4_RUNS then
-			break
+		local fastest = if who == "watcher" then watcher else runner
+		local other = if who == "watcher" then runner else watcher
+		if rates[other] > rates[fastest] then
+			runner, watcher = watcher, runner
+		end
+		place(watcher, ARENA_X + 30, 20, 0)
+		say(`counting the {who}'s screen; the runner is {runner.Name}`)
+		for attempt = 1, runs * 2 do
+			for _, kind in { "build", "constant" } do
+				local side = watched(runner, watcher, `{kind} run {attempt}`, kind == "constant", attempt)[who]
+				if side.counts and total[kind].counted < runs then
+					total[kind].counted += 1
+					total[kind].over += if side.ok then 0 else 1
+				end
+			end
+			if total.build.counted >= runs and total.constant.counted >= runs then
+				break
+			end
 		end
 	end
-	local build, constant = totals.build, totals.constant
-	check(
-		"AC4 jumps within 1 stud and view within 0.2",
-		build.counted >= AC4_RUNS and build.over == 0,
-		`{build.over} of {build.counted} build-up runs over, {constant.over} of {constant.counted} at constant speed`
-	)
+	for who, limit in { runner = "own view within 0.2 studs", watcher = "runner jumps within 1 stud and never freezes" } do
+		local build, constant = totals[who].build, totals[who].constant
+		check(
+			`AC4 {who}: {limit}`,
+			build.counted >= runs and constant.counted >= runs and build.over + constant.over == 0,
+			`{build.over} of {build.counted} build-up runs over, {constant.over} of {constant.counted} at constant speed`
+		)
+	end
 
 	-- The labels must be able to say OURS.
 	place(runner, ARENA_X, 30, 0)
 	ask:InvokeClient(runner, "wrong", true)
 	local log = {}
 	logs[runner] = log
-	local result = ask:InvokeClient(runner, "drive", route4())
+	local result = ask:InvokeClient(runner, "drive", route4(1))
 	task.wait(0.5)
 	logs[runner] = nil
 	ask:InvokeClient(runner, "wrong", false)

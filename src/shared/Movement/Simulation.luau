@@ -30,8 +30,13 @@ local function yawOf(frame: CFrame): number
 	return math.atan2(-right.Z, right.X)
 end
 
+-- The shortest way round from b to a.
+local function between(a: number, b: number): number
+	return math.atan2(math.sin(a - b), math.cos(a - b))
+end
+
 local function apart(a: number, b: number): number
-	return math.abs(math.atan2(math.sin(a - b), math.cos(a - b)))
+	return math.abs(between(a, b))
 end
 
 -- A new character keeps the way it was placed until its player's view has been turned there, so the
@@ -56,8 +61,27 @@ local function spawnYaw(character: Model, root: BasePart, viewYaw: number?, delt
 	return yaw
 end
 
+-- Spins the body so that it faces yaw at the end of this step. Writing the CFrame instead would look
+-- like a teleport on every other screen: the runner freezes and skips for as long as it is written.
+local function turnTo(root: BasePart, yaw: number)
+	local turn = between(yaw, yawOf(root.CFrame))
+	if root.Anchored then
+		-- Physics doesn't move it.
+		if math.abs(turn) > TURN_TOLERANCE then
+			root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw, 0)
+		end
+		return
+	end
+	local spin = if math.abs(turn) > TURN_TOLERANCE then turn / Authority.STEP else 0
+	local current = root.AssemblyAngularVelocity
+	if current.Y ~= spin then
+		root.AssemblyAngularVelocity = Vector3.new(current.X, spin, current.Z)
+	end
+end
+
 -- Turns the body to where the view faces, so that the server agrees about where a player looks,
 -- by at most maxTurn radians if given. Returns the direction the body faces.
+-- Roblox's own turning is switched off by InputService.
 local function face(
 	player: Player,
 	character: Model,
@@ -75,12 +99,9 @@ local function face(
 	end
 	if maxTurn then
 		local now = yawOf(root.CFrame)
-		local turn = math.atan2(math.sin(yaw - now), math.cos(yaw - now))
-		yaw = now + math.clamp(turn, -maxTurn, maxTurn)
+		yaw = now + math.clamp(between(yaw, now), -maxTurn, maxTurn)
 	end
-	if apart(yaw, yawOf(root.CFrame)) > TURN_TOLERANCE then
-		root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw, 0)
-	end
+	turnTo(root, yaw)
 	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 end
 
@@ -103,8 +124,8 @@ local function readInputs(player: Player): { [string]: boolean }
 end
 
 -- Every attribute is created on the first step, and none ever changes its type.
-local function read(character: Model): Actions.State
-	local initial = Actions.initial()
+local function read(character: Model, inputs: { [string]: boolean }): Actions.State
+	local initial = Actions.initial(inputs)
 	return {
 		down = (character:GetAttribute("ActionsDown") or initial.down) :: any,
 		held = (character:GetAttribute("ActionsHeld") or initial.held) :: any,
@@ -157,7 +178,7 @@ local function step(player: Player, delta: number)
 	local move = (override and override(player)) or humanoid.MoveDirection
 	local running = allowed and not inputs.Blocked and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
-	local state = Actions.decode(read(character), inputs, {
+	local state = Actions.decode(read(character, inputs), inputs, {
 		role = role,
 		status = status,
 		holding = player:GetAttribute("Holding") == true,

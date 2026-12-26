@@ -13,6 +13,7 @@ local client = script.Parent.Parent:WaitForChild("Client")
 local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
 local Controllers = client:WaitForChild("Controllers")
 local ViewController = require(Controllers:WaitForChild("ViewController") :: ModuleScript) :: any
+local InputController = require(Controllers:WaitForChild("InputController") :: ModuleScript) :: any
 
 local ask = ReplicatedStorage:WaitForChild("SprintTestAsk") :: RemoteFunction
 
@@ -26,6 +27,8 @@ local rollbacks = 0
 local holdSlow = false
 
 SprintBot.start()
+-- This window may not be the one in front, which would turn the sprint off.
+InputController.setForced(true)
 
 local function rootOf(character: Model?): BasePart?
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -179,27 +182,51 @@ end
 
 -- What this screen shows of another player's character.
 local function watch(userId: number, seconds: number): any
-	local result = { jump = 0, raw = 0, jumps = {}, fps = 0 }
+	local result = { jump = 0, raw = 0, jumps = {}, fps = 0, moving = 0, frozen = 0, slowest = 0 }
 	local runner = Players:GetPlayerByUserId(userId)
 	local function root(): BasePart?
 		return rootOf(runner and runner.Character)
 	end
-	local measure = watcherFor(function()
-		local part = root()
-		return if part then part.Position else nil
-	end, root)
+	-- A jump is what is left of a frame's movement after all that the top speed could explain. The
+	-- velocity this screen has for the runner can be out of date, so it isn't used.
+	local last: Vector3? = nil
+	local lastDelta = 0
 	local elapsed, frames = 0, 0
+	local travelled = 0
+	local steps: { { moved: number, before: number, delta: number } } = {}
 	while elapsed < seconds do
 		local delta = RunService.RenderStepped:Wait()
 		elapsed += delta
 		frames += 1
-		local jump, raw = measure(delta)
+		local part = root()
+		local now = part and part.Position
+		local raw = if now and last then (now - last).Magnitude else 0
+		last = now
+		-- After a slow frame, the movement for that time shows one frame later.
+		local jump = math.max(0, raw - GameConfig.Student.SprintSpeed * math.max(delta, lastDelta))
+		lastDelta = delta
 		if frames > 2 then
+			table.insert(steps, { moved = raw, before = travelled, delta = delta })
+			result.slowest = math.max(result.slowest, delta)
+			travelled += raw
 			result.jump = math.max(result.jump, jump)
 			result.raw = math.max(result.raw, raw)
 			if jump > 1 then
-				table.insert(result.jumps, { size = jump, k = math.floor(time() * 60 + 0.5) })
+				-- What came just before the jump: how far each frame moved, and how long it took.
+				local before = {}
+				for index = math.max(1, #steps - 8), #steps do
+					table.insert(before, string.format("%.2f/%.0f", steps[index].moved, steps[index].delta * 1000))
+				end
+				local trail = table.concat(before, " ")
+				table.insert(result.jumps, { size = jump, k = math.floor(time() * 60 + 0.5), trail = trail })
 			end
+		end
+	end
+	-- Frames in which the runner stood still, leaving out the start and the end of the run.
+	for _, step in steps do
+		if step.before > 6 and step.before < travelled - 3 then
+			result.moving += 1
+			result.frozen += if step.moved < 0.02 then 1 else 0
 		end
 	end
 	result.fps = frames / elapsed
@@ -215,6 +242,13 @@ ask.OnClientInvoke = function(question: string, value: any, extra: any): any
 		return watch(value, extra)
 	elseif question == "wrong" then
 		player:SetAttribute("SprintTestWrong", value)
+	elseif question == "fps" then
+		local frames, began = 0, os.clock()
+		while os.clock() - began < 1 do
+			RunService.RenderStepped:Wait()
+			frames += 1
+		end
+		return frames
 	elseif question == "ping" then
 		return player:GetNetworkPing()
 	end

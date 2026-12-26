@@ -8,6 +8,10 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ViewGlide = {}
 
 local CORRECTION = 0.15 -- studs of movement in one frame that speed doesn't explain
+-- The same while the view is still catching up. This much and one step of the glide can fall in one
+-- frame, and together they must stay under 0.2 studs.
+local CORRECTION_GLIDING = 0.03
+local GLIDING = 0.02 -- studs of gap that count as still catching up
 local TELEPORTED = 10 -- studs; further than this is a placement, which isn't smoothed
 
 -- What the body did last frame.
@@ -47,12 +51,13 @@ end
 function ViewGlide.step(glide: Glide, body: Body, delta: number): Vector3
 	local moved = if glide.last then unexplained(glide.last, body, delta) else Vector3.zero
 	glide.last = body
+	local allowed = if glide.offset.Magnitude > GLIDING then CORRECTION_GLIDING else CORRECTION
 	if delta > 0 then
 		close(glide, delta)
 	end
 	if moved.Magnitude >= TELEPORTED then
 		glide.offset, glide.velocity = Vector3.zero, Vector3.zero
-	elseif moved.Magnitude > CORRECTION then
+	elseif moved.Magnitude > allowed then
 		-- A second correction adds to the gap, and the glide keeps the speed it already has.
 		glide.offset -= moved
 		if glide.offset.Magnitude >= TELEPORTED then

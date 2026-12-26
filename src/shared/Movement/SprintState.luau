@@ -80,7 +80,7 @@ function SprintState.step(player: Player, character: Model, humanoid: Humanoid, 
 	local gain = (character:GetAttribute("SprintGain") or 0) :: any
 	local history = readHistory(character)
 	-- From the direction the body was turned to, which is already checked.
-	local yaw = math.atan2(-step.look.X, -step.look.Z)
+	local yaw = Sprint.roundYaw(math.atan2(-step.look.X, -step.look.Z))
 	local sharp = gain > 0 and Sprint.isSharpTurn(yaw, history)
 	local blocked = gain > 0 and isBlocked(root, step.move, Speed.current(step.role, gain, false))
 

@@ -85,6 +85,7 @@ function SprintBot.record(player: Player): { [string]: any }?
 	return {
 		k = math.floor(time() / Authority.STEP + 0.5),
 		t = time(),
+		clock = os.clock(),
 		actions = character:GetAttribute("ActionsHeld") or 0,
 		status = player:GetAttribute("Status"),
 		gain = character:GetAttribute("SprintGain") or 0,

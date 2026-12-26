@@ -53,12 +53,20 @@ return function(check: Check)
 	check("pure S is backing away", Sprint.isBackingAway(-look, look), "yes")
 	check("pure A is not", not Sprint.isBackingAway(Vector3.new(-1, 0, 0), look), "no")
 
+	check("pure 180 and -180 are one yaw", Sprint.roundYaw(math.pi) == Sprint.roundYaw(-math.pi), "same")
+	local worst = 0
+	for degrees = -360, 360, 7 do
+		local difference = Sprint.roundYaw(math.rad(degrees)) - math.rad(degrees)
+		worst = math.max(worst, math.abs(math.atan2(math.sin(difference), math.cos(difference))))
+	end
+	check("pure rounding a yaw", worst <= math.rad(0.251), string.format("%.3f degrees off", math.deg(worst)))
+
 	-- A turn at a steady rate, against the 0.3 s of history, counted as the step does it.
 	local function turns(degrees: number, seconds: number): number
 		local history = table.create(Sprint.SLOTS, 0)
 		local halvings, count = 0, math.floor(seconds / STEP + 0.5)
 		for index = 1, count + Sprint.SLOTS do
-			local yaw = math.rad(degrees) * math.min(index / count, 1)
+			local yaw = Sprint.roundYaw(math.rad(degrees) * math.min(index / count, 1))
 			if Sprint.isSharpTurn(yaw, history) then
 				halvings += 1
 				history = table.create(Sprint.SLOTS, yaw)
