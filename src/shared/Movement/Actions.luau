@@ -63,10 +63,6 @@ function Actions.has(set: number, name: string): boolean
 	return bit32.band(set, BITS[name]) ~= 0
 end
 
-function Actions.initial(): State
-	return { down = 0, held = 0, pressed = 0, clickOwner = "None", shiftOwner = "None", holdingSince = -1 }
-end
-
 -- Actions work only for a player who is Alive in a round, with a role.
 function Actions.allowed(role: PlayerTypes.Role, status: PlayerTypes.Status): boolean
 	return status == "Alive" and role ~= "None"
@@ -74,6 +70,30 @@ end
 
 local function with(set: number, name: string, on: boolean): number
 	return if on then bit32.bor(set, BITS[name]) else set
+end
+
+-- Which keys are down, whether or not they do anything. Grab and Throw are the same physical button.
+local function downOf(inputs: { [string]: boolean }): number
+	local down = 0
+	down = with(down, "Sprint", inputs.Sprint == true)
+	down = with(down, "Slide", inputs.Slide == true)
+	down = with(down, "Interact", inputs.Interact == true)
+	down = with(down, "Grab", inputs.Grab == true or inputs.Throw == true)
+	down = with(down, "LetGo", inputs.LetGo == true)
+	return down
+end
+
+-- How a new character starts. inputs are the keys its player is already holding, which must be let go
+-- before they count as a press.
+function Actions.initial(inputs: { [string]: boolean }?): State
+	return {
+		down = if inputs then downOf(inputs) else 0,
+		held = 0,
+		pressed = 0,
+		clickOwner = "None",
+		shiftOwner = "None",
+		holdingSince = -1,
+	}
 end
 
 -- inputs says which actions' keys are down, by action name.
@@ -118,12 +138,7 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 		shiftOwner = "Ignored"
 	end
 
-	local down = 0
-	down = with(down, "Sprint", inputs.Sprint == true)
-	down = with(down, "Slide", inputs.Slide == true)
-	down = with(down, "Interact", inputs.Interact == true)
-	down = with(down, "Grab", click)
-	down = with(down, "LetGo", inputs.LetGo == true)
+	local down = downOf(inputs)
 
 	local held = 0
 	held = with(held, "Sprint", allowed and inputs.Sprint == true)

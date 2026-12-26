@@ -88,8 +88,8 @@ local function readInputs(player: Player): { [string]: boolean }
 end
 
 -- Every attribute is created on the first step, and none ever changes its type.
-local function read(character: Model): Actions.State
-	local initial = Actions.initial()
+local function read(character: Model, inputs: { [string]: boolean }): Actions.State
+	local initial = Actions.initial(inputs)
 	return {
 		down = (character:GetAttribute("ActionsDown") or initial.down) :: any,
 		held = (character:GetAttribute("ActionsHeld") or initial.held) :: any,
@@ -137,7 +137,7 @@ local function step(player: Player, delta: number)
 	local move = (override and override(player)) or humanoid.MoveDirection
 	local running = allowed and not inputs.Blocked and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
-	local state = Actions.decode(read(character), inputs, {
+	local state = Actions.decode(read(character, inputs), inputs, {
 		role = role,
 		status = status,
 		holding = player:GetAttribute("Holding") == true,

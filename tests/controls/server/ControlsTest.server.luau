@@ -169,6 +169,7 @@ local function typing(player: Player)
 	resetPresses(player)
 	fire(player, { Sprint = true })
 	check("input reaches the server", raw(player, "StudentContext", "Sprint"), "Sprint held")
+	task.wait(BUILD)
 	speedCheck("AC4 running before typing", player, GameConfig.Student.SprintSpeed)
 
 	check("the text box takes the keys", question(player, "type", true) == true, "focused")
@@ -177,6 +178,7 @@ local function typing(player: Player)
 	check("AC4 typing makes no action", held(player) == 0 and presses[player].Slide == 0, counted(player))
 	fire(player, { Slide = false, Interact = false })
 	question(player, "type", false)
+	task.wait(BUILD)
 	speedCheck("a key still held runs again", player, GameConfig.Student.SprintSpeed)
 	check("and is not a new press", presses[player].Sprint == 1, counted(player))
 
@@ -351,6 +353,24 @@ local function allOff(player: Player)
 	end
 end
 
+-- A new character must not take a key that was already down for a new press.
+local function heldThroughSpawn(player: Player)
+	for role, name in { Student = "Interact", Chaser = "Grab" } do
+		become(player, role, "Lobby")
+		fire(player, { [name] = true })
+		resetPresses(player)
+		PlayerState.setStatus(player, "Alive")
+		player:LoadCharacterAsync()
+		task.wait(1)
+		local still = raw(player, `{role}Context`, name)
+		check(`{name} held through a spawn is no press`, still and counted(player) == "no presses", counted(player))
+		fire(player, NOTHING)
+		fire(player, { [name] = true })
+		check(`{name} pressed again after it`, counted(player) == `{name} 1`, counted(player))
+		fire(player, NOTHING)
+	end
+end
+
 -- One Student and one Chaser press at once; each must be counted once, for its owner only.
 local function twoPlayers(student: Player, chaser: Player)
 	become(student, "Student", "Alive")
@@ -437,6 +457,7 @@ local function run()
 	shift(player)
 	oneClick(player)
 	allOff(player)
+	heldThroughSpawn(player)
 	if #players >= 2 then
 		twoPlayers(players[1], players[2])
 	else
