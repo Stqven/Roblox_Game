@@ -450,7 +450,8 @@ local function chooseSpots(players: { Player }): { [Player]: BasePart }
 	return spots
 end
 
-local function isPending(): boolean
+-- Whether anyone in the round is still waiting for their character.
+function SpawnService.isPending(): boolean
 	for player, record in records do
 		if record.pending and PlayerState.getStatus(player) ~= "Spectating" then
 			return true
@@ -489,7 +490,7 @@ local function startRound(roundId: number)
 	local function preparing(): boolean
 		return RoundState.getState() == "Preparing" and Workspace:GetServerTimeNow() < RoundState.getEndTime()
 	end
-	while (isPending() or preparing()) and os.clock() < deadline do
+	while (SpawnService.isPending() or preparing()) and os.clock() < deadline do
 		RunService.Heartbeat:Wait()
 	end
 end

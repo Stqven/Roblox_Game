@@ -2,6 +2,7 @@
 -- services, with roles assigned by the game, and prints PASS, FAIL or SKIPPED lines. Run it as a
 -- multiplayer test with 3 clients, and again with 1. With 6 clients, AC2 runs over six rounds:
 --   StudioTestService:ExecuteMultiplayerTestAsync(3, { name = "RolesTest", players = 3 })
+-- Add part = "rounds" or part = "lost" to run half of it: the rounds, or the Chaser being lost.
 -- The checks that kick a player add a new client to replace them.
 local CollectionService = game:GetService("CollectionService")
 local LogService = game:GetService("LogService")
@@ -194,12 +195,18 @@ type Snapshot = {
 	others: number,
 	present: { [Player]: boolean },
 	chaserPlaced: boolean,
+	-- Real seconds from the start of Preparing.
+	waited: number,
 }
+local preparingSince = 0
 local snapshots: { [number]: Snapshot } = {}
 -- Rounds in which everyone was forced to Student.
 local noChaser: { [number]: boolean } = {}
 
 ReplicatedStorage:WaitForChild("RoundState"):GetAttributeChangedSignal("State"):Connect(function()
+	if RoundState.getState() == "Preparing" then
+		preparingSince = os.clock()
+	end
 	if RoundState.getState() ~= "Playing" then
 		return
 	end
@@ -210,6 +217,7 @@ ReplicatedStorage:WaitForChild("RoundState"):GetAttributeChangedSignal("State"):
 		others = #withRole("None"),
 		present = {},
 		chaserPlaced = false,
+		waited = os.clock() - preparingSince,
 	}
 	for _, player in players() do
 		snapshot.present[player] = true
@@ -298,7 +306,15 @@ local function correct(name: string, player: Player)
 		`speed {humanoid.WalkSpeed}, jump {humanoid.JumpHeight}, anchored {root.Anchored}, on {spotTag(player)}`
 	)
 
-	local seen = unlocks[player] and unlocks[player][character]
+	-- The report says what was on at the unlock, however late a slow window sends it.
+	local seen
+	local deadline = os.clock() + 10
+	repeat
+		seen = unlocks[player] and unlocks[player][character]
+		if not seen then
+			task.wait(0.1)
+		end
+	until seen or os.clock() > deadline
 	if not seen then
 		check(`{name} {player.Name} {role} on the client`, false, "no unlock report")
 		return
@@ -336,6 +352,10 @@ local function turnRounds()
 		for _, player in players() do
 			correct(`AC4 round {number}`, player)
 			local role = PlayerState.getRole(player)
+			local gone = os.clock() + 10
+			while not (cards[player] and cards[player][1] and cards[player][1].lasted) and os.clock() < gone do
+				task.wait(0.1)
+			end
 			local list = cards[player] or {}
 			local card = list[1]
 			local wantedGoal = if role == "Chaser" then HudText.ChaserGoal else HudText.StudentGoal
@@ -494,9 +514,11 @@ end
 
 -- Takes the Chaser away during Preparing and checks that another player takes over. lose is given
 -- the Chaser. ready: the new one must be on a Chaser point when Playing begins.
+local outInTime = true
 local function lost(name: string, lose: (Player) -> (), kicked: boolean, mustBeReady: boolean, broken: boolean?)
 	local old: Player? = nil
 	cards = {}
+	outInTime = true
 	breakChaser = broken == true
 	local id = begin(function(round)
 		old = withRole("Chaser")[1]
@@ -510,8 +532,8 @@ local function lost(name: string, lose: (Player) -> (), kicked: boolean, mustBeR
 	local gone = old :: Player
 	local snapshot = snapshots[id]
 	local new = snapshot.chasers[1]
-	if kicked and snapshot.present[gone] then
-		skip(name, "the kick landed after Playing began")
+	if (kicked and snapshot.present[gone]) or not outInTime then
+		skip(name, "Playing had already begun")
 		finish()
 		return
 	end
@@ -529,7 +551,11 @@ local function lost(name: string, lose: (Player) -> (), kicked: boolean, mustBeR
 		)
 	end
 	if mustBeReady then
-		check(`{name}, Playing waited`, snapshot.chaserPlaced, `new Chaser placed: {snapshot.chaserPlaced}`)
+		check(
+			`{name}, Playing waited`,
+			snapshot.chaserPlaced,
+			string.format("new Chaser placed: %s, after %.1f s", tostring(snapshot.chaserPlaced), snapshot.waited)
+		)
 	end
 	if new and new.Parent then
 		local arrived = os.clock() + GameConfig.Spawn.LoadTimeout
@@ -538,14 +564,14 @@ local function lost(name: string, lose: (Player) -> (), kicked: boolean, mustBeR
 		end
 		task.wait(0.5)
 		local seen = new.Character and unlocks[new] and unlocks[new][new.Character :: Model]
-		if seen then
+		if seen or mustBeReady then
 			correct(`AC4 {name}`, new)
 		else
 			-- Placed after Playing began, so it was never anchored.
 			local root = rootOf(new)
 			check(
 				`{name}, late arrival`,
-				not mustBeReady and spotTag(new) == "ChaserSpawn" and root ~= nil and not root.Anchored,
+				spotTag(new) == "ChaserSpawn" and root ~= nil and not root.Anchored,
 				`on {spotTag(new)}`
 			)
 		end
@@ -583,6 +609,27 @@ local function chaserLost()
 		((player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid).Health = 0
 	end, false, true)
 	lost("Chaser fails to load", function() end, false, true, true)
+	-- A kick takes a second or more to land, so these take the Chaser out directly, in the last frames.
+	for _, seconds in { 0.05, 0.02, 0 } do
+		for try = 1, 3 do
+			lost(`Chaser out {seconds} s before the end`, function(player)
+				waitFor("the end of Preparing", 10, function()
+					return RoundState.getState() ~= "Preparing"
+						or Workspace:GetServerTimeNow() >= RoundState.getEndTime() - seconds
+				end)
+				outInTime = RoundState.getState() == "Preparing"
+				if outInTime then
+					PlayerState.setStatus(player, "Spectating")
+				end
+			end, false, true)
+			-- A slow window can use up all of Preparing.
+			if outInTime then
+				break
+			elseif try < 3 then
+				say("  trying that again")
+			end
+		end
+	end
 	local kicks: { { any } } = {
 		{
 			"Chaser leaves early",
@@ -591,8 +638,7 @@ local function chaserLost()
 			end,
 			true,
 		},
-		{ "Chaser leaves late", kickBefore(1), true },
-		{ "Chaser leaves in the last frame", kickBefore(0.02), false },
+		{ "Chaser leaves late", kickBefore(2), true },
 	}
 	for _, kick in kicks do
 		if not need(3) then
@@ -621,10 +667,15 @@ local function run()
 	keepUp()
 
 	-- First, while nobody has had a turn.
-	turnRounds()
-	attacks()
-	forced()
-	chaserLost()
+	local part = if type(args) == "table" then args.part else nil
+	if part ~= "lost" then
+		turnRounds()
+		attacks()
+		forced()
+	end
+	if part ~= "rounds" then
+		chaserLost()
+	end
 
 	local bad = {}
 	local count = 0

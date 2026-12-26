@@ -16,14 +16,19 @@ local ask = ReplicatedStorage:WaitForChild("RolesTestAsk") :: RemoteFunction
 -- This window may not be the one in front, which would block every action.
 InputController.setForced(true)
 
+-- Role and controls at this moment, and the Chaser bodies in the next frame this screen draws: they
+-- are built as a frame is drawn, and an unlock can arrive between two.
 local function unlocked()
+	local role, canAct = player:GetAttribute("Role"), InputController.canAct()
+	RunService.PreRender:Wait()
+	RunService.Heartbeat:Wait()
 	local looks = 0
 	for _, child in Workspace:GetChildren() do
 		if string.find(child.Name, "^ChaserLook_") then
 			looks += 1
 		end
 	end
-	return { role = player:GetAttribute("Role"), canAct = InputController.canAct(), looks = looks }
+	return { role = role, canAct = canAct, looks = looks }
 end
 
 local function onCharacterAdded(character: Model)
@@ -32,14 +37,31 @@ local function onCharacterAdded(character: Model)
 		return
 	end
 	local wasAnchored = root.Anchored
+	local reported = false
+	local function send()
+		reported = true
+		report:FireServer("unlock", character, unlocked())
+	end
 	root:GetPropertyChangedSignal("Anchored"):Connect(function()
 		if root.Anchored then
 			wasAnchored = true
 		elseif wasAnchored then
 			wasAnchored = false
-			report:FireServer("unlock", character, unlocked())
+			send()
 		end
 	end)
+	-- A character placed just before Playing can arrive here already unlocked, so no change is seen.
+	local round = ReplicatedStorage:WaitForChild("RoundState")
+	while character.Parent and not reported do
+		if round:GetAttribute("State") == "Playing" and not root.Anchored then
+			task.wait(0.5)
+			if not reported then
+				send()
+			end
+			return
+		end
+		RunService.Heartbeat:Wait()
+	end
 end
 
 local function watchCard()

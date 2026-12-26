@@ -28,7 +28,7 @@ type System = { name: string, start: Callback, cleanup: Callback, holdsPlaying: 
 type Running = { system: System, thread: thread }
 
 local systems: { System } = {}
-local beforePlaying: Callback? = nil
+local beforePlaying: ((roundId: number, last: boolean) -> boolean)? = nil
 -- Whether anyone has been a Student during this round's Playing state.
 local hadStudents = false
 
@@ -126,9 +126,10 @@ function RoundService.register(name: string, start: Callback, cleanup: Callback,
 	table.insert(systems, { name = name, start = start, cleanup = cleanup, holdsPlaying = holdsPlaying == true })
 end
 
--- Sets the one callback run as the last thing before Playing begins. It must not yield, so nothing
--- can change between it and Playing.
-function RoundService.setBeforePlaying(callback: Callback)
+-- Sets the one callback run as the last thing before Playing begins. It returns whether Playing may
+-- begin; if not, it is asked again on the next frame. When last is true, Playing begins whatever it
+-- returns. It must not yield, so nothing can change between it and Playing.
+function RoundService.setBeforePlaying(callback: (roundId: number, last: boolean) -> boolean)
 	beforePlaying = callback
 end
 
@@ -182,11 +183,17 @@ local function playRound()
 		RunService.Heartbeat:Wait()
 	end
 
-	if beforePlaying then
-		local ok, err = xpcall(beforePlaying :: (number) -> ...any, debug.traceback, roundId)
+	local check = beforePlaying
+	while check do
+		local last = os.clock() >= holdDeadline
+		local ok, result = xpcall(check :: (number, boolean) -> ...any, debug.traceback, roundId, last)
 		if not ok then
-			warn(`The check before Playing failed: {err}`)
+			warn(`The check before Playing failed: {result}`)
 		end
+		if last or not ok or result then
+			break
+		end
+		RunService.Heartbeat:Wait()
 	end
 
 	hadStudents = false
