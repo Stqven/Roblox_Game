@@ -182,14 +182,20 @@ end
 
 -- What this screen shows of another player's character.
 local function watch(userId: number, seconds: number): any
-	local result = { jump = 0, raw = 0, jumps = {}, fps = 0, moving = 0, frozen = 0, slowest = 0 }
+	local result = { jump = 0, block = 0, raw = 0, jumps = {}, fps = 0, moving = 0, frozen = 0, slowest = 0 }
 	local runner = Players:GetPlayerByUserId(userId)
 	local function root(): BasePart?
 		return rootOf(runner and runner.Character)
 	end
+	local block = Workspace:WaitForChild("SprintTestBlock") :: BasePart
+	-- Shown as the server sends it, like another player's character.
+	RunService:SetPredictionMode(block, Enum.PredictionMode.Off)
 	-- A jump is what is left of a frame's movement after all that the top speed could explain. The
-	-- velocity this screen has for the runner can be out of date, so it isn't used.
+	-- velocity this screen has for the runner can be out of date, so it isn't used. A step backwards
+	-- counts in full, unless a slow frame could hide a turn.
 	local last: Vector3? = nil
+	local lastMove = Vector3.zero
+	local lastBlock = block.Position
 	local lastDelta = 0
 	local elapsed, frames = 0, 0
 	local travelled = 0
@@ -200,16 +206,23 @@ local function watch(userId: number, seconds: number): any
 		frames += 1
 		local part = root()
 		local now = part and part.Position
-		local raw = if now and last then (now - last).Magnitude else 0
+		local move = if now and last then now - last else Vector3.zero
+		local raw = move.Magnitude
 		last = now
 		-- After a slow frame, the movement for that time shows one frame later.
-		local jump = math.max(0, raw - GameConfig.Student.SprintSpeed * math.max(delta, lastDelta))
+		local longest = math.max(delta, lastDelta)
+		local reach = GameConfig.Student.SprintSpeed * longest
+		local backwards = longest < 0.04 and move:Dot(lastMove) < 0
+		local jump = if backwards then raw else math.max(0, raw - reach)
+		local blockJump = (block.Position - lastBlock).Magnitude - reach
+		lastMove, lastBlock = move, block.Position
 		lastDelta = delta
 		if frames > 2 then
 			table.insert(steps, { moved = raw, before = travelled, delta = delta })
 			result.slowest = math.max(result.slowest, delta)
 			travelled += raw
 			result.jump = math.max(result.jump, jump)
+			result.block = math.max(result.block, blockJump)
 			result.raw = math.max(result.raw, raw)
 			if jump > 1 then
 				-- What came just before the jump: how far each frame moved, and how long it took.
