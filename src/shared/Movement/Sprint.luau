@@ -10,6 +10,7 @@ local Sprint = {}
 Sprint.SLOTS = 18
 
 local SNAP = 1e-6
+local YAW_PARTS = 720 -- half a degree each
 local BACKWARDS = -0.01
 
 export type Situation = {
@@ -31,6 +32,14 @@ end
 function Sprint.isBackingAway(move: Vector3, look: Vector3): boolean
 	local flatLook = Vector3.new(look.X, 0, look.Z)
 	return flatLook.Magnitude > 0.1 and Vector3.new(move.X, 0, move.Z):Dot(flatLook.Unit) < BACKWARDS
+end
+
+-- A yaw in whole half degrees, from 0 to a full turn. The client and the server can work out one view
+-- a hair apart, or as 180 degrees on one side and -180 on the other. Kept exactly, that difference
+-- makes the engine correct the client on every step.
+function Sprint.roundYaw(yaw: number): number
+	local part = 2 * math.pi / YAW_PARTS
+	return math.floor(yaw / part + 0.5) % YAW_PARTS * part
 end
 
 -- Which slot of the look history belongs to the step at this time, from 1 to SLOTS.
