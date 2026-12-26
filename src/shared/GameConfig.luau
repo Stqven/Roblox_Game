@@ -186,6 +186,7 @@ return table.freeze({
 		PromptDistance = 8, -- studs, TEMPORARY
 		DistanceTolerance = 2, -- studs the server allows beyond PromptDistance, TEMPORARY
 		HoldTolerance = 0.2, -- s a hold may arrive short, or end before its trigger, TEMPORARY
+		HoldGrace = 2, -- s past its length before an unfinished hold is dropped, TEMPORARY
 	}),
 
 	Spawn = table.freeze({

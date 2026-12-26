@@ -35,6 +35,10 @@ export type Task = {
 export type TaskType = {
 	name: string,
 	spotTag: string, -- the CollectionService tag of the parts a task may stand at
+	-- True if a step puts something in the worker's hands. They then keep the task wherever they go,
+	-- and can do no other, until they finish it, are caught or leave. For any other type, whoever
+	-- comes next carries on from the finished steps.
+	carried: boolean,
 	setup: (task: Task) -> (), -- must call addPrompt at least once
 	interact: (task: Task, player: Player, part: BasePart) -> Result,
 	mistake: (task: Task, player: Player) -> (),
@@ -48,7 +52,7 @@ type Record = {
 	state: TaskTypes.TaskState,
 	prompts: { [BasePart]: ProximityPrompt },
 	worker: Player?, -- who has it while it is InProgress
-	progressed: boolean, -- an interaction has moved it on, so losing its worker rebuilds it
+	progressed: boolean, -- a step is finished, so losing its worker rebuilds it
 	holdPart: BasePart?, -- where the worker is holding E
 	holdStartedAt: number,
 	holdEndedAt: number?, -- when E was let go, nil while it is held
@@ -61,6 +65,8 @@ local random = Random.new()
 -- Only counts up, so an id from an old round never names a new task.
 local lastId = 0
 local done, total = 0, 0
+-- Who has been sent the places of this round.
+local sent: { [Player]: boolean } = {}
 local folder: Folder? = nil
 local sweep: RBXScriptConnection? = nil
 
@@ -88,7 +94,7 @@ local function callHook(record: Record, hookName: string, hook: any, ...: any): 
 	return true, result
 end
 
-local function sendPlaces()
+local function listPlaces(): { TaskTypes.TaskPlace }
 	local places: { TaskTypes.TaskPlace } = {}
 	for id, record in records do
 		table.insert(places, {
@@ -101,11 +107,22 @@ local function sendPlaces()
 	table.sort(places, function(a: TaskTypes.TaskPlace, b: TaskTypes.TaskPlace)
 		return a.id < b.id
 	end)
+	return places
+end
+
+-- Only during Playing: until then a Student can still become the Chaser, who must never get them.
+local function sendPlaces(newOnly: boolean?)
+	if RoundState.getState() ~= "Playing" then
+		return
+	end
 	local remote = Remotes.get("TaskPlaces") :: RemoteEvent
+	local places: { TaskTypes.TaskPlace }? = nil
 	for _, player in Players:GetPlayers() do
-		-- Never the Chaser.
-		if PlayerState.getRole(player) == "Student" then
-			remote:FireClient(player, RoundState.getId(), places)
+		if PlayerState.getRole(player) == "Student" and not (newOnly and sent[player]) then
+			local list = places or listPlaces()
+			places = list
+			sent[player] = true
+			remote:FireClient(player, RoundState.getId(), list)
 		end
 	end
 end
@@ -160,19 +177,29 @@ local function clear(record: Record)
 	table.clear(record.task.data)
 end
 
+-- Whether the worker has something of this task in their hands.
+local function isCarried(record: Record): boolean
+	return record.taskType.carried and record.progressed and record.worker ~= nil
+end
+
+-- Ends a hold. The task is anyone's again, unless its worker is carrying it.
 local function free(record: Record)
-	record.state = "Available"
-	record.worker = nil
 	record.holdPart = nil
 	record.holdEndedAt = nil
+	if isCarried(record) then
+		return
+	end
+	record.state = "Available"
+	record.worker = nil
 end
 
 -- For a worker who was grabbed, left or lost their character, and for an interaction that failed. A
 -- task that had moved on is built again. Anything else that ends a worker's turn uses free, which keeps the finished steps.
 local function release(record: Record)
+	local progressed = record.progressed
+	record.progressed = false
 	free(record)
-	if record.progressed then
-		record.progressed = false
+	if progressed then
 		clear(record)
 		if not setUp(record) then
 			warn(`Task {record.task.id} could not be built again`)
@@ -214,6 +241,11 @@ local function allowed(player: Player, taskId: number, part: BasePart): (Record?
 	if record.state == "Complete" or (record.state == "InProgress" and record.worker ~= player) then
 		return nil, nil
 	end
+	for _, other in records do
+		if other ~= record and other.worker == player and isCarried(other) then
+			return nil, nil
+		end
+	end
 	return record, prompt
 end
 
@@ -227,6 +259,13 @@ function TaskService.tryHold(player: Player, taskId: number, part: BasePart): bo
 		return false
 	end
 	local changed = record.state ~= "InProgress"
+	-- One hold at a time, so nobody can keep several tasks from the others.
+	for _, other in records do
+		if other ~= record and other.worker == player then
+			free(other)
+			changed = true
+		end
+	end
 	record.state = "InProgress"
 	record.worker = player
 	record.holdPart = part
@@ -286,21 +325,17 @@ function TaskService.tryInteract(player: Player, taskId: number, part: BasePart)
 		end
 	elseif ok and result == "Progress" then
 		record.progressed = true
-		local changed = record.state ~= "InProgress"
 		record.state = "InProgress"
 		record.worker = player
-		if changed then
-			sendPlaces()
-		end
+		free(record)
+		sendPlaces()
 	elseif ok and result == "Mistake" then
 		callHook(record, "mistake", record.taskType.mistake, record.task, player)
 		free(record)
 		sendPlaces()
 	elseif ok and result == "Ignored" then
-		if record.state == "InProgress" and not record.progressed then
-			free(record)
-			sendPlaces()
-		end
+		free(record)
+		sendPlaces()
 	else
 		if ok then
 			warn(`Task type {record.taskType.name}: interact returned {result}`)
@@ -318,14 +353,21 @@ local function lost(player: Player): boolean
 	return player.Parent ~= Players or not rootOf(player) or PlayerState.getStatus(player) ~= "Alive"
 end
 
--- Whether a hold is over without a trigger: E let go, or the worker out of reach.
+-- Whether a hold is over without a trigger: E let go, the worker out of reach, or a client that
+-- started a hold and never finished it.
 local function holdStopped(record: Record, player: Player): boolean
 	local part = record.holdPart
 	if not part then
 		return false
 	end
+	local now = os.clock()
 	local ended = record.holdEndedAt
-	return (ended ~= nil and os.clock() - ended > GameConfig.Tasks.HoldTolerance) or not inReach(player, part)
+	if ended and now - ended > GameConfig.Tasks.HoldTolerance then
+		return true
+	end
+	local prompt = record.prompts[part]
+	local longest = (if prompt then prompt.HoldDuration else 0) + GameConfig.Tasks.HoldGrace
+	return now - record.holdStartedAt > longest or not inReach(player, part)
 end
 
 -- Prints how often one Student is left with more tasks than one Student is given.
@@ -356,6 +398,7 @@ local function checkLastStudent()
 end
 
 local function onHeartbeat()
+	sendPlaces(true)
 	for _, record in records do
 		local worker = record.worker
 		if record.state == "InProgress" and worker then
@@ -466,6 +509,7 @@ local function startRound(roundId: number)
 	done, total = 0, 0
 	starters = 0
 	counted, reported = false, false
+	table.clear(sent)
 	for _, player in Players:GetPlayers() do
 		if PlayerState.getRole(player) == "Student" and PlayerState.getStatus(player) == "Alive" then
 			starters += 1
@@ -485,7 +529,6 @@ local function startRound(roundId: number)
 		warn(`Tasks: wanted {wanted}, made {total}`)
 	end
 	RoundState.setTasks(done, total)
-	sendPlaces()
 	if total > 0 then
 		sweep = RunService.Heartbeat:Connect(onHeartbeat)
 	end

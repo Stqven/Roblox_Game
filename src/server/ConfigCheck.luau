@@ -159,6 +159,7 @@ local expected: { [string]: { [string]: string } } = {
 		PromptDistance = "number",
 		DistanceTolerance = "number",
 		HoldTolerance = "number",
+		HoldGrace = "number",
 	},
 	Spawn = {
 		StudentZones = "number",

@@ -222,6 +222,8 @@ local function canTake(player: Player, made: any): boolean
 	return took
 end
 
+local dummyType = Dummy.new("Dummy", "TaskSpot")
+
 local function noTypes()
 	everyone("Student")
 	begin()
@@ -259,14 +261,18 @@ local function rules()
 	Dummy.hold = 0
 	everyone("Student")
 	local early: boolean? = nil
+	local tooEarly = -1
 	local tasks = begin(function()
 		waitFor("tasks and a character", 30, function()
 			return #Dummy.made > 0 and placed(students[1])
 		end)
 		standAt(students[1], Dummy.made[1].part, NEAR)
 		early = trigger(students[1], Dummy.made[1])
+		-- A Student can still become the Chaser here, so nobody may have the places yet.
+		tooEarly = ask:InvokeClient(students[1], "places").count
 	end)
 	check("refused in Preparing", early == false, `accepted {early}`)
+	check("no places in Preparing", tooEarly == 0, `{tooEarly} places`)
 	check("tasks per Student", total() == #students * PER and #tasks == total(), `{total()} for {#students} Students`)
 	local mine = ask:InvokeClient(students[1], "places")
 	local theirs = ask:InvokeClient(chaser, "places")
@@ -329,6 +335,50 @@ local function states()
 	standAt(one, made.part, 40)
 	check("walks off during a hold", canTake(two, made), "another Student can take it")
 
+	standAt(one, made.part, NEAR)
+	hold(one, made)
+	task.wait(Dummy.hold + 0.5)
+	standAt(two, made.part, NEAR)
+	local early = hold(two, made)
+	task.wait(GameConfig.Tasks.HoldGrace)
+	check("a hold that never ends", not early and canTake(two, made), `another Student at first {early}`)
+
+	local second = tasks[2]
+	standAt(one, made.part, NEAR)
+	hold(one, made)
+	standAt(one, second.part, NEAR)
+	TaskService.tryHold(one, second.task.id, second.part)
+	standAt(one, made.part, NEAR)
+	check("one hold at a time", canTake(two, made), "the first task is free")
+	letGo(one, second)
+
+	-- A step that puts something in the worker's hands.
+	dummyType.carried = true
+	Dummy.result = "Progress"
+	work(one, made)
+	Dummy.result = "Mistake"
+	work(one, made)
+	hold(one, made)
+	letGo(one, made)
+	standAt(one, made.part, 150)
+	task.wait(GameConfig.Tasks.HoldGrace + 1)
+	standAt(two, made.part, NEAR)
+	local stolen = hold(two, made)
+	standAt(one, second.part, NEAR)
+	local both = hold(one, second)
+	check(
+		"carried: kept after a mistake, an early release and a walk",
+		not stolen and made.task.data.steps == 1,
+		`taken by another {stolen}, steps {made.task.data.steps}`
+	)
+	check("carried: no second task", not both, `accepted {both}`)
+	Dummy.result = "Complete"
+	local delivered = work(one, made)
+	check("carried: finished by its carrier", delivered and done() == 1, `accepted {delivered}, done {done()}`)
+	check("free to work again", canTake(one, second), "the same Student can take another")
+
+	-- The rest uses a task that is not finished.
+	made = tasks[3]
 	Dummy.result = "Progress"
 	local setups, cleanups = Dummy.calls.setup, Dummy.calls.cleanup
 	local progressed = work(one, made)
@@ -343,6 +393,7 @@ local function states()
 	)
 	check("free again after Progress", canTake(two, made), "another Student can take it")
 	PlayerState.setStatus(one, "Alive")
+	dummyType.carried = false
 
 	Dummy.result = "Progress"
 	setups, cleanups = Dummy.calls.setup, Dummy.calls.cleanup
@@ -385,13 +436,13 @@ local function states()
 	work(one, made)
 	check(
 		"mistake",
-		Dummy.calls.mistake == mistakes + 1 and done() == 0 and canTake(two, made),
+		Dummy.calls.mistake == mistakes + 1 and done() == 1 and canTake(two, made),
 		`mistake hook {Dummy.calls.mistake - mistakes}, done {done()}`
 	)
 
 	Dummy.result = "Error"
 	local accepted = work(one, made)
-	check("failed interact", not accepted and done() == 0 and canTake(two, made), `accepted {accepted}`)
+	check("failed interact", not accepted and done() == 1 and canTake(two, made), `accepted {accepted}`)
 	Dummy.result = "Complete"
 
 	PlayerState.setStatus(two, "Spectating")
@@ -399,7 +450,7 @@ local function states()
 	if #students == 2 then
 		check(
 			"one Student left line",
-			has(printed, `Tasks: one Student left with {total()} to do`),
+			has(printed, `Tasks: one Student left with {total() - 1} to do`),
 			table.concat(printed, " | ")
 		)
 	else
@@ -426,7 +477,7 @@ local function states()
 	TaskService.endHold(one, other.task.id, other.part)
 	task.wait(0.1)
 	local ordered = trigger(one, other)
-	check("hold end before trigger", ordered and done() == 1, `accepted {ordered}, done {done()}`)
+	check("hold end before trigger", ordered and done() == 2, `accepted {ordered}, done {done()}`)
 	check("hold end adds no time", not short and not stale, `short hold {short}, late trigger {stale}`)
 
 	setSpeed(1)
@@ -434,7 +485,7 @@ local function states()
 	task.wait(0.2)
 	standAt(one, made.part, NEAR)
 	local late = hold(one, made) or trigger(one, made)
-	check("refused in Results", not late and done() == 1, `accepted {late}`)
+	check("refused in Results", not late and done() == 2, `accepted {late}`)
 	setSpeed(60)
 	waitState("Waiting")
 end
@@ -611,18 +662,28 @@ local function leaver()
 	everyone("Student")
 	local tasks = begin()
 	local one, two = students[1], students[2]
+	local function leave(player: Player)
+		player:Kick("test")
+		waitFor("the player to leave", 10, function()
+			return player.Parent == nil
+		end)
+		task.wait(0.2)
+	end
+	dummyType.carried = true
 	Dummy.result = "Progress"
 	work(one, tasks[1])
 	Dummy.result = "Complete"
-	standAt(one, tasks[2].part, NEAR)
-	local held = hold(one, tasks[2])
-	one:Kick("test")
-	waitFor("the player to leave", 10, function()
-		return one.Parent == nil
-	end)
-	task.wait(0.2)
-	local progressed, holding = canTake(two, tasks[1]), canTake(two, tasks[2])
-	check("leaves", held and progressed and holding, `after Progress {progressed}, during a hold {holding}`)
+	standAt(two, tasks[1].part, NEAR)
+	local before = hold(two, tasks[1])
+	leave(one)
+	check("leaves while carrying", not before and canTake(two, tasks[1]), `another Student before {before}`)
+
+	-- The Chaser's player stands in for a third Student.
+	PlayerState.setRole(chaser, "Student")
+	standAt(two, tasks[2].part, NEAR)
+	local held = hold(two, tasks[2])
+	leave(two)
+	check("leaves during a hold", held and canTake(chaser, tasks[2]), `held {held}`)
 	finish()
 end
 
@@ -659,7 +720,7 @@ local function run()
 
 	noTypes()
 	scarce()
-	TaskService.registerType(Dummy.new("Dummy", "TaskSpot"))
+	TaskService.registerType(dummyType)
 	rules()
 	states()
 	clients()

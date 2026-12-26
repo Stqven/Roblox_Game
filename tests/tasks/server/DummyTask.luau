@@ -32,9 +32,11 @@ function DummyTask.new(name: string, spotTag: string)
 	return {
 		name = name,
 		spotTag = spotTag,
+		carried = false,
 		setup = function(this: any)
 			DummyTask.calls.setup += 1
-			newPart(this.folder, this.spot.Position - Vector3.new(0, 0.5, 0))
+			-- Below the prompt, which a part around it would hide.
+			newPart(this.folder, this.spot.Position - Vector3.new(0, 1.2, 0))
 			local prompt: Instance = this.addPrompt(this.spot, "Dummy", DummyTask.hold)
 			table.insert(DummyTask.instances, prompt)
 			table.insert(DummyTask.made, { task = this, part = this.spot })

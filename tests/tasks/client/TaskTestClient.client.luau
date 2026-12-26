@@ -46,9 +46,9 @@ local function aimAt(part: BasePart, far: boolean): ProximityPrompt?
 	end
 	-- A test window without focus has its prompts off.
 	InputController.setForced(true)
-	-- The way a changed client could: with the line of sight off, and with far set, from any distance.
-	prompt.RequiresLineOfSight = false
 	if far then
+		-- The way a changed client could, from any distance and through walls.
+		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = 1000
 	end
 	aim = part.Position
