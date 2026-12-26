@@ -129,6 +129,7 @@ return table.freeze({
 		GlideSpeed = 12, -- studs/s, fastest the view follows after a server correction, TEMPORARY
 		GlideTime = 0.07, -- s, TEMPORARY
 		LookDownPush = 0.4, -- studs the view moves forward when looking straight down
+		GlideStepMax = 0.16, -- studs, most the glide moves the view in one frame, TEMPORARY
 	}),
 
 	Grab = table.freeze({
@@ -165,6 +166,7 @@ return table.freeze({
 		WalkRadius = 60, -- studs
 		RunRadius = 85, -- studs
 		VoiceRadius = 50, -- studs
+		SprintStepVolume = 1.5, -- times a walking step's loudness at top speed, TEMPORARY
 	}),
 
 	Sighting = table.freeze({

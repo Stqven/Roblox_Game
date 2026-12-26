@@ -1,5 +1,4 @@
--- How fast a character should move. Pure. Speeds switch at once: stamina and building up speed are
--- not here yet.
+-- How fast a character should move. Pure. Sprint builds up the gain; stamina is not here yet.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -20,12 +19,17 @@ function Speed.isRunning(role: PlayerTypes.Role, sprintHeld: boolean, move: Vect
 	return flatMove.Unit:Dot(flatLook.Unit) >= math.cos(math.rad(GameConfig.Movement.SprintAngle)) - 1e-3
 end
 
-function Speed.target(role: PlayerTypes.Role, running: boolean, quiet: boolean): number
+-- gain is how much of the extra speed has been built up, from 0 to 1. See Sprint.
+function Speed.current(role: PlayerTypes.Role, gain: number, quiet: boolean): number
+	local walk, top = GameConfig.Student.WalkSpeed, GameConfig.Student.SprintSpeed
 	if role == "Chaser" then
 		local chaser = GameConfig.Chaser
-		return if running then chaser.ChaseSpeed elseif quiet then chaser.QuietSpeed else chaser.WalkSpeed
+		walk, top = chaser.WalkSpeed, chaser.ChaseSpeed
+		if quiet and gain == 0 then
+			return chaser.QuietSpeed
+		end
 	end
-	return if running then GameConfig.Student.SprintSpeed else GameConfig.Student.WalkSpeed
+	return walk + gain * (top - walk)
 end
 
 return Speed
