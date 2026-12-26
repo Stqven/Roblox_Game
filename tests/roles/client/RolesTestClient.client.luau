@@ -3,6 +3,7 @@
 -- server asks.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local controllers = script.Parent.Parent:WaitForChild("Client"):WaitForChild("Controllers")
@@ -43,18 +44,26 @@ end
 
 local function watchCard()
 	local card = player:WaitForChild("PlayerGui"):WaitForChild("RoleCard"):WaitForChild("Card") :: Frame
-	local shownAt: number? = nil
-	card:GetPropertyChangedSignal("Visible"):Connect(function()
-		if card.Visible then
-			shownAt = os.clock()
-			local title = card:FindFirstChild("Title") :: TextLabel
-			local goal = card:FindFirstChild("Goal") :: TextLabel
-			report:FireServer("card", nil, { title = title.Text, goal = goal.Text })
-		elseif shownAt then
-			report:FireServer("cardGone", nil, { lasted = os.clock() - shownAt })
-			shownAt = nil
+	local title = card:WaitForChild("Title") :: TextLabel
+	local goal = card:WaitForChild("Goal") :: TextLabel
+	local shownAt, shownTitle = 0, nil :: string?
+	-- A card can also change its words while it is showing, when the Chaser is replaced.
+	local function update()
+		local now = if card.Visible then title.Text else nil
+		if now == shownTitle then
+			return
 		end
-	end)
+		if now then
+			shownAt = os.clock()
+			report:FireServer("card", nil, { title = now, goal = goal.Text })
+		else
+			report:FireServer("cardGone", nil, { lasted = os.clock() - shownAt })
+		end
+		shownTitle = now
+	end
+	card:GetPropertyChangedSignal("Visible"):Connect(update)
+	title:GetPropertyChangedSignal("Text"):Connect(update)
+	update()
 end
 
 -- Calls every remote with role words and junk, and sets the attributes here.
@@ -99,7 +108,14 @@ local function attack()
 end
 
 ask.OnClientInvoke = function(what: string): any
-	return if what == "attack" then attack() else nil
+	if what == "attack" then
+		return attack()
+	elseif what == "frames" then
+		for _ = 1, 5 do
+			RunService.PreRender:Wait()
+		end
+	end
+	return nil
 end
 
 player.CharacterAdded:Connect(onCharacterAdded)
