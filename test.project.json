@@ -9,6 +9,7 @@
     },
     "Workspace": {
       "$attributes": {
+        "RoundAutoRoles": false,
         "RoundSpeed": 60,
         "RoundMinPlayers": 1
       },
