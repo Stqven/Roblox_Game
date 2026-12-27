@@ -1,4 +1,4 @@
--- How fast a character should move. Pure. Sprint builds up the gain; stamina is not here yet.
+-- How fast a character should move. Pure. Sprint builds up the gain. Stamina only decides who may run.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)

@@ -29,6 +29,7 @@ export type Step = {
 	role: PlayerTypes.Role,
 	allowed: boolean,
 	running: boolean,
+	tired: boolean,
 	quiet: boolean,
 	move: Vector3,
 	look: Vector3,
@@ -75,21 +76,28 @@ local function isBlocked(root: BasePart, move: Vector3, speed: number): boolean
 	return Workspace:Spherecast(root.Position, WALL_RADIUS, flat.Unit * WALL_REACH, params) ~= nil
 end
 
--- Updates the character's gain and returns how fast it should walk.
-function SprintState.step(player: Player, character: Model, humanoid: Humanoid, root: BasePart, step: Step): number
+-- Updates the character's gain. Returns how fast it should walk, and whether this step costs stamina.
+function SprintState.step(
+	player: Player,
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	step: Step
+): (number, boolean)
 	local gain = (character:GetAttribute("SprintGain") or 0) :: any
 	local history = readHistory(character)
 	-- From the direction the body was turned to, which is already checked.
 	local yaw = Sprint.roundYaw(math.atan2(-step.look.X, -step.look.Z))
 	local sharp = gain > 0 and Sprint.isSharpTurn(yaw, history)
-	local blocked = gain > 0 and isBlocked(root, step.move, Speed.current(step.role, gain, false))
+	local blocked = (gain > 0 or step.running) and isBlocked(root, step.move, Speed.current(step.role, gain, false))
 
 	local new = Sprint.nextGain(gain, {
 		allowed = step.allowed,
 		backing = Sprint.isBackingAway(step.move, step.look),
 		blocked = blocked,
 		sharp = sharp,
-		airborne = Sprint.inAir(humanoid:GetState()),
+		-- A tired character slows down in the air too.
+		airborne = Sprint.inAir(humanoid:GetState()) and not step.tired,
 		running = step.running,
 	}, Authority.STEP)
 	local override = SprintState.gainOverride
@@ -112,7 +120,12 @@ function SprintState.step(player: Player, character: Model, humanoid: Humanoid, 
 	if SprintState.observer then
 		SprintState.observer(player, { yaw = yaw, sharp = sharp, blocked = blocked })
 	end
-	return Speed.current(step.role, new, step.quiet)
+	local spending = not step.tired
+		and not root.Anchored
+		and Vector3.new(step.move.X, 0, step.move.Z).Magnitude >= 0.1
+		and not blocked
+		and (step.running or new > 0)
+	return Speed.current(step.role, new, step.quiet), spending
 end
 
 return SprintState

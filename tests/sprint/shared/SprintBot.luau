@@ -72,6 +72,30 @@ function SprintBot.start()
 	end, Enum.StepFrequency.Hz60, 2999)
 end
 
+-- For the stamina test: after the movement step, on both sides, calls trySpend when BotSpend goes
+-- from 0 to a cost, sent in hundredths. The last cost is kept on the character, so that a replay calls
+-- it again.
+function SprintBot.startSpending(spent: (player: Player, cost: number, ok: boolean) -> ())
+	local Stamina = require(Movement:WaitForChild("Stamina") :: ModuleScript) :: any
+	RunService:BindToAnimation(function()
+		for _, player in Authority.simulatedPlayers() do
+			local character = player.Character
+			local value = read(player, "BotSpend")
+			if not character or type(value) ~= "number" then
+				continue
+			end
+			local cost = math.round(value * 100)
+			if character:GetAttribute("SprintBotSpend") == cost then
+				continue
+			end
+			character:SetAttribute("SprintBotSpend", cost)
+			if cost > 0 then
+				spent(player, cost, Stamina.trySpend(character, cost))
+			end
+		end
+	end, Enum.StepFrequency.Hz60, 3001)
+end
+
 -- One record of this step for a player's character, or nil without one.
 function SprintBot.record(player: Player): { [string]: any }?
 	local character = player.Character
@@ -95,6 +119,8 @@ function SprintBot.record(player: Player): { [string]: any }?
 		yaw = if seen then seen.yaw else 0,
 		sharp = seen ~= nil and seen.sharp,
 		blocked = seen ~= nil and seen.blocked,
+		stamina = character:GetAttribute("Stamina") or 0,
+		tired = character:GetAttribute("StaminaTired") == true,
 		position = root.Position,
 	}
 end
