@@ -76,6 +76,8 @@ local function standChaser(player: Player)
 	local position = SPOT + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
 	root.Anchored = true
 	(player.Character :: Model):PivotTo(CFrame.lookAlong(position, Vector3.zAxis))
+	-- As SpawnService marks a character it has placed. No round is open here, so this is 0.
+	root.Parent:SetAttribute("SpawnRound", RoundState.getId())
 end
 
 remote.OnServerInvoke = function(player: Player, question: unknown, first: any, second: any): any
@@ -185,6 +187,19 @@ local function rounds()
 	Workspace:SetAttribute("RoundMinPlayers", HELD)
 	waitState("Waiting")
 	report("lobby after two rounds")
+
+	local turnedOn = 0
+	for _, player in Players:GetPlayers() do
+		local seen = remote:InvokeClient(player, "mask")
+		turnedOn += seen.turnedOn
+		check(
+			`{player.Name}'s mask never came on before they were placed`,
+			seen.early == 0,
+			`{seen.early} of {seen.turnedOn} times`
+		)
+	end
+	-- A Chaser in each of two rounds, so that the check above has something to look at.
+	check("the mask came on in both rounds", turnedOn >= 2, `{turnedOn} times`)
 end
 
 local function run()

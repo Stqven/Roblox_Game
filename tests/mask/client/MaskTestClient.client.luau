@@ -61,6 +61,25 @@ local function isOn(): boolean
 	return gui ~= nil and gui.Enabled
 end
 
+-- How often the mask came on, and how often it did so while the character wasn't one that
+-- SpawnService had placed for this round.
+local turnedOn, early = 0, 0
+local function watchTurningOn()
+	local round = ReplicatedStorage:WaitForChild("RoundState")
+	local before = false
+	RunService.Heartbeat:Connect(function()
+		local now = isOn()
+		if now and not before then
+			turnedOn += 1
+			local character = player.Character
+			if not character or character:GetAttribute("SpawnRound") ~= round:GetAttribute("RoundId") then
+				early += 1
+			end
+		end
+		before = now
+	end)
+end
+
 local function setState(state: string)
 	ask("vision", state)
 	local deadline = os.clock() + 5
@@ -421,6 +440,8 @@ remote.OnClientInvoke = function(question: string): any
 			enabled = isOn(),
 			role = player:GetAttribute("Role") or "None",
 			status = player:GetAttribute("Status") or "Lobby",
+			turnedOn = turnedOn,
+			early = early,
 		}
 	end
 	return true
@@ -430,4 +451,5 @@ if not player.Character then
 	player.CharacterAdded:Wait()
 end
 playerGui:WaitForChild("VisionMask")
+watchTurningOn()
 ask("ready")
