@@ -36,7 +36,7 @@ local usedWedges, usedEdges = 0, 0
 local rayParams: RaycastParams? = nil
 -- Characters that are no player's, given a cone by add.
 local standIns: { [Model]: boolean } = {}
-local rayMap: Instance? = nil
+local rayMap: Instance?, rayWindows: Instance?, rayBaseplate: Instance? = nil, nil, nil
 local floorParams = RaycastParams.new()
 
 local function dress(part: BasePart, name: string)
@@ -113,21 +113,22 @@ local function line(a: Vector3, b: Vector3, thickness: number, colour: Color3)
 	part.Color = colour
 end
 
--- The same walls the server checks sight against. Glass doesn't block it.
+-- The same walls the server checks sight against. Glass doesn't block it. The map, its windows and the
+-- ground can each arrive late, so the lists are made again when one does.
 local function wallParams(): RaycastParams?
 	local map = Workspace:FindFirstChild("Map")
 	if not map then
 		return nil
 	end
-	if not rayParams or rayMap ~= map then
+	local windows = map:FindFirstChild("Windows")
+	-- The ground floor of the school is the Baseplate, outside the map.
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if not rayParams or rayMap ~= map or rayWindows ~= windows or rayBaseplate ~= baseplate then
 		local params = RaycastParams.new()
 		params.IncludeInstances = { map }
-		local windows = map:FindFirstChild("Windows")
 		params.ExcludeInstances = if windows then { windows } else {}
-		rayParams, rayMap = params, map
-		-- The ground floor of the school is the Baseplate, outside the map.
-		local baseplate = Workspace:FindFirstChild("Baseplate")
 		floorParams.IncludeInstances = if baseplate then { map, baseplate } else { map }
+		rayParams, rayMap, rayWindows, rayBaseplate = params, map, windows, baseplate
 	end
 	return rayParams
 end
