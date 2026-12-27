@@ -1,8 +1,8 @@
 -- Draws the round HUD: role, time left, result and the centre dot. It has no game rules: it only
 -- shows the attributes the server sets, so a player who joins mid-round sees the right thing at once.
 --
--- Grab ring: on an accepted grab the server sets GrabReadyAt on the Chaser's Player to
--- Workspace:GetServerTimeNow() + GameConfig.Grab.Cooldown. The ring is display only, so the server
+-- Grab bar: on an accepted grab the server sets GrabReadyAt on the Chaser's Player to
+-- Workspace:GetServerTimeNow() + GameConfig.Grab.Cooldown. The bar is display only, so the server
 -- must enforce the cooldown itself.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -225,26 +225,30 @@ local function run()
 	dotOutline.Color = Color3.new(0, 0, 0)
 	dotOutline.Parent = dot
 
-	local ring = newFrame("Ring", centreGui, Vector2.new(0.5, 0.5), middle, UDim2.fromScale(0.04, 0.04))
-	ring.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	ring.Visible = false
-	makeCircle(ring)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(1, 1, 1)
-	stroke.Thickness = 3
-	stroke.Parent = ring
-	-- Scale is the part of the circle that is swept, clockwise from the top. Clamp leaves the rest
-	-- with the last, invisible, value.
-	local sweep = Instance.new("UIGradient")
-	sweep.Type = Enum.GradientType.Conical
-	sweep.TileMode = Enum.GradientTileMode.Clamp
-	sweep.Rotation = -90
-	sweep.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.99, 0),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	sweep.Parent = stroke
+	-- Bottom left. Full when a grab starts, and drained when the next one can.
+	local bar = newFrame("GrabBar", gui, Vector2.new(0, 1), UDim2.fromScale(0.01, 0.98), UDim2.fromScale(0.2, 0.025))
+	bar.BackgroundTransparency = 0.3
+	bar.BackgroundColor3 = Color3.fromRGB(20, 16, 14)
+	bar.BorderSizePixel = 0
+	bar.Visible = false
+	local barLimit = Instance.new("UISizeConstraint")
+	barLimit.MinSize = Vector2.new(120, 10)
+	barLimit.MaxSize = Vector2.new(320, 24)
+	barLimit.Parent = bar
+	local barFill = newFrame("Fill", bar, Vector2.zero, UDim2.new(), UDim2.fromScale(1, 1))
+	barFill.BackgroundTransparency = 0
+	barFill.BackgroundColor3 = Color3.fromRGB(150, 40, 35)
+	barFill.BorderSizePixel = 0
+	local barLabel = HudController.newLabel("Label")
+	barLabel.BackgroundTransparency = 1
+	barLabel.AnchorPoint = Vector2.new(0, 1)
+	barLabel.Position = UDim2.fromOffset(0, -4)
+	barLabel.Size = UDim2.new(1, 0, 0, 28)
+	barLabel.TextSize = 18
+	barLabel.TextXAlignment = Enum.TextXAlignment.Left
+	barLabel.TextStrokeTransparency = 0.5
+	barLabel.Text = HudText.Grab
+	barLabel.Parent = bar
 
 	gui.Parent = playerGui
 	centreGui.Parent = playerGui
@@ -267,9 +271,9 @@ local function run()
 
 		local readyAt = player:GetAttribute("GrabReadyAt")
 		local remaining = if type(readyAt) == "number" then readyAt - Workspace:GetServerTimeNow() else 0
-		ring.Visible = chasing and remaining > 0
-		if ring.Visible then
-			sweep.Scale = math.clamp(1 - remaining / GameConfig.Grab.Cooldown, 0, 1)
+		bar.Visible = chasing and remaining > 0
+		if bar.Visible then
+			barFill.Size = UDim2.fromScale(math.clamp(remaining / GameConfig.Grab.Cooldown, 0, 1), 1)
 		end
 	end)
 end

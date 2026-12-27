@@ -24,7 +24,7 @@ local FULL_VOLUME_RADIUS = 4 -- studs
 -- A value this much later is a new swing and this much earlier is one that was undone. Smaller
 -- changes are the server correcting the same swing.
 local SAME_SWING = GameConfig.Grab.Cooldown / 2
--- s after the swing that the arms wait for its outcome.
+-- s after the swing that the arm waits for its outcome.
 local OUTCOME_WAIT = 0.6
 
 -- For test places only: told of each effect as it plays.
@@ -90,7 +90,8 @@ local function play(player: Player, record: Watched, effect: Effect)
 	end
 end
 
--- Where the arms are now: how far out and how close together. nil once the swing is over.
+-- Where the reaching arm is now: how far out and how far in. nil once the swing is over. A grab reaches
+-- with one arm, and one that lands closes both on the Student.
 local function armPose(swing: Swinging, now: number): (number?, number)
 	local outcome = swing.outcome
 	if outcome == "Hit" then
@@ -98,7 +99,7 @@ local function armPose(swing: Swinging, now: number): (number?, number)
 		local since = now - swing.outcomeAt
 		return if since < 1 then math.min(1, (1 - since) * 5) else nil, 1
 	elseif outcome == "Miss" then
-		-- The arms sweep past each other and drop.
+		-- The arm sweeps across and drops.
 		local since = now - swing.outcomeAt
 		return if since < 0.55 then math.min(1, (0.55 - since) / 0.3) else nil, math.min(since / 0.25, 1) * 3
 	end
@@ -118,7 +119,7 @@ local function cancel(record: Watched)
 		windUp:Stop()
 	end
 	if record.character then
-		ChaserLook.setReach(record.character, 0, 0)
+		ChaserLook.setReach(record.character, 0, 0, false)
 	end
 end
 
@@ -185,10 +186,10 @@ local function update(player: Player, now: number)
 	if swing and character then
 		local amount, close = armPose(swing, now)
 		if amount then
-			ChaserLook.setReach(character, amount, close)
+			ChaserLook.setReach(character, amount, close, swing.outcome == "Hit")
 		else
 			record.swing = nil
-			ChaserLook.setReach(character, 0, 0)
+			ChaserLook.setReach(character, 0, 0, false)
 		end
 	end
 end

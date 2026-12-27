@@ -196,8 +196,9 @@ ask.OnClientInvoke = function(what: string): any
 	elseif what == "pastEndTime" then
 		return pastEndTime()
 	end
-	local ring = centre:FindFirstChild("Ring") :: Frame
-	local sweep = ring:FindFirstChildWhichIsA("UIGradient", true) :: UIGradient
+	local bar = hud:FindFirstChild("GrabBar") :: Frame
+	local fill = bar:FindFirstChild("Fill") :: Frame
+	local middle = bar.AbsolutePosition + bar.AbsoluteSize / 2
 	local coins = coinsGui:FindFirstChild("Coins") :: TextLabel
 	return {
 		status = shown("Status"),
@@ -205,8 +206,10 @@ ask.OnClientInvoke = function(what: string): any
 		students = shown("StudentsLeft"),
 		result = shown("Result"),
 		coins = coins.Text,
-		ring = ring.Visible,
-		sweep = sweep.Scale,
+		bar = bar.Visible,
+		fill = fill.AbsoluteSize.X / math.max(bar.AbsoluteSize.X, 1),
+		barAcross = (middle.X - hud.AbsolutePosition.X) / hud.AbsoluteSize.X,
+		barDown = (middle.Y - hud.AbsolutePosition.Y) / hud.AbsoluteSize.Y,
 		copies = copies(),
 	}
 end

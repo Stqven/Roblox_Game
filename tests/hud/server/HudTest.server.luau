@@ -253,7 +253,7 @@ local function respawns(player: Player)
 	become(player, "None", "Lobby")
 end
 
-local function ringChecks(player: Player)
+local function barChecks(player: Player)
 	local function grab()
 		player:SetAttribute("GrabReadyAt", Workspace:GetServerTimeNow() + 1)
 	end
@@ -264,19 +264,24 @@ local function ringChecks(player: Player)
 	task.wait(0.3)
 	local second = snapshot(player)
 	check(
-		"ring fills",
-		first.ring and second.ring and first.sweep > 0 and second.sweep > first.sweep and second.sweep < 1,
-		string.format("sweep %.2f then %.2f", first.sweep, second.sweep)
+		"grab bar drains",
+		first.bar and second.bar and first.fill < 1 and second.fill < first.fill and second.fill > 0,
+		string.format("%.2f full, then %.2f", first.fill, second.fill)
 	)
-	expect("ring hides after the cooldown", player, { ring = false })
+	check(
+		"grab bar is bottom left",
+		first.barAcross < 0.3 and first.barDown > 0.85,
+		string.format("%.2f across, %.2f down", first.barAcross, first.barDown)
+	)
+	expect("grab bar hides after the cooldown", player, { bar = false })
 	become(player, "Student", "Alive")
 	grab()
 	task.wait(0.3)
-	check("no ring for a Student", not snapshot(player).ring, "hidden")
+	check("no grab bar for a Student", not snapshot(player).bar, "hidden")
 	become(player, "Chaser", "Alive")
 	player:SetAttribute("GrabReadyAt", "soon")
 	task.wait(0.3)
-	check("no ring without a number", not snapshot(player).ring, "hidden")
+	check("no grab bar without a number", not snapshot(player).bar, "hidden")
 	player:SetAttribute("GrabReadyAt", nil)
 end
 
@@ -387,7 +392,7 @@ local function run()
 	waiting(player)
 	firstRound(player)
 	otherEndings(player)
-	ringChecks(player)
+	barChecks(player)
 	respawns(player)
 	twoClients(player)
 end

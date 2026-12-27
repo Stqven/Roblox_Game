@@ -20,6 +20,9 @@ return table.freeze({
 	StudentsLeft = "Students left: {count}",
 	Tasks = "Tasks: {done} / {total}",
 
+	-- Over the bar that shows how long until the Chaser can grab again.
+	Grab = "Grab",
+
 	-- The card shown when a round gives a player a role.
 	RoleCardTitle = table.freeze({
 		Chaser = "You are the Chaser",
