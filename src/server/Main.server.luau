@@ -20,6 +20,7 @@ local RoundState = require(script.Parent.Services.RoundState)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
 local SpawnService = require(script.Parent.Services.SpawnService)
 local TaskService = require(script.Parent.Services.TaskService)
+local VisionService = require(script.Parent.Services.VisionService)
 
 BodyService.start()
 InputService.start()
@@ -30,6 +31,7 @@ RateLimiter.start()
 RemoteGuard.start()
 DataService.start()
 GrabService.start()
+VisionService.start()
 -- Round systems start in the order they register. Roles come first and are set without yielding, so
 -- that SpawnService reads them.
 RoleService.start()
