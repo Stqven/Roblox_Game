@@ -28,8 +28,8 @@
     },
     "Lighting": {
       "$properties": {
-        "LightingStyle": "Realistic",
-        "PrioritizeLightingQuality": true,
+        "LightingStyle": "Soft",
+        "PrioritizeLightingQuality": false,
         "GlobalShadows": true,
         "Ambient": [
           0.082353,
