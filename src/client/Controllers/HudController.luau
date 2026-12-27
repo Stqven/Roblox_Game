@@ -239,7 +239,7 @@ local function run()
 	barLabel.BackgroundTransparency = 1
 	barLabel.AnchorPoint = Vector2.new(0, 1)
 	barLabel.Position = UDim2.fromOffset(0, -4)
-	barLabel.Size = UDim2.new(1, 0, 0, 22)
+	barLabel.Size = UDim2.new(1, 0, 0, 28)
 	barLabel.TextSize = 18
 	barLabel.TextXAlignment = Enum.TextXAlignment.Left
 	barLabel.TextStrokeTransparency = 0.5
