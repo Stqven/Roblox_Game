@@ -238,7 +238,7 @@ local function run()
 	local barLabel = HudController.newLabel("Label")
 	barLabel.BackgroundTransparency = 1
 	barLabel.AnchorPoint = Vector2.new(0, 1)
-	barLabel.Position = UDim2.new(0, 0, 0, -4)
+	barLabel.Position = UDim2.fromOffset(0, -4)
 	barLabel.Size = UDim2.new(1, 0, 0, 22)
 	barLabel.TextSize = 18
 	barLabel.TextXAlignment = Enum.TextXAlignment.Left
