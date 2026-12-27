@@ -14,7 +14,7 @@ local EDGE_TRANSPARENCY = 0.25
 local RED = Color3.fromRGB(190, 20, 20)
 local EYE = Color3.fromRGB(255, 220, 210)
 local QUIET_TIME = 3 -- s after a sound before the next, for a Student who slips in and out of sight
-local SOUND = "" -- see docs/assets.md
+local SOUND = "rbxassetid://9119387345" -- see docs/assets.md. Empty plays nothing.
 local VOLUME = 0.6
 
 -- For test places only: how red the edge is now, from 0 to 1.

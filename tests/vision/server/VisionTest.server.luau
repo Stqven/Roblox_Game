@@ -314,18 +314,31 @@ local function cone(chaser: Player, student: Player, other: Player)
 	stand(other, -50, 43)
 	look()
 	check("KAN-35 the Chaser sees no cone", question(chaser, "cone").parts == 0, "her own client draws none")
+	local down = RaycastParams.new()
+	down.IncludeInstances = { Workspace:FindFirstChild("Map") :: Instance }
+	local below = Workspace:Raycast(rootOf(chaser).Position, Vector3.new(0, -30, 0), down)
+	local floor = if below then below.Position.Y else math.huge
 	local width = 2 * shape.range * math.tan(math.rad(shape.angle / 2))
 	for _, player in { student, other } do
 		local seen = question(player, "cone")
 		local reach = seen.high.X - rootOf(chaser).Position.X
 		local across = seen.high.Z - seen.low.Z
 		check(
+			`KAN-35 {player.Name} sees it lie on the floor`,
+			seen.fill - floor > 0.02 and seen.fill - floor < 0.15,
+			string.format("fill %.3f studs above it", seen.fill - floor)
+		)
+		check(
 			`KAN-35 {player.Name} sees it at full size`,
 			seen.parts > 0 and math.abs(reach - shape.range) < 0.6 and math.abs(across - width) < 0.6,
 			string.format("%d parts, %.2f long, %.2f wide", seen.parts, reach, across)
 		)
 	end
-	check("KAN-35 room beside it in the hallway", not VisionService.isSpotted(student), "5.5 studs to the side, 20 away")
+	check(
+		"KAN-35 room beside it in the hallway",
+		not VisionService.isSpotted(student),
+		"5.5 studs to the side, 20 away"
+	)
 
 	face(chaser, NORTH)
 	stand(chaser, -18, 39)

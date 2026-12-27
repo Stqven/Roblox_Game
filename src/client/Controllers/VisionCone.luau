@@ -18,6 +18,7 @@ local ABOVE_FLOOR = 0.08 -- studs
 local FLOOR_FILL, AIR_FILL, SIDE_FILL = 0.8, 0.86, 0.78 -- transparency
 local EDGE, EYE_EDGE = 0.16, 0.12 -- studs thick
 local THIN = 0.001 -- studs
+local FLOOR_SEARCH = 30 -- studs below her
 
 type Colours = { fill: Color3, edge: Color3 }
 -- By vision state. A wider edge goes with each colour, for players who can't tell them apart.
@@ -33,6 +34,8 @@ local wedges: { WedgePart } = {}
 local edges: { Part } = {}
 local usedWedges, usedEdges = 0, 0
 local rayParams: RaycastParams? = nil
+-- Characters that are no player's, given a cone by add.
+local standIns: { [Model]: boolean } = {}
 local rayMap: Instance? = nil
 
 local function dress(part: BasePart, name: string)
@@ -125,7 +128,7 @@ local function wallParams(): RaycastParams?
 	return rayParams
 end
 
-local function draw(player: Player, character: Model)
+local function draw(character: Model, value: any)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local params = wallParams()
@@ -136,16 +139,18 @@ local function draw(player: Player, character: Model)
 	if look.Magnitude < 0.01 then
 		return
 	end
-	local value = player:GetAttribute("VisionState")
 	local state = if Vision.isState(value) then value :: any else "Tunnel"
 	local shape = Vision.shape(state)
 	local colours, scale = COLOURS[state], EDGE_SCALE[state]
 
-	local floor = ViewController.floorHeight(humanoid, root)
+	local feet = ViewController.floorHeight(humanoid, root)
+	-- The real floor, so that the cone stays on it during a jump.
+	local below = Workspace:Raycast(root.Position, Vector3.new(0, -FLOOR_SEARCH, 0), params)
+	local floor = if below then below.Position.Y else feet
 	local ground = Vector3.new(root.Position.X, floor + ABOVE_FLOOR, root.Position.Z)
-	local eyes = Vector3.new(ground.X, floor + EYES, ground.Z)
+	local eyes = Vector3.new(ground.X, feet + EYES, ground.Z)
 	-- Sight is checked from here, whatever the height of the figure's eyes.
-	local from = Vector3.new(ground.X, floor + GameConfig.View.StandEyeHeight, ground.Z)
+	local from = Vector3.new(ground.X, feet + GameConfig.View.StandEyeHeight, ground.Z)
 	local points = ConeShape.outline(ground, look.Unit, shape.angle, shape.range, function(direction)
 		local hit = Workspace:Raycast(from, direction * shape.range, params)
 		if hit then
@@ -178,7 +183,14 @@ local function update()
 			and character
 			and character:IsDescendantOf(Workspace)
 		then
-			draw(player, character)
+			draw(character, player:GetAttribute("VisionState"))
+		end
+	end
+	for character in standIns do
+		if character:IsDescendantOf(Workspace) then
+			draw(character, "Tunnel")
+		else
+			standIns[character] = nil
 		end
 	end
 	for index = usedWedges + 1, #wedges do
@@ -187,6 +199,11 @@ local function update()
 	for index = usedEdges + 1, #edges do
 		edges[index].Transparency = 1
 	end
+end
+
+-- Gives a cone to a character that is no player's, like ChaserLook.add.
+function VisionCone.add(character: Model)
+	standIns[character] = true
 end
 
 function VisionCone.start()
