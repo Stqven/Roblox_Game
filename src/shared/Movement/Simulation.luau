@@ -7,6 +7,7 @@
 -- GrabStartedAt and GrabReadyTime, on the clock of time(), are the Chaser's last swing and when the
 -- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
 -- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
+-- Stamina adds its own attributes, and a tired character can't run.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -14,6 +15,7 @@ local Actions = require(script.Parent.Actions)
 local Authority = require(script.Parent.Authority)
 local Speed = require(script.Parent.Speed)
 local SprintState = require(script.Parent.SprintState)
+local Stamina = require(script.Parent.Stamina)
 local Swing = require(script.Parent.Swing)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
@@ -177,10 +179,15 @@ local function step(player: Player, delta: number)
 	local role = (player:GetAttribute("Role") or "None") :: any
 	local status = (player:GetAttribute("Status") or "Lobby") :: any
 	local allowed = Actions.allowed(role, status)
+	Stamina.prepare(character, role)
+	local tired = Stamina.isTired(character)
 	local inputs = readInputs(player)
 	local override = Simulation.directionOverride
 	local move = (override and override(player)) or humanoid.MoveDirection
-	local running = allowed and not inputs.Blocked and Speed.isRunning(role, inputs.Sprint == true, move, look)
+	local running = allowed
+		and not tired
+		and not inputs.Blocked
+		and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
 	local state = Actions.decode(read(character, inputs), inputs, {
 		role = role,
@@ -214,14 +221,17 @@ local function step(player: Player, delta: number)
 	set(character, "GrabReadyTime", grabReadyTime)
 
 	-- Walking stays on for everyone; jumping only while actions are allowed.
-	humanoid.WalkSpeed = SprintState.step(player, character, humanoid, root, {
+	local speed, spending = SprintState.step(player, character, humanoid, root, {
 		role = role,
 		allowed = allowed,
 		running = running,
+		tired = tired,
 		quiet = Actions.has(state.held, "Quiet"),
 		move = move,
 		look = look,
 	})
+	humanoid.WalkSpeed = speed
+	Stamina.step(character, role, spending, now, Authority.STEP)
 	humanoid.JumpHeight = if allowed then GameConfig.Movement.JumpHeight else 0
 end
 

@@ -22,6 +22,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
 | `roles.project.json` | The role test place, with `tests/roles`: run it as a multiplayer test with 3 players, and again with 1. Never published |
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
+| `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
@@ -68,6 +69,9 @@ Each time you work:
 | Left mouse | | Grab. Throwing while holding is not built yet |
 | G | | Let go while holding (not built yet) |
 | Space | Jump | Jump |
+
+Sprinting uses stamina, shown by the bar at the bottom of the screen. When it runs out, you can sprint
+again once some of it has come back.
 
 They work only for a player who is Alive in a round with a role. Each round one player is the Chaser
 and the rest are Students, and everyone takes a turn.
@@ -135,6 +139,16 @@ It drives the characters itself and prints `PASS` and `FAIL` lines. Press Play f
 
 ```
 .tools/rojo build sprint.project.json --output build/sprint.rbxl
+```
+
+## Stamina test
+
+It drives one character itself and prints `PASS`, `FAIL` and `SKIPPED` lines. Press Play (1 player, a
+few minutes). The delay check is skipped unless the inbound and outbound minimum delay are set to
+75 ms each: run it again with them set, and set them back to 0 afterwards.
+
+```
+.tools/rojo build stamina.project.json --output build/stamina.rbxl
 ```
 
 ## Grab test
