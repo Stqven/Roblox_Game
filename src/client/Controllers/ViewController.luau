@@ -1,5 +1,6 @@
 -- The local player's first-person view. It moves the camera's position only, never its turning,
--- which the server reads as the way the player faces. It also shows the player's own arms and legs,
+-- which the server reads as the way the player faces. Only GrabEffects limits the turning, during
+-- the Chaser's swing. It also shows the player's own arms and legs,
 -- without the head and torso, and turns off the Backpack and, during a round, the Reset button.
 -- SprintFeel adds the bob and the wider view of a sprint.
 local Players = game:GetService("Players")

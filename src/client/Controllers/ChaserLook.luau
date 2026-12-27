@@ -72,6 +72,8 @@ type Look = {
 local looks: { [Model]: Look } = {}
 -- Characters that wear the look without being a player's, for the test place.
 local standIns: { [Model]: boolean } = {}
+-- How far a character's arms are reaching out for a grab, and how close together.
+local reaches: { [Model]: { amount: number, close: number } } = {}
 
 local function part(
 	parent: Instance,
@@ -153,6 +155,7 @@ end
 local function remove(character: Model, look: Look)
 	look.folder:Destroy()
 	looks[character] = nil
+	reaches[character] = nil
 	hideAvatar(character, false)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid and look.nameShown then
@@ -217,12 +220,19 @@ local function pose(character: Model, look: Look, own: boolean)
 	end
 	place(look.neck, CFrame.new(neck) * turn * CFrame.new(0, 0.1, 0), true)
 
+	local reach = reaches[character]
 	for _, limb in look.limbs do
 		local prefix = limb.prefix
 		local out = base.RightVector * limb.side * ARM_OUT
 		local shoulder = body * Vector3.new(limb.side * SHOULDER_SIDE, SHOULDER_HEIGHT, 0)
 		local upper = (direction(character, `{prefix}UpperArm`, `{prefix}LowerArm`) + out).Unit
 		local fore = (direction(character, `{prefix}LowerArm`, `{prefix}Hand`) + out / 2).Unit
+		if reach then
+			local inward = base.RightVector * -limb.side * reach.close * 0.15
+			local ahead = (base.LookVector - Vector3.yAxis * 0.45 + inward).Unit
+			upper = upper:Lerp(ahead, reach.amount).Unit
+			fore = fore:Lerp(ahead, reach.amount).Unit
+		end
 		local elbow = shoulder + upper * ARM_LENGTH
 		local wrist = elbow + fore * ARM_LENGTH
 		place(limb.upper, along(shoulder, elbow, base.LookVector), true)
@@ -270,6 +280,12 @@ local function update()
 		looks[character] = look
 		pose(character, look, own)
 	end
+end
+
+-- Reaches her arms forward: amount from 0, as they are, to 1, straight out. close brings the hands
+-- in: 0 is shoulder width, 1 is touching, more crosses them and less than 0 spreads them.
+function ChaserLook.setReach(character: Model, amount: number, close: number)
+	reaches[character] = if amount > 0 then { amount = math.min(amount, 1), close = close } else nil
 end
 
 -- Puts the look on a character that is no player's.
