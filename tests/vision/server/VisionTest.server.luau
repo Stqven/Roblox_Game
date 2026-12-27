@@ -274,7 +274,7 @@ end
 local function angles(chaser: Player, student: Player)
 	stand(chaser, -30, 40)
 	stand(student, -10, 40)
-	for _, case in { { "Tunnel", 24, 26 }, { "Noise", 36, 39 }, { "Full", 48, 52 } } do
+	for _, case in { { "Tunnel", 5, 7 }, { "Noise", 36, 39 }, { "Full", 48, 52 } } do
 		local state = case[1] :: string
 		Workspace:SetAttribute("ForceVision", state)
 		for index, degrees in { case[2] :: number, case[3] :: number } do
@@ -305,6 +305,89 @@ local function angles(chaser: Player, student: Player)
 	)
 end
 
+-- What each client draws of the cone, against the numbers the server spots with.
+local function cone(chaser: Player, student: Player, other: Player)
+	local shape = Vision.shape("Tunnel")
+	face(chaser, EAST)
+	stand(chaser, -30, 40)
+	stand(student, -10, 45.5)
+	stand(other, -50, 43)
+	look()
+	check("KAN-35 the Chaser sees no cone", question(chaser, "cone").parts == 0, "her own client draws none")
+	local width = 2 * shape.range * math.tan(math.rad(shape.angle / 2))
+	for _, player in { student, other } do
+		local seen = question(player, "cone")
+		local reach = seen.high.X - rootOf(chaser).Position.X
+		local across = seen.high.Z - seen.low.Z
+		check(
+			`KAN-35 {player.Name} sees it at full size`,
+			seen.parts > 0 and math.abs(reach - shape.range) < 0.6 and math.abs(across - width) < 0.6,
+			string.format("%d parts, %.2f long, %.2f wide", seen.parts, reach, across)
+		)
+	end
+	check("KAN-35 room beside it in the hallway", not VisionService.isSpotted(student), "5.5 studs to the side, 20 away")
+
+	face(chaser, NORTH)
+	stand(chaser, -18, 39)
+	look()
+	local params = RaycastParams.new()
+	params.IncludeInstances = { Workspace:FindFirstChild("Map") :: Instance }
+	local hit = Workspace:Raycast(rootOf(chaser).Position + Vector3.yAxis, Vector3.new(0, 0, -30), params)
+	local wall = if hit then hit.Position.Z else math.huge
+	local seen = question(student, "cone")
+	check(
+		"KAN-35 it stops at a wall",
+		seen.parts > 0 and seen.low.Z >= wall and seen.low.Z < wall + 0.5,
+		string.format("wall at %.2f, cone up to %.2f", wall, seen.low.Z)
+	)
+end
+
+-- Only the spotted Student's screen turns red.
+local function redScreen(chaser: Player, student: Player, other: Player)
+	face(chaser, EAST)
+	stand(chaser, -30, 40)
+	stand(other, -50, 43)
+	stand(student, -10, 45.5)
+	task.wait(1.6)
+	question(student, "redFrom")
+	question(other, "redFrom")
+	local before = question(student, "red").amount
+	local toldAt: number? = nil
+	VisionService.onSpotted(function(_, seen: Player)
+		if seen == student and not toldAt then
+			toldAt = Workspace:GetServerTimeNow()
+		end
+	end)
+	move(student, -10, 40)
+	waitFor(3, function()
+		return toldAt ~= nil
+	end)
+	task.wait(1)
+	local red, others = question(student, "red"), question(other, "red")
+	local took = if toldAt and red.since then red.since - toldAt else math.huge
+	check(
+		"KAN-35 the spotted Student turns red",
+		before == 0 and red.amount == 1 and took <= 0.3,
+		string.format("%.2f before, %.2f after, %.3f s after Spotted", before, red.amount, took)
+	)
+	check(
+		"KAN-35 no one else does",
+		others.amount == 0 and others.since == nil and question(chaser, "red").since == nil,
+		"the other Student and the Chaser stay clear"
+	)
+	move(student, -10, 45.5)
+	task.wait(1.8)
+	check("KAN-35 it fades out of sight", question(student, "red").amount == 0, "clear 1.8 s later")
+	move(student, -10, 40)
+	task.wait(1)
+	local again = question(student, "red").amount
+	PlayerState.setStatus(student, "Grabbed")
+	task.wait(0.4)
+	local grabbed = question(student, "red").amount
+	PlayerState.setStatus(student, "Alive")
+	check("KAN-35 it clears when they are caught", again == 1 and grabbed == 0, `{again}, then {grabbed}`)
+end
+
 local function walls(chaser: Player, student: Player)
 	local function try(name: string, cx: number, cz: number, sx: number, sz: number, yaw: number, wanted: boolean)
 		face(chaser, yaw)
@@ -327,7 +410,7 @@ local function walls(chaser: Player, student: Player)
 		)
 	end
 	try("AC2 through a wall", -18, 38, -18, 24, NORTH, false)
-	for _, case in { { "Tunnel", 59, 61 }, { "Noise", 59, 61 }, { "Full", 89, 91 } } do
+	for _, case in { { "Tunnel", 39, 41 }, { "Noise", 59, 61 }, { "Full", 89, 91 } } do
 		local state = case[1] :: string
 		Workspace:SetAttribute("ForceVision", state)
 		try(`AC2 {state} {case[2]} studs`, -65, 40, -65 + (case[2] :: number), 40, EAST, true)
@@ -447,6 +530,8 @@ local function cost(chaser: Player, students: { Player })
 		skip("AC5 server time", `needs 6 players, {#students + 1} here`)
 		return
 	end
+	-- Wide enough for all of them side by side.
+	Workspace:SetAttribute("ForceVision", "Noise")
 	local function measure(name: string, yaw: number, cx: number, cz: number, places: { { number } }, wanted: boolean)
 		face(chaser, yaw)
 		stand(chaser, cx, cz)
@@ -461,7 +546,7 @@ local function cost(chaser: Player, students: { Player })
 					rootOf(chaser).Position,
 					rootOf(chaser).CFrame.LookVector,
 					rootOf(student).Position,
-					Vision.shape("Tunnel")
+					Vision.shape("Noise")
 				)
 				if inView and VisionService.isSpotted(student) == wanted then
 					count += 1
@@ -503,6 +588,8 @@ local function cost(chaser: Player, students: { Player })
 		{ { -18, 28 }, { -20, 26 }, { -16, 26 }, { -21, 23 }, { -15, 23 } },
 		false
 	)
+	Workspace:SetAttribute("ForceVision", nil)
+	task.wait(0.3)
 end
 
 -- Puts the Chaser and a Student in the south hall, the Student in view, and waits to be spotted.
@@ -671,6 +758,8 @@ local function run()
 	protection(chaser, student)
 	stand(other, -50, 43)
 	angles(chaser, student)
+	cone(chaser, student, other)
+	redScreen(chaser, student, other)
 	walls(chaser, student)
 	tables(chaser, student)
 	blocking(chaser, student, other)

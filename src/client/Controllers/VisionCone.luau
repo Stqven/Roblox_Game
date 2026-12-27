@@ -1,0 +1,201 @@
+-- Shows everyone but the Chaser where she looks: one solid see-through cone from her eyes down to the
+-- floor, with bright edges. Its angle and range come from Shared/Vision, which the server spots
+-- Students with, so standing outside it is safe. Walls cut it short. It decides nothing.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local ConeShape = require(script.Parent.Parent.ConeShape)
+local ViewController = require(script.Parent.ViewController)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Vision = require(ReplicatedStorage.Shared.Vision)
+
+local VisionCone = {}
+
+local EYES = 6.9 -- studs above the floor, on the figure that ChaserLook draws
+local ABOVE_FLOOR = 0.08 -- studs
+local FLOOR_FILL, AIR_FILL, SIDE_FILL = 0.8, 0.86, 0.78 -- transparency
+local EDGE, EYE_EDGE = 0.16, 0.12 -- studs thick
+local THIN = 0.001 -- studs
+
+type Colours = { fill: Color3, edge: Color3 }
+-- By vision state. A wider edge goes with each colour, for players who can't tell them apart.
+local COLOURS: { [string]: Colours } = {
+	Tunnel = { fill = Color3.fromRGB(214, 180, 96), edge = Color3.fromRGB(255, 226, 140) },
+	Noise = { fill = Color3.fromRGB(214, 128, 60), edge = Color3.fromRGB(255, 170, 90) },
+	Full = { fill = Color3.fromRGB(200, 60, 50), edge = Color3.fromRGB(255, 110, 90) },
+}
+local EDGE_SCALE: { [string]: number } = { Tunnel = 1, Noise = 1.6, Full = 2.4 }
+
+local folder: Folder? = nil
+local wedges: { WedgePart } = {}
+local edges: { Part } = {}
+local usedWedges, usedEdges = 0, 0
+local rayParams: RaycastParams? = nil
+local rayMap: Instance? = nil
+
+local function dress(part: BasePart, name: string)
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Parent = folder
+end
+
+local function wedge(size: Vector3, frame: CFrame, transparency: number, colour: Color3)
+	usedWedges += 1
+	local part = wedges[usedWedges]
+	if not part then
+		part = Instance.new("WedgePart")
+		dress(part, "Fill")
+		wedges[usedWedges] = part
+	end
+	part.Size = size
+	part.CFrame = frame
+	part.Transparency = transparency
+	part.Color = colour
+end
+
+-- A flat triangle, from two wedges back to back.
+local function triangle(a: Vector3, b: Vector3, c: Vector3, transparency: number, colour: Color3)
+	local ab, ac, bc = (b - a).Magnitude, (c - a).Magnitude, (c - b).Magnitude
+	-- a ends up facing the longest side.
+	if ab > ac and ab > bc then
+		a, c = c, a
+	elseif ac > bc then
+		a, b = b, a
+	end
+	local across = (c - a):Cross(b - a)
+	if across.Magnitude < 0.001 then
+		return
+	end
+	local right = across.Unit
+	local back = (c - b).Unit
+	local up = back:Cross(right).Unit
+	local height = math.abs((b - a):Dot(up))
+	wedge(
+		Vector3.new(THIN, height, math.abs((b - a):Dot(back))),
+		CFrame.fromMatrix((a + b) / 2, right, up, back),
+		transparency,
+		colour
+	)
+	wedge(
+		Vector3.new(THIN, height, math.abs((c - a):Dot(back))),
+		CFrame.fromMatrix((a + c) / 2, -right, up, -back),
+		transparency,
+		colour
+	)
+end
+
+local function line(a: Vector3, b: Vector3, thickness: number, colour: Color3)
+	local length = (b - a).Magnitude
+	if length < 0.02 then
+		return
+	end
+	usedEdges += 1
+	local part = edges[usedEdges]
+	if not part then
+		part = Instance.new("Part")
+		dress(part, "Edge")
+		edges[usedEdges] = part
+	end
+	part.Size = Vector3.new(thickness, thickness, length)
+	part.CFrame = CFrame.lookAt((a + b) / 2, b)
+	part.Transparency = 0
+	part.Color = colour
+end
+
+-- The same walls the server checks sight against. Glass doesn't block it.
+local function wallParams(): RaycastParams?
+	local map = Workspace:FindFirstChild("Map")
+	if not map then
+		return nil
+	end
+	if not rayParams or rayMap ~= map then
+		local params = RaycastParams.new()
+		params.IncludeInstances = { map }
+		local windows = map:FindFirstChild("Windows")
+		params.ExcludeInstances = if windows then { windows } else {}
+		rayParams, rayMap = params, map
+	end
+	return rayParams
+end
+
+local function draw(player: Player, character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local params = wallParams()
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 or not params then
+		return
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if look.Magnitude < 0.01 then
+		return
+	end
+	local value = player:GetAttribute("VisionState")
+	local state = if Vision.isState(value) then value :: any else "Tunnel"
+	local shape = Vision.shape(state)
+	local colours, scale = COLOURS[state], EDGE_SCALE[state]
+
+	local floor = ViewController.floorHeight(humanoid, root)
+	local ground = Vector3.new(root.Position.X, floor + ABOVE_FLOOR, root.Position.Z)
+	local eyes = Vector3.new(ground.X, floor + EYES, ground.Z)
+	-- Sight is checked from here, whatever the height of the figure's eyes.
+	local from = Vector3.new(ground.X, floor + GameConfig.View.StandEyeHeight, ground.Z)
+	local points = ConeShape.outline(ground, look.Unit, shape.angle, shape.range, function(direction)
+		local hit = Workspace:Raycast(from, direction * shape.range, params)
+		if hit then
+			return hit.Distance, hit.Normal
+		end
+		return nil, nil
+	end)
+
+	for index = 2, #points do
+		local a, b = points[index - 1], points[index]
+		triangle(ground, a, b, FLOOR_FILL, colours.fill)
+		triangle(eyes, a, b, AIR_FILL, colours.fill)
+		line(a, b, EDGE * scale, colours.edge)
+	end
+	for _, point in { points[1], points[#points] } do
+		triangle(eyes, ground, point, SIDE_FILL, colours.fill)
+		line(ground, point, EDGE * scale, colours.edge)
+		line(eyes, point, EYE_EDGE * scale, colours.edge)
+	end
+end
+
+local function update()
+	usedWedges, usedEdges = 0, 0
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if
+			player ~= Players.LocalPlayer
+			and player:GetAttribute("Role") == "Chaser"
+			and player:GetAttribute("Status") == "Alive"
+			and character
+			and character:IsDescendantOf(Workspace)
+		then
+			draw(player, character)
+		end
+	end
+	for index = usedWedges + 1, #wedges do
+		wedges[index].Transparency = 1
+	end
+	for index = usedEdges + 1, #edges do
+		edges[index].Transparency = 1
+	end
+end
+
+function VisionCone.start()
+	local made = Instance.new("Folder")
+	made.Name = "VisionCone"
+	made.Parent = Workspace
+	folder = made
+	-- With the figure it comes from.
+	RunService:BindToRenderStep("VisionCone", Enum.RenderPriority.Camera.Value + 2, update)
+end
+
+return VisionCone
