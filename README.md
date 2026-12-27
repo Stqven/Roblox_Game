@@ -16,6 +16,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `map` (generated) | Workspace > Map |
 | `default.project.json` | Maps the folders above, plus the baseplate |
 | `gym.project.json` | The movement test gym, a local test place |
+| `school-kit.project.json` with `tests/school-kit` | The school style kit's test hallway, never published to the live game |
 | `body.project.json` | The first-person and body test place, on the gym map. Never published |
 | `controls.project.json` | The keyboard and mouse controls test place. Never published |
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
@@ -23,6 +24,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
+| `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `tasks.project.json` | The shared task test place, with `tests/tasks`: run it as a multiplayer test with 3 players, and again with 6. Never published |
@@ -41,6 +43,8 @@ This project uses Rojo with Git: Git owns the code. Rojo is a community tool tha
 
 There is no separate Dev game. Each person tests a local build in Studio. The only game on Roblox is the
 live one: never connect Rojo to it, or save or publish to it from Studio. Keep it private until release.
+The one exception to local testing is a separate private game that a person makes for the
+[school style kit](docs/school-kit.md) phone test. Never publish that test place to the live game.
 
 Once per person:
 
@@ -101,6 +105,18 @@ each sprint: how long to top speed and how far in the first 1.5 s.
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
 
+## School style kit
+
+The look and lamp sound of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
+person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
+
+```
+.tools/rojo build school-kit.project.json --output build/school-kit.rbxl && open build/school-kit.rbxl
+```
+
+To change it, edit `tools/kit/build_hallway.py` and run it again. Don't edit `tests/school-kit/map` by
+hand.
+
 ## Body, coin and controls tests
 
 Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:
@@ -145,6 +161,23 @@ tell a hit from a miss by ear is for people to judge.
 ```
 .tools/rojo build grab.project.json --output build/grab.rbxl
 ```
+
+## Vision test
+
+The server decides which Students the Chaser can see. The test moves the players and turns the
+Chaser's camera itself, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 players,
+and again with 6 for the server time check. It takes a few minutes.
+
+```
+.tools/rojo build vision.project.json --output build/vision.rbxl
+```
+
+In Studio only, set the `ForceVision` attribute on Workspace to `Tunnel`, `Noise` or `Full` to give
+the Chaser that vision. Clear it to go back to `Tunnel`.
+
+To record lag cases, set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
+75 ms each, play, and note each time a Student felt hidden but was seen. Set them back to 0
+afterwards.
 
 ## Changing the map
 
