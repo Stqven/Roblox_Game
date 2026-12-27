@@ -16,6 +16,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `map` (generated) | Workspace > Map |
 | `default.project.json` | Maps the folders above, plus the baseplate |
 | `gym.project.json` | The movement test gym, a local test place |
+| `school-kit.project.json` with `tests/school-kit` | The school style kit's test hallway, never published to the live game |
 | `body.project.json` | The first-person and body test place, on the gym map. Never published |
 | `controls.project.json` | The keyboard and mouse controls test place. Never published |
 | `coins.project.json` | Checks that a leaving player's coins are saved, with a stand-in data store. Never published |
@@ -40,6 +41,8 @@ This project uses Rojo with Git: Git owns the code. Rojo is a community tool tha
 
 There is no separate Dev game. Each person tests a local build in Studio. The only game on Roblox is the
 live one: never connect Rojo to it, or save or publish to it from Studio. Keep it private until release.
+The one exception to local testing is a separate private game that a person makes for the
+[school style kit](docs/school-kit.md) phone test. Never publish that test place to the live game.
 
 Once per person:
 
@@ -96,6 +99,18 @@ each sprint: how long to top speed and how far in the first 1.5 s.
 
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
+
+## School style kit
+
+The look and lamp sound of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
+person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
+
+```
+.tools/rojo build school-kit.project.json --output build/school-kit.rbxl && open build/school-kit.rbxl
+```
+
+To change it, edit `tools/kit/build_hallway.py` and run it again. Don't edit `tests/school-kit/map` by
+hand.
 
 ## Body, coin and controls tests
 
