@@ -22,7 +22,7 @@ Actions.contexts = table.freeze({
 		Grab = { Enum.KeyCode.MouseLeftButton },
 	},
 	HoldContext = {
-		Throw = { Enum.KeyCode.MouseLeftButton },
+		Throw = { Enum.KeyCode.MouseRightButton },
 		LetGo = { Enum.KeyCode.G },
 	},
 	GateContext = {
@@ -46,7 +46,7 @@ export type State = {
 	down: number, -- the keys that were down, whether or not they did anything
 	held: number,
 	pressed: number, -- what began this step
-	clickOwner: string, -- what the held mouse button belongs to: "None", "Grab", "Throw" or "Ignored"
+	clickOwner: string, -- what the held grab button belongs to: "None", "Grab" or "Ignored"
 	shiftOwner: string, -- what the held Shift belongs to: "None", "Slide", "Quiet" or "Ignored"
 	holdingSince: number, -- -1 while not holding
 }
@@ -72,13 +72,14 @@ local function with(set: number, name: string, on: boolean): number
 	return if on then bit32.bor(set, BITS[name]) else set
 end
 
--- Which keys are down, whether or not they do anything. Grab and Throw are the same physical button.
+-- Which keys are down, whether or not they do anything.
 local function downOf(inputs: { [string]: boolean }): number
 	local down = 0
 	down = with(down, "Sprint", inputs.Sprint == true)
 	down = with(down, "Slide", inputs.Slide == true)
 	down = with(down, "Interact", inputs.Interact == true)
-	down = with(down, "Grab", inputs.Grab == true or inputs.Throw == true)
+	down = with(down, "Grab", inputs.Grab == true)
+	down = with(down, "Throw", inputs.Throw == true)
 	down = with(down, "LetGo", inputs.LetGo == true)
 	return down
 end
@@ -106,23 +107,20 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 		elseif old.holdingSince >= 0 then old.holdingSince
 		else situation.now
 
-	-- Grab and Throw are the same physical button.
-	local click = inputs.Grab == true or inputs.Throw == true
+	-- The Chaser can throw or let go only a moment after a grab.
+	local canFinish = allowed
+		and chaser
+		and situation.holding
+		and situation.now - holdingSince >= GameConfig.Finisher.PressDelay
 
 	-- A press belongs to one action by how things stood when it began, until it is let go.
 	local clickOwner = old.clickOwner
-	if not click then
+	if not inputs.Grab then
 		clickOwner = "None"
 	elseif not allowed or not chaser then
 		clickOwner = "Ignored"
 	elseif not Actions.has(old.down, "Grab") then
-		if not situation.holding then
-			clickOwner = "Grab"
-		elseif situation.now - holdingSince >= GameConfig.Finisher.PressDelay then
-			clickOwner = "Throw"
-		else
-			clickOwner = "Ignored"
-		end
+		clickOwner = if situation.holding then "Ignored" else "Grab"
 	end
 
 	local shiftOwner = old.shiftOwner
@@ -145,13 +143,13 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 	held = with(held, "Slide", shiftOwner == "Slide")
 	held = with(held, "Quiet", shiftOwner == "Quiet")
 	held = with(held, "Interact", allowed and not chaser and inputs.Interact == true)
-	held = with(held, "Grab", clickOwner == "Grab" and inputs.Grab == true)
-	held = with(held, "Throw", clickOwner == "Throw" and inputs.Throw == true)
-	held = with(held, "LetGo", allowed and chaser and situation.holding and inputs.LetGo == true)
+	held = with(held, "Grab", clickOwner == "Grab")
+	held = with(held, "Throw", canFinish and inputs.Throw == true)
+	held = with(held, "LetGo", canFinish and inputs.LetGo == true)
 
 	-- A key that was already down, in the lobby for example, is not a new press.
 	local pressed = bit32.band(held, bit32.bnot(old.held))
-	for _, name in { "Sprint", "Slide", "Interact", "LetGo" } do
+	for _, name in { "Sprint", "Slide", "Interact", "Throw", "LetGo" } do
 		if Actions.has(old.down, name) then
 			pressed = bit32.band(pressed, bit32.bnot(BITS[name]))
 		end

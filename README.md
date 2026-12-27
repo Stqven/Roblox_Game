@@ -64,8 +64,9 @@ Each time you work:
 | Left Ctrl or C, while moving forward | Sprint | Sprint |
 | Left Shift | Slide (not built yet) | Slide while sprinting, otherwise quiet walk |
 | E | Interact (not built yet) | |
-| Left mouse | | Grab. Throwing while holding is not built yet |
-| G | | Let go while holding (not built yet) |
+| Left mouse | | Grab |
+| Right mouse | | Throw the Student she is holding |
+| G | | Let the Student go |
 | Space | Jump | Jump |
 
 They work only for a player who is Alive in a round with a role. Each round one player is the Chaser

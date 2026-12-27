@@ -171,21 +171,34 @@ local function step(player: Player, delta: number)
 	local swinging = Swing.isSwinging(grabStartedAt, now)
 	local aim = (character:GetAttribute("GrabAim") or 0) :: any
 	local maxTurn = math.rad(GameConfig.Grab.TurnLimit) * delta
-	local look = face(player, character, humanoid, root, delta, if swinging then aim else nil, maxTurn)
-
 	-- Read here and never from the client, so a modified client gains nothing.
 	local role = (player:GetAttribute("Role") or "None") :: any
 	local status = (player:GetAttribute("Status") or "Lobby") :: any
+	local holding = player:GetAttribute("Holding") == true
+	-- A held Student is carried: they neither turn nor walk by themselves.
+	local held = status == "Grabbed"
+	local look
+	if held then
+		humanoid.AutoRotate = false
+		look = root.CFrame.LookVector
+	else
+		look = face(player, character, humanoid, root, delta, if swinging then aim else nil, maxTurn)
+	end
+
 	local allowed = Actions.allowed(role, status)
 	local inputs = readInputs(player)
 	local override = Simulation.directionOverride
 	local move = (override and override(player)) or humanoid.MoveDirection
-	local running = allowed and not inputs.Blocked and Speed.isRunning(role, inputs.Sprint == true, move, look)
+	-- Nobody runs with a Student in their hands.
+	local running = allowed
+		and not holding
+		and not inputs.Blocked
+		and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
 	local state = Actions.decode(read(character, inputs), inputs, {
 		role = role,
 		status = status,
-		holding = player:GetAttribute("Holding") == true,
+		holding = holding,
 		running = running,
 		now = now,
 	})
@@ -198,7 +211,7 @@ local function step(player: Player, delta: number)
 		and Swing.canStart(now, grabReadyTime, {
 			role = role,
 			status = status,
-			holding = player:GetAttribute("Holding") == true,
+			holding = holding,
 			playing = round ~= nil and round:GetAttribute("State") == "Playing",
 		})
 	then
@@ -213,8 +226,7 @@ local function step(player: Player, delta: number)
 	set(character, "GrabStartedAt", grabStartedAt)
 	set(character, "GrabReadyTime", grabReadyTime)
 
-	-- Walking stays on for everyone; jumping only while actions are allowed.
-	humanoid.WalkSpeed = SprintState.step(player, character, humanoid, root, {
+	local speed = SprintState.step(player, character, humanoid, root, {
 		role = role,
 		allowed = allowed,
 		running = running,
@@ -222,7 +234,9 @@ local function step(player: Player, delta: number)
 		move = move,
 		look = look,
 	})
-	humanoid.JumpHeight = if allowed then GameConfig.Movement.JumpHeight else 0
+	-- Walking stays on for everyone but a held Student; jumping only while actions are allowed.
+	humanoid.WalkSpeed = if held then 0 else speed
+	humanoid.JumpHeight = if allowed and not holding then GameConfig.Movement.JumpHeight else 0
 end
 
 -- Call once on the server and once on each client.

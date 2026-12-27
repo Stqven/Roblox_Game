@@ -146,8 +146,14 @@ return table.freeze({
 
 	Finisher = table.freeze({
 		PressDelay = 0.4, -- s
-		AutoTime = 3, -- s, TEMPORARY
+		ReleaseTime = 10, -- s, SET. With no action, she lets go
 		Duration = 1.5, -- s
+		HeadStart = 2, -- s, SET. She can't walk after letting go
+		NoRegrabTime = 3, -- s, SET
+		HoldGap = 3.6, -- studs between the two bodies, TEMPORARY
+		WallRange = 10, -- studs, TEMPORARY
+		FloorPitch = 38, -- degrees, TEMPORARY. Looking down more than this throws at the floor
+		FaceFullTime = 3, -- s, TEMPORARY. Then her face is dimmed for the Student
 		SoundRadius = 50, -- studs
 		DarkTime = 0.5, -- s
 	}),
