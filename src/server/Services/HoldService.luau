@@ -144,21 +144,21 @@ local function finish(hold: Hold, outcome: Outcome)
 	separate(hold)
 
 	local chaser, student = hold.chaser, hold.student
+	-- Before Thrown is cleared, so that no screen takes the end of a throw for one that was called off.
+	-- False if the round ended first: then they are still in.
+	local out = outcome == "Caught" and RoundService.catchStudent(hold.roundId, student)
 	PlayerState.setHolding(chaser, false)
 	PlayerState.setHoldUntil(chaser, nil)
 	PlayerState.setHeldBy(student, nil)
 	PlayerState.setThrown(student, false)
 	PlayerState.setRootedUntil(chaser, 0)
 
-	if outcome == "Caught" then
-		if RoundService.catchStudent(hold.roundId, student) then
-			local character = hold.studentCharacter
-			if character then
-				character:Destroy()
-			end
-			return
+	if out then
+		local character = hold.studentCharacter
+		if character then
+			character:Destroy()
 		end
-		-- The round ended first, so they are still in.
+		return
 	end
 	if PlayerState.getStatus(student) == "Grabbed" then
 		PlayerState.setStatus(student, "Alive")

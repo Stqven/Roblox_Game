@@ -1,5 +1,6 @@
 -- Test only, built by hold.project.json and never published. Presses keys through the test bindings,
 -- tries to break free as a cheating Student would, and reports what this screen shows.
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,6 +19,17 @@ local ask = ReplicatedStorage:WaitForChild("HoldTestAsk") :: RemoteFunction
 local stages: { string } = {}
 ThrowEffects.observer = function(_student: Player, stage: string)
 	table.insert(stages, stage)
+	-- Nothing of the thrown body may push a player.
+	local body = Workspace:FindFirstChild("ThrownStudent")
+	for _, part in if body then body:GetDescendants() else {} do
+		if
+			part:IsA("BasePart")
+			and part.CanCollide
+			and PhysicsService:CollisionGroupsAreCollidable(part.CollisionGroup, "Default")
+		then
+			table.insert(stages, `{part.Name} meets players`)
+		end
+	end
 end
 
 local held: number? = nil -- the yaw the camera is kept at

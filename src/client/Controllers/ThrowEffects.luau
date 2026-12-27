@@ -28,6 +28,8 @@ local WIND_BACK, WIND_WHIP = 0.2, 0.08 -- s
 local WIND_TWIST, WIND_PULL, WIND_LIFT = math.rad(40), 0.4, 0.4 -- radians, studs, studs
 local LAND_TIMEOUT = 1.2 -- s of flight, after which it counts as landed
 local LIMP_TIME, BREAK_TIME = 1.3, 0.45 -- s, so it is gone 1.75 s after landing
+local SITTING_HEIGHT = 1.7 -- studs from the floor to the middle of the chest, below which it is down
+local STOPPED_SPEED = 8 -- studs/s
 local STALE = 2 -- s, a throw heard of later than this isn't shown
 local WALL_ROOM = 0.6 -- studs kept between the camera, or the body, and a wall
 local SCHOOL_CAMERA_HEIGHT = 8 -- studs
@@ -47,6 +49,7 @@ type Show = {
 	thrown: boolean,
 	thrownAt: number,
 	landedAt: number?,
+	slumped: boolean, -- landed against the wall
 	torsoAt: Vector3,
 	wasThrown: boolean, -- whether the Student's Thrown attribute has been seen
 }
@@ -218,6 +221,7 @@ end
 
 local function land(show: Show, at: Vector3, onWall: boolean)
 	show.landedAt = os.clock()
+	show.slumped = onWall
 	if onWall then
 		Ragdoll.slump(show.ragdoll, show.started.direction)
 	else
@@ -235,18 +239,33 @@ local function follow(show: Show)
 	if moved.Magnitude > 0.01 then
 		local hit = mapRay(show.torsoAt, moved)
 		if hit then
-			Ragdoll.shift(show.ragdoll, hit.Position + hit.Normal * WALL_ROOM - torso.Position)
+			-- Straight back out of the wall, so that it can still slide down it.
+			local out = (torso.Position - hit.Position):Dot(hit.Normal)
+			if out < WALL_ROOM then
+				Ragdoll.shift(show.ragdoll, hit.Normal * (WALL_ROOM - out))
+			end
 		end
 	end
 	show.torsoAt = torso.Position
+	local low = torso.Position.Y < show.stand.Position.Y + SITTING_HEIGHT
 	if show.landedAt then
+		local wall = if show.slumped then mapRay(torso.Position, ahead * 4) else nil
+		if wall then
+			Ragdoll.lean(show.ragdoll, ahead, wall.Distance)
+		end
+		if low then
+			Ragdoll.sit(show.ragdoll)
+		end
 		return
 	end
 	local flown = os.clock() - show.thrownAt
-	local hit = mapRay(torso.Position, ahead * 1.3)
+	local onWall = show.started.surface == "Wall"
+	-- Its feet or hands may stop it a little short of the wall.
+	local stopped = onWall and flown > 0.1 and torso.AssemblyLinearVelocity:Dot(ahead) < STOPPED_SPEED
+	local hit = mapRay(torso.Position, ahead * (if stopped then 3 else 1.3))
 	if hit then
-		land(show, hit.Position, show.started.surface == "Wall")
-	elseif flown > 0.25 and torso.Position.Y < show.stand.Position.Y + 1.2 or flown > LAND_TIMEOUT then
+		land(show, hit.Position, onWall)
+	elseif flown > 0.25 and low or flown > LAND_TIMEOUT then
 		land(show, torso.Position, false)
 	end
 end
@@ -282,6 +301,7 @@ local function begin(student: Player, chaser: Player, started: Throw.Started)
 		thrown = false,
 		thrownAt = 0,
 		landedAt = nil,
+		slumped = false,
 		torsoAt = position,
 		wasThrown = false,
 	}
@@ -298,7 +318,7 @@ local function advance(show: Show)
 	local elapsed = now - show.begunAt
 	if show.student:GetAttribute("Thrown") then
 		show.wasThrown = true
-	elseif show.wasThrown and show.student.Character == show.character and show.character.Parent then
+	elseif show.wasThrown and show.student.Parent and show.student:GetAttribute("Status") ~= "Spectating" then
 		-- The round ended before the catch counted.
 		remove(show)
 		if show.student == Players.LocalPlayer then

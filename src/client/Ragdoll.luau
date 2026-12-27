@@ -1,6 +1,7 @@
 -- A limp copy of a Student, on this client only. An unseen body of simple shapes is joined so that it
 -- only bends the way a body does, and the avatar's own parts are worn over it. It is a picture: the
 -- real character takes no part in it, so nothing here can decide a catch.
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Ragdoll = {}
@@ -10,6 +11,9 @@ local FLOOR_SIZE = Vector3.new(80, 2, 80)
 export type Ragdoll = { model: Model, parts: { [string]: Part }, middle: Vector3 }
 
 local GROUP = "Thrown" -- registered by BodyService: it meets the map and itself, and no character
+local WORN_GROUP = "ThrownLook" -- also from BodyService. It meets nothing
+local BACK_ROOM = 0.7 -- studs from the wall to the middle of the chest
+local FOOT_SLIP = 25 -- studs/s^2 for the whole body, on each foot
 local JOINED = 2.9 -- studs up from the floor, about the middle of the body
 
 type Spec = { any }
@@ -89,6 +93,16 @@ local function ignore(a: BasePart, b: BasePart)
 	rule.Parent = a
 end
 
+-- Only this client has the body, so there is nothing to predict. With prediction on, every correction
+-- from the server would put it back to where it was a moment ago.
+local function leaveOut(model: Model)
+	for _, instance in model:GetDescendants() do
+		if instance:IsA("BasePart") or instance:IsA("Constraint") then
+			RunService:SetPredictionMode(instance, Enum.PredictionMode.Off)
+		end
+	end
+end
+
 -- Dresses the simple body in copies of the avatar's parts.
 local function dress(model: Model, parts: { [string]: Part }, character: Model)
 	character.Archivable = true
@@ -111,7 +125,10 @@ local function dress(model: Model, parts: { [string]: Part }, character: Model)
 	local function wear(part: BasePart, on: BasePart, offset: CFrame)
 		part.Anchored = false
 		part.Massless = true
+		-- The Humanoid turns the torso's collisions back on, so the group is what keeps it from
+		-- pushing players.
 		part.CanCollide = false
+		part.CollisionGroup = WORN_GROUP
 		part.CanTouch = false
 		part.CanQuery = false
 		part.CFrame = on.CFrame * offset
@@ -192,6 +209,7 @@ function Ragdoll.new(character: Model, stand: CFrame): Ragdoll
 	floor.Parent = model
 	dress(model, parts, character)
 	model.Parent = Workspace
+	leaveOut(model)
 	return { model = model, parts = parts, middle = Vector3.new(0, JOINED, 0) }
 end
 
@@ -243,6 +261,7 @@ function Ragdoll.throw(ragdoll: Ragdoll, stand: CFrame, velocity: Vector3, spin:
 		ignore(parts.LowerTorso, parts[side .. "UpperArm"])
 		ignore(parts.UpperTorso, parts[side .. "UpperLeg"])
 	end
+	leaveOut(ragdoll.model)
 	local middle = stand * ragdoll.middle
 	for _, part in parts do
 		part.CanCollide = true
@@ -271,7 +290,8 @@ function Ragdoll.slump(ragdoll: Ragdoll, aim: Vector3)
 		mass += part:GetMass()
 		part.AssemblyAngularVelocity *= 0.15
 		if string.find(name, "Leg") then
-			part.AssemblyLinearVelocity = aim * (if string.find(name, "Lower") then -11 else -6)
+			-- Up a little too, so that the feet leave the floor and it can't stay standing.
+			part.AssemblyLinearVelocity = aim * (if string.find(name, "Lower") then -18 else -9) + Vector3.new(0, 6, 0)
 		else
 			local falling = math.min(part.AssemblyLinearVelocity.Y, 0)
 			part.AssemblyLinearVelocity = Vector3.new(aim.X * 3, falling * 0.3, aim.Z * 3)
@@ -293,6 +313,20 @@ function Ragdoll.slump(ragdoll: Ragdoll, aim: Vector3)
 		align.Responsiveness = 25
 		align.Parent = parts[name]
 	end
+	-- Its feet slip out from under it, or it would stay standing against the wall.
+	for _, name in { "LeftLowerLeg", "RightLowerLeg" } do
+		local leg = parts[name]
+		leg.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 100)
+		local foot = Instance.new("Attachment")
+		foot.Position = Vector3.new(0, -leg.Size.Y / 2, 0)
+		foot.Parent = leg
+		local slip = Instance.new("VectorForce")
+		slip.Name = "Slip"
+		slip.Attachment0 = foot
+		slip.RelativeTo = Enum.ActuatorRelativeTo.World
+		slip.Force = -aim * mass * FOOT_SLIP
+		slip.Parent = leg
+	end
 	local against = Instance.new("Attachment")
 	against.Parent = parts.UpperTorso
 	local push = Instance.new("VectorForce")
@@ -301,6 +335,29 @@ function Ragdoll.slump(ragdoll: Ragdoll, aim: Vector3)
 	push.ApplyAtCenterOfMass = true
 	push.Force = aim * mass * 25
 	push.Parent = parts.UpperTorso
+	leaveOut(ragdoll.model)
+end
+
+-- Keeps its back near the wall, which is gap studs ahead of its chest, while the feet slip.
+function Ragdoll.lean(ragdoll: Ragdoll, aim: Vector3, gap: number)
+	local speed = math.clamp((gap - BACK_ROOM) * 12, -4, 10)
+	for _, name in { "UpperTorso", "LowerTorso" } do
+		local part = ragdoll.parts[name]
+		local now = part.AssemblyLinearVelocity
+		part.AssemblyLinearVelocity = now + aim * (speed - now:Dot(aim))
+	end
+end
+
+-- Once it is down, its feet stop slipping, or it would slide away from the wall.
+function Ragdoll.sit(ragdoll: Ragdoll)
+	for _, name in { "LeftLowerLeg", "RightLowerLeg" } do
+		local leg = ragdoll.parts[name]
+		local slip = leg:FindFirstChild("Slip")
+		if slip then
+			slip:Destroy()
+			leg.CustomPhysicalProperties = PhysicalProperties.new(0.7, 1, 0, 100, 100)
+		end
+	end
 end
 
 -- Moves the whole body, and takes out its speed the other way.
