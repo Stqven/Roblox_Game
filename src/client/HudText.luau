@@ -18,6 +18,7 @@ return table.freeze({
 	NoRoleThisRound = "No role this round",
 	NoRoleYet = "No role yet",
 	StudentsLeft = "Students left: {count}",
+	Tasks = "Tasks: {done} / {total}",
 
 	-- The card shown when a round gives a player a role.
 	RoleCardTitle = table.freeze({

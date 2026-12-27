@@ -40,6 +40,8 @@ Remotes.list = table.freeze({
 			needsRound = true,
 		},
 	},
+	-- The round id and every task's place. Only Students are sent a list with anything in it.
+	TaskPlaces = { unreliable = false },
 }) :: { [string]: Definition }
 
 -- Yields until the server has created the remote.

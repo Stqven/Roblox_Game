@@ -18,6 +18,7 @@ local RoundService = require(script.Parent.Services.RoundService)
 local RoundState = require(script.Parent.Services.RoundState)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
 local SpawnService = require(script.Parent.Services.SpawnService)
+local TaskService = require(script.Parent.Services.TaskService)
 
 BodyService.start()
 InputService.start()
@@ -31,4 +32,6 @@ DataService.start()
 -- that SpawnService reads them.
 RoleService.start()
 SpawnService.start()
+-- After spawning, which sets every status that the task count reads.
+TaskService.start()
 RoundService.start()
