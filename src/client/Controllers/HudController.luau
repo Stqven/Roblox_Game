@@ -231,6 +231,10 @@ local function run()
 	bar.BackgroundColor3 = Color3.fromRGB(20, 16, 14)
 	bar.BorderSizePixel = 0
 	bar.Visible = false
+	-- So the drained part still shows where the Chaser's mask puts black behind it.
+	local barOutline = Instance.new("UIStroke")
+	barOutline.Color = Color3.fromRGB(130, 120, 110)
+	barOutline.Parent = bar
 	local barLimit = Instance.new("UISizeConstraint")
 	barLimit.MinSize = Vector2.new(120, 10)
 	barLimit.MaxSize = Vector2.new(320, 24)
