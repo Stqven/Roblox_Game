@@ -7,6 +7,8 @@
 -- string so that both arrive together.
 -- Holding, also on Player, is whether the Chaser has a Student in her hands. Nothing sets it true
 -- yet, and nothing frees a "Grabbed" Student before the round ends.
+-- VisionState, also on Player, is how much that player sees as the Chaser: Tunnel until something
+-- sets it otherwise. VisionService checks sight with it.
 -- Attributes used by predicted movement live on the character and are written only by the movement
 -- simulation. Never mix them with these.
 local Players = game:GetService("Players")
@@ -48,11 +50,20 @@ function PlayerState.setGrabResult(player: Player, result: string)
 	player:SetAttribute("GrabResult", result)
 end
 
+function PlayerState.getVision(player: Player): PlayerTypes.VisionState
+	return (player:GetAttribute("VisionState") or "Tunnel") :: any
+end
+
+function PlayerState.setVision(player: Player, state: PlayerTypes.VisionState)
+	player:SetAttribute("VisionState", state)
+end
+
 -- Publishes the starting values without replacing any that are already set.
 local function onPlayerAdded(player: Player)
 	PlayerState.setRole(player, PlayerState.getRole(player))
 	PlayerState.setStatus(player, PlayerState.getStatus(player))
 	PlayerState.setHolding(player, PlayerState.getHolding(player))
+	PlayerState.setVision(player, PlayerState.getVision(player))
 end
 
 function PlayerState.start()

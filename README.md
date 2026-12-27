@@ -23,6 +23,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `roles.project.json` | The role test place, with `tests/roles`: run it as a multiplayer test with 3 players, and again with 1. Never published |
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
+| `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `tasks.project.json` | The shared task test place, with `tests/tasks`: run it as a multiplayer test with 3 players, and again with 6. Never published |
@@ -147,6 +148,23 @@ tell a hit from a miss by ear is for people to judge.
 ```
 .tools/rojo build grab.project.json --output build/grab.rbxl
 ```
+
+## Vision test
+
+The server decides which Students the Chaser can see. The test moves the players and turns the
+Chaser's camera itself, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 players,
+and again with 6 for the server time check. It takes a few minutes.
+
+```
+.tools/rojo build vision.project.json --output build/vision.rbxl
+```
+
+In Studio only, set the `ForceVision` attribute on Workspace to `Tunnel`, `Noise` or `Full` to give
+the Chaser that vision. Clear it to go back to `Tunnel`.
+
+To record lag cases, set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
+75 ms each, play, and note each time a Student felt hidden but was seen. Set them back to 0
+afterwards.
 
 ## Changing the map
 
