@@ -37,6 +37,7 @@ local rayParams: RaycastParams? = nil
 -- Characters that are no player's, given a cone by add.
 local standIns: { [Model]: boolean } = {}
 local rayMap: Instance? = nil
+local floorParams = RaycastParams.new()
 
 local function dress(part: BasePart, name: string)
 	part.Name = name
@@ -124,6 +125,9 @@ local function wallParams(): RaycastParams?
 		local windows = map:FindFirstChild("Windows")
 		params.ExcludeInstances = if windows then { windows } else {}
 		rayParams, rayMap = params, map
+		-- The ground floor of the school is the Baseplate, outside the map.
+		local baseplate = Workspace:FindFirstChild("Baseplate")
+		floorParams.IncludeInstances = if baseplate then { map, baseplate } else { map }
 	end
 	return rayParams
 end
@@ -145,7 +149,7 @@ local function draw(character: Model, value: any)
 
 	local feet = ViewController.floorHeight(humanoid, root)
 	-- The real floor, so that the cone stays on it during a jump.
-	local below = Workspace:Raycast(root.Position, Vector3.new(0, -FLOOR_SEARCH, 0), params)
+	local below = Workspace:Raycast(root.Position, Vector3.new(0, -FLOOR_SEARCH, 0), floorParams)
 	local floor = if below then below.Position.Y else feet
 	local ground = Vector3.new(root.Position.X, floor + ABOVE_FLOOR, root.Position.Z)
 	local eyes = Vector3.new(ground.X, feet + EYES, ground.Z)

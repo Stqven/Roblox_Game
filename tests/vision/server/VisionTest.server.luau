@@ -315,7 +315,8 @@ local function cone(chaser: Player, student: Player, other: Player)
 	look()
 	check("KAN-35 the Chaser sees no cone", question(chaser, "cone").parts == 0, "her own client draws none")
 	local down = RaycastParams.new()
-	down.IncludeInstances = { Workspace:FindFirstChild("Map") :: Instance }
+	down.IncludeInstances =
+		{ Workspace:FindFirstChild("Map") :: Instance, Workspace:FindFirstChild("Baseplate") :: Instance }
 	local below = Workspace:Raycast(rootOf(chaser).Position, Vector3.new(0, -30, 0), down)
 	local floor = if below then below.Position.Y else math.huge
 	local width = 2 * shape.range * math.tan(math.rad(shape.angle / 2))
