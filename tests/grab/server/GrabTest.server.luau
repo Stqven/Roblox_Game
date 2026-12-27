@@ -365,11 +365,7 @@ local function sprintStops(chaser: Player, student: Player)
 	local after = afterGrab[student]
 	check(
 		"being grabbed stops the sprint",
-		before == 1
-			and outcome == "Hit"
-			and after ~= nil
-			and after.gain == 0
-			and after.speed == GameConfig.Student.WalkSpeed,
+		before == 1 and outcome == "Hit" and after ~= nil and after.gain == 0 and after.speed == 0, -- a held Student cannot walk
 		`gain {before} before, then {after and after.gain} at speed {after and after.speed}, {outcome}`
 	)
 	question(student, "sprint", false)

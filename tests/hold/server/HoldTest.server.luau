@@ -189,9 +189,12 @@ end
 
 -- Walks her, and turns her view, and says whether both work.
 local function hasControl(name: string, chaser: Player)
-	waitFor(GameConfig.Finisher.HeadStart + 1.5, function()
-		return (free(chaser))
+	-- The head start runs on time(), which falls behind real time while the server is busy.
+	local since, sinceReal = time(), os.clock()
+	waitFor(30, function()
+		return free(chaser) or time() - since > GameConfig.Finisher.HeadStart + 1.5
 	end)
+	local waited = string.format("waited %.2f s, %.2f s in real time", time() - since, os.clock() - sinceReal)
 	stand(chaser, -20, 39)
 	face(chaser, EAST)
 	local from = rootOf(chaser).Position
@@ -206,7 +209,7 @@ local function hasControl(name: string, chaser: Player)
 	check(
 		`AC6 {name}`,
 		ok and walked > 3 and off < 3 and view.type == "Custom" and not view.hint,
-		string.format("%s, walked %.1f, view off by %.0f, camera %s", why, walked, off, view.type)
+		string.format("%s, %s, walked %.1f, view off by %.0f, camera %s", waited, why, walked, off, view.type)
 	)
 end
 
