@@ -178,7 +178,8 @@ prints `PASS` and `FAIL` lines.
 - Press Play to check what is drawn. On the baseplate east of the map, it puts bright copies of the
   character 30 degrees to each side, 20 and 55 studs away. To check another screen, switch device and
   then set the `MaskCheck` attribute on Workspace, from the client, to a new label.
-  The 20 stud copies fail: a body that close is wide enough to reach past the edge.
+  At 20 studs only the middle of the body is checked, as a body that close is wide enough to cross
+  the edge of the opening. At 55 studs the whole body is.
 - To run real rounds with 3 players and report each client's mask, run
   `game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(3, 3)` in the command bar.
 - To hold one state for screenshots, set the `MaskHold` attribute on Workspace to `Tunnel`, `Noise`

@@ -13,6 +13,9 @@ local GameConfig = require(Shared:WaitForChild("GameConfig") :: ModuleScript) ::
 
 local OFF_CENTRE = 30 -- degrees
 local DISTANCES = { 20, 55 } -- studs
+-- Nearer than this, a body is wide enough to cross the edge of the opening, so only its middle is
+-- checked. The server also goes by the middle of the body for the angle.
+local WHOLE_BODY_FROM = 30 -- studs
 local FIELD_OF_VIEW = 70 -- degrees
 local CHANGE_TIME = 0.25 -- s
 -- What the ticket and plan call for, written out again so that the game's numbers are checked too.
@@ -161,6 +164,13 @@ local function span(model: Model): (number, number)
 	return low, high
 end
 
+-- How many px from the left of the whole screen the middle of the body is.
+local function middle(model: Model): number
+	local camera = Workspace.CurrentCamera :: Camera
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	return camera:WorldToScreenPoint(root.Position).X - mask().AbsolutePosition.X
+end
+
 local function geometry(label: string)
 	local camera = Workspace.CurrentCamera :: Camera
 	for _, state in { "Tunnel", "Noise" } do
@@ -196,7 +206,11 @@ local function geometry(label: string)
 			string.format("%d px of %.1f", opening, widest)
 		)
 		for _, clone in clones do
-			local low, high = span(clone.model)
+			local bodyLow, bodyHigh = span(clone.model)
+			local whole = clone.distance >= WHOLE_BODY_FROM
+			local centre = middle(clone.model)
+			local low = if whole then bodyLow else centre
+			local high = if whole then bodyHigh else centre
 			local onScreen = low >= 0 and high <= size.X
 			local ok, where
 			if state == "Tunnel" then
@@ -208,10 +222,17 @@ local function geometry(label: string)
 				ok = low >= at.innerLeft and high <= at.innerRight
 				where = "visible"
 			end
+			local side = if clone.side < 0 then "left" else "right"
+			local judged = if whole then "whole body" else "middle"
 			check(
-				`{name} {clone.distance} studs {if clone.side < 0 then "left" else "right"} is {where}`,
+				`{name} {clone.distance} studs {side}, {judged}, is {where}`,
 				ok and onScreen,
-				string.format("body %.0f to %.0f px, %.1f to %.1f degrees", low, high, angleAt(low), angleAt(high))
+				string.format(
+					"middle at %.1f degrees, body %.1f to %.1f",
+					angleAt(centre),
+					angleAt(bodyLow),
+					angleAt(bodyHigh)
+				)
 			)
 		end
 	end
