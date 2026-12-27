@@ -72,8 +72,8 @@ type Look = {
 local looks: { [Model]: Look } = {}
 -- Characters that wear the look without being a player's, for the test place.
 local standIns: { [Model]: boolean } = {}
--- How far a character's arms are reaching out for a grab, and how close together.
-local reaches: { [Model]: { amount: number, close: number } } = {}
+-- How far a character is reaching out for a grab, how far in, and with both arms or only the right.
+local reaches: { [Model]: { amount: number, close: number, both: boolean } } = {}
 
 local function part(
 	parent: Instance,
@@ -227,7 +227,7 @@ local function pose(character: Model, look: Look, own: boolean)
 		local shoulder = body * Vector3.new(limb.side * SHOULDER_SIDE, SHOULDER_HEIGHT, 0)
 		local upper = (direction(character, `{prefix}UpperArm`, `{prefix}LowerArm`) + out).Unit
 		local fore = (direction(character, `{prefix}LowerArm`, `{prefix}Hand`) + out / 2).Unit
-		if reach then
+		if reach and (reach.both or limb.side == 1) then
 			local inward = base.RightVector * -limb.side * reach.close * 0.15
 			local ahead = (base.LookVector - Vector3.yAxis * 0.45 + inward).Unit
 			upper = upper:Lerp(ahead, reach.amount).Unit
@@ -282,10 +282,11 @@ local function update()
 	end
 end
 
--- Reaches her arms forward: amount from 0, as they are, to 1, straight out. close brings the hands
--- in: 0 is shoulder width, 1 is touching, more crosses them and less than 0 spreads them.
-function ChaserLook.setReach(character: Model, amount: number, close: number)
-	reaches[character] = if amount > 0 then { amount = math.min(amount, 1), close = close } else nil
+-- Reaches her right arm, or both, forward: amount from 0, as they are, to 1, straight out. close
+-- brings a hand in: 0 is straight ahead of its shoulder, 1 is her middle, more is past it and less
+-- than 0 is outward.
+function ChaserLook.setReach(character: Model, amount: number, close: number, both: boolean)
+	reaches[character] = if amount > 0 then { amount = math.min(amount, 1), close = close, both = both } else nil
 end
 
 -- Puts the look on a character that is no player's.
