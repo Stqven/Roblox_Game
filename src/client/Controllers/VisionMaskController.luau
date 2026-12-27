@@ -87,15 +87,18 @@ local function run()
 	-- She counts as in the round before her character for it has loaded, so the mask waits for one
 	-- that SpawnService has placed for this round. Until then she still stands in the lobby.
 	local round = ReplicatedStorage:WaitForChild("RoundState")
-	local placedRound: unknown = nil
-	local function isPlaced(): boolean
+	local placed = false
+	local function isInAndPlaced(): boolean
 		local roundId = round:GetAttribute("RoundId")
 		local character = player.Character
-		if character and roundId ~= nil and character:GetAttribute("SpawnRound") == roundId then
-			placedRound = roundId
+		if player:GetAttribute("Role") ~= "Chaser" or player:GetAttribute("Status") ~= "Alive" then
+			placed = false
+		elseif character and roundId ~= nil and character:GetAttribute("SpawnRound") == roundId then
+			placed = true
 		end
-		-- Remembered, so that a new character later in the round doesn't uncover her view.
-		return roundId ~= nil and placedRound == roundId
+		-- Remembered while she is in, so that neither a new character later in the round nor Results,
+		-- when RoundId is 0 again, uncovers her view.
+		return placed
 	end
 
 	-- The state being shown, or nil while the mask is off.
@@ -106,12 +109,7 @@ local function run()
 
 	RunService.PreRender:Connect(function(deltaTime: number)
 		local camera = Workspace.CurrentCamera
-		if
-			not camera
-			or player:GetAttribute("Role") ~= "Chaser"
-			or player:GetAttribute("Status") ~= "Alive"
-			or not isPlaced()
-		then
+		if not isInAndPlaced() or not camera then
 			shown = nil
 			gui.Enabled = false
 			return
