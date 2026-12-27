@@ -11,7 +11,9 @@ local TextChatService = game:GetService("TextChatService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 local HudText = require(script.Parent.Parent.HudText)
+local StaminaBar = require(script.Parent.Parent.StaminaBar)
 
 local HudController = {}
 
@@ -194,11 +196,13 @@ local function run()
 	local result, setResult = newRow("Result", 4, top)
 	local rows = { status, roleRow, studentsLeft, result }
 
-	-- Empty places for later tickets, clear of chat, the player list and the touch controls.
+	-- Places for the stamina bar and later tickets, clear of chat, the player list and the touch controls.
 	-- Tasks: left middle.
 	newFrame("TasksSlot", gui, Vector2.new(0, 0.5), UDim2.fromScale(0.01, 0.5), UDim2.fromScale(0.2, 0.24))
 	-- Stamina: bottom centre, above the coins.
-	newFrame("StaminaSlot", gui, Vector2.new(0.5, 1), UDim2.fromScale(0.5, 0.91), UDim2.fromScale(0.25, 0.04))
+	local staminaSlot =
+		newFrame("StaminaSlot", gui, Vector2.new(0.5, 1), UDim2.fromScale(0.5, 0.91), UDim2.fromScale(0.25, 0.04))
+	local drawStamina = StaminaBar.new(staminaSlot)
 	-- Minimap: right middle.
 	newFrame("MinimapSlot", gui, Vector2.new(1, 0.5), UDim2.fromScale(0.99, 0.5), UDim2.fromScale(0.18, 0.24))
 
@@ -252,9 +256,11 @@ local function run()
 		local state = (round:GetAttribute("State") or "") :: string
 		local role = player:GetAttribute("Role")
 		local chasing = role == "Chaser"
+		local playerStatus = player:GetAttribute("Status")
+		drawStamina(player.Character, Actions.allowed((role or "None") :: any, (playerStatus or "Lobby") :: any))
 
 		setStatus(statusText(round, state))
-		setRole(roleText(role, player:GetAttribute("Status"), state))
+		setRole(roleText(role, playerStatus, state))
 		local left = (round:GetAttribute("StudentsLeft") or 0) :: number
 		setStudentsLeft(if chasing and state == "Playing" then fill(HudText.StudentsLeft, "count", left) else "")
 		setResult(if state == "Results" then resultText(round) else "")

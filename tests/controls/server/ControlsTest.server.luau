@@ -201,6 +201,15 @@ local function typing(player: Player)
 	directions[player] = nil
 end
 
+-- A change of role fills the stamina bar, so that a long list of cases can't run it out.
+local function refill(player: Player)
+	local role = PlayerState.getRole(player)
+	PlayerState.setRole(player, "None")
+	task.wait(0.1)
+	PlayerState.setRole(player, role)
+	task.wait(0.5)
+end
+
 local function sprinting(player: Player)
 	local directionsToTry: { { any } } = {
 		{ "W", FORWARD, true },
@@ -215,6 +224,7 @@ local function sprinting(player: Player)
 		local name, move, runs = case[1], case[2], case[3]
 		local wanted = if runs then GameConfig.Student.SprintSpeed else GameConfig.Student.WalkSpeed
 		for _, keyFirst in { false, true } do
+			refill(player)
 			if keyFirst then
 				fire(player, { Sprint = true })
 				directions[player] = move
@@ -229,6 +239,7 @@ local function sprinting(player: Player)
 		end
 	end
 
+	refill(player)
 	directions[player] = FORWARD
 	fire(player, { Sprint = true })
 	task.wait(BUILD)

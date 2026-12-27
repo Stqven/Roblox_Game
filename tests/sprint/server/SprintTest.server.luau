@@ -105,6 +105,11 @@ end
 
 local function place(player: Player, x: number, z: number, yaw: number)
 	ask:InvokeClient(player, "face", yaw)
+	-- A change of role fills the stamina bar, so that no run starts short of it.
+	local role = PlayerState.getRole(player)
+	PlayerState.setRole(player, "None")
+	task.wait(0.1)
+	PlayerState.setRole(player, role)
 	local character = player.Character :: Model
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart
 	character:PivotTo(CFrame.new(x, root.Position.Y, z) * CFrame.Angles(0, math.rad(yaw), 0))
@@ -481,7 +486,7 @@ local function cause(server: { any }, client: any, upTo: number): (string, strin
 		if (mine.position - theirs.position).Magnitude > 0.05 then
 			return "ENGINE", `positions part at step {k} with every value the same`
 		end
-		for _, key in { "actions", "gain", "walk", "sharp", "blocked" } do
+		for _, key in { "actions", "gain", "walk", "sharp", "blocked", "stamina", "tired" } do
 			local a, b = mine[key], theirs[key]
 			local differs = if type(a) == "number" then math.abs(a - b) > 1e-4 else a ~= b
 			if differs then
