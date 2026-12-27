@@ -5,7 +5,8 @@
 -- sets made by Actions and read with Actions.has. A press is set for one step only, so a system that
 -- acts on one must run in the simulation too. SprintState adds the build-up of speed.
 -- GrabStartedAt and GrabReadyTime, on the clock of time(), are the Chaser's last swing and when the
--- next may start. -1 and 0 before there is one.
+-- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
+-- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -79,8 +80,9 @@ local function turnTo(root: BasePart, yaw: number)
 	end
 end
 
--- Turns the body to where the view faces, so that the server agrees about where a player looks,
--- by at most maxTurn radians if given. Returns the direction the body faces.
+-- Turns the body to where the view faces, so that the server agrees about where a player looks.
+-- With an aim, a swing's last yaw, it goes from there by at most maxTurn radians instead. Returns the
+-- direction the body is turned to.
 -- Roblox's own turning is switched off by InputService.
 local function face(
 	player: Player,
@@ -88,7 +90,8 @@ local function face(
 	humanoid: Humanoid,
 	root: BasePart,
 	delta: number,
-	maxTurn: number?
+	aim: number?,
+	maxTurn: number
 ): Vector3
 	humanoid.AutoRotate = false
 	local viewYaw = Authority.viewYaw(player)
@@ -97,9 +100,8 @@ local function face(
 	if not yaw or yaw ~= yaw or math.abs(yaw) == math.huge then
 		return root.CFrame.LookVector
 	end
-	if maxTurn then
-		local now = yawOf(root.CFrame)
-		yaw = now + math.clamp(between(yaw, now), -maxTurn, maxTurn)
+	if aim then
+		yaw = aim + math.clamp(between(yaw, aim), -maxTurn, maxTurn)
 	end
 	turnTo(root, yaw)
 	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
@@ -165,9 +167,11 @@ local function step(player: Player, delta: number)
 	local now = time()
 	local grabStartedAt = (character:GetAttribute("GrabStartedAt") or -1) :: any
 	local grabReadyTime = (character:GetAttribute("GrabReadyTime") or 0) :: any
-	-- A swing can't be spun round: the body turns slowly until it is over.
-	local maxTurn = if Swing.isSwinging(grabStartedAt, now) then math.rad(GameConfig.Grab.TurnLimit) * delta else nil
-	local look = face(player, character, humanoid, root, delta, maxTurn)
+	-- A swing can't be spun round: its aim turns slowly until it is over.
+	local swinging = Swing.isSwinging(grabStartedAt, now)
+	local aim = (character:GetAttribute("GrabAim") or 0) :: any
+	local maxTurn = math.rad(GameConfig.Grab.TurnLimit) * delta
+	local look = face(player, character, humanoid, root, delta, if swinging then aim else nil, maxTurn)
 
 	-- Read here and never from the client, so a modified client gains nothing.
 	local role = (player:GetAttribute("Role") or "None") :: any
@@ -200,7 +204,12 @@ local function step(player: Player, delta: number)
 	then
 		grabStartedAt = now
 		grabReadyTime = now + GameConfig.Grab.Cooldown
+		swinging = true
 	end
+	if swinging then
+		aim = math.atan2(-look.X, -look.Z)
+	end
+	set(character, "GrabAim", aim)
 	set(character, "GrabStartedAt", grabStartedAt)
 	set(character, "GrabReadyTime", grabReadyTime)
 

@@ -78,7 +78,10 @@ local function findTarget(chaser: Player, root: BasePart, now: number): Player?
 			table.insert(candidates, { id = player.UserId, position = other.Position })
 		end
 	end
-	local chosen = GrabRules.choose(root.Position, root.CFrame.LookVector, candidates, GrabService.isClear)
+	-- The swing's own aim: the body lags behind it.
+	local aim = (chaser.Character :: Model):GetAttribute("GrabAim") :: any
+	local look = Vector3.new(-math.sin(aim), 0, -math.cos(aim))
+	local chosen = GrabRules.choose(root.Position, look, candidates, GrabService.isClear)
 	return if chosen then byId[chosen.id] else nil
 end
 

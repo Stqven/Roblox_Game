@@ -14,6 +14,9 @@ local ask = ReplicatedStorage:WaitForChild("GrabTestAsk") :: RemoteFunction
 
 -- The camera is held at this yaw while set.
 local held: number? = nil
+-- The yaw to hold as soon as this client's own next swing starts.
+local nextHeld: number? = nil
+local lastStart: any = nil
 local effects: { string } = {}
 GrabEffects.observer = function(_chaser: Player, effect: string)
 	table.insert(effects, effect)
@@ -87,6 +90,9 @@ local function answer(question: string, value: any): any
 		for _ = 1, 5 do
 			RunService.PreRender:Wait()
 		end
+	elseif question == "faceInSwing" then
+		lastStart = player.Character and player.Character:GetAttribute("GrabStartedAt")
+		nextHeld = value
 	elseif question == "press" then
 		press()
 	elseif question == "spam" then
@@ -112,6 +118,9 @@ ask.OnClientInvoke = answer
 -- After GrabEffects, so that a held camera is not slowed: the server's limit is tested by itself.
 RunService:BindToRenderStep("GrabTest", Enum.RenderPriority.Camera.Value + 3, function()
 	local camera = Workspace.CurrentCamera
+	if nextHeld and player.Character and player.Character:GetAttribute("GrabStartedAt") ~= lastStart then
+		held, nextHeld = nextHeld, nil
+	end
 	if held and camera then
 		camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(0, held, 0)
 	end

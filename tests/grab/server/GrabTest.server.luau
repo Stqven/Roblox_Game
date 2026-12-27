@@ -120,8 +120,16 @@ local turnedMost: { [Player]: number } = {}
 local grabbedSteps: { [Player]: number } = {}
 local afterGrab: { [Player]: { gain: number, speed: number } } = {}
 
+-- Whether the server has seen a player's grab button down since this was cleared.
+local arrived: { [Player]: boolean } = {}
+
 RunService:BindToAnimation(function()
 	for player, list in starts do
+		local context = player:FindFirstChild("ChaserContext")
+		local action = context and context:FindFirstChild("Grab")
+		if action and (action :: InputAction):GetState() == true then
+			arrived[player] = true
+		end
 		local value = startedAt(player)
 		if value >= 0 and value ~= list[#list] then
 			table.insert(list, value)
@@ -194,15 +202,47 @@ local function face(player: Player, yaw: number)
 	end)
 end
 
+-- Presses grab until a swing starts, as a player would. Now and then, mostly while a window freezes,
+-- the engine never delivers a press to the server. A press that arrives and starts nothing is a
+-- fault. False if no swing starts.
+local lost, refused = 0, 0
+local function pressUntilSwing(chaser: Player, last: number): boolean
+	for _ = 1, 4 do
+		local finished = false
+		arrived[chaser] = nil
+		task.spawn(function()
+			question(chaser, "press")
+			finished = true
+		end)
+		if waitFor(1, function()
+			return startedAt(chaser) ~= last
+		end) then
+			return true
+		end
+		waitFor(5, function()
+			return finished
+		end)
+		if arrived[chaser] then
+			refused += 1
+		else
+			lost += 1
+		end
+		-- What the lost press showed on its own screen.
+		for player in readyPlayers do
+			if player.Parent then
+				question(player, "effects")
+			end
+		end
+	end
+	return false
+end
+
 -- Presses grab, and calls during this long after the swing starts. Returns "Hit", "Miss" or "none",
 -- and waits out the cooldown.
 local function swing(chaser: Player, delay: number?, during: (() -> ())?): string
 	local before = chaser:GetAttribute("GrabResult")
 	local last = startedAt(chaser)
-	task.spawn(question, chaser, "press")
-	if not waitFor(3, function()
-		return startedAt(chaser) ~= last
-	end) then
+	if not pressUntilSwing(chaser, last) then
 		return "none"
 	end
 	if during then
@@ -351,14 +391,14 @@ local function spam(chaser: Player, name: string)
 	)
 end
 
-local function turning(chaser: Player)
+local function turning(chaser: Player, student: Player)
 	stand(chaser, -20, 39)
 	face(chaser, NORTH)
 	turnedMost[chaser] = 0
 	turnedFrom[chaser] = yawOf(rootOf(chaser).CFrame)
-	swing(chaser, 0, function()
-		task.spawn(question, chaser, "face", SOUTH)
-	end)
+	-- Its own client turns the view as the swing starts, so no message is waited for.
+	question(chaser, "faceInSwing", SOUTH)
+	swing(chaser)
 	turnedFrom[chaser] = nil
 	local most = turnedMost[chaser]
 	local allowed = GameConfig.Grab.TurnLimit * (GameConfig.Grab.WindUp + GameConfig.Grab.ActiveTime)
@@ -370,6 +410,20 @@ local function turning(chaser: Player)
 	)
 	local after = degreesApart(yawOf(rootOf(chaser).CFrame), SOUTH)
 	check("and follows the view after it", after < 3, string.format("%.1f degrees off", after))
+
+	-- A Student this far round is caught only by an aim that turns at the full limit, and one further
+	-- round never is.
+	local where = rootOf(chaser).Position
+	for _, case in { { 80, "Hit" }, { 130, "Miss" } } do
+		local yaw = -math.rad(case[1])
+		revive(student)
+		stand(student, where.X - 6 * math.sin(yaw), where.Z - 6 * math.cos(yaw))
+		face(chaser, NORTH)
+		question(chaser, "faceInSwing", yaw)
+		local outcome = swing(chaser)
+		check(`turning {case[1]} degrees during a swing`, outcome == case[2], outcome)
+	end
+	revive(student)
 
 	question(chaser, "face", nil)
 	local turned = question(chaser, "flick", math.pi)
@@ -418,10 +472,14 @@ local function twoStudents(chaser: Player, near: Player, far: Player)
 	stand(near, -30, 39)
 	stand(far, -14, 39)
 	starts[far] = nil
+	readyPlayers[far] = nil
+	local gone = false
 	outcome = swing(chaser, 0.1, function()
-		far:Kick("GrabTest: leaving during a swing")
+		-- Kick can take over a second to land.
+		far:Destroy()
+		gone = far.Parent == nil
 	end)
-	check("target leaves in the swing", outcome == "Miss", outcome)
+	check("target leaves in the swing", gone and outcome == "Miss", `{outcome}, gone at once {gone}`)
 end
 
 local function run()
@@ -487,7 +545,7 @@ local function run()
 	end
 	effects(chaser, student)
 	sprintStops(chaser, student)
-	turning(chaser)
+	turning(chaser, student)
 	roundEnds(chaser, student)
 	finish()
 	if other then
@@ -497,6 +555,7 @@ local function run()
 	else
 		skip("two in reach and a target leaving", "needs a multiplayer test with 3 players")
 	end
+	check("every press that arrives counts", refused == 0, `{refused} arrived and did nothing, {lost} never arrived`)
 	say("PEOPLE AC4: stand facing away from a Chaser and name hit or miss by sound, 10 tries")
 end
 
