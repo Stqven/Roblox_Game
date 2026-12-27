@@ -45,6 +45,9 @@
       }
     },
     "ReplicatedStorage": {
+      "HoldBot": {
+        "$path": "tests/hold/shared/HoldBot.luau"
+      },
       "Shared": {
         "$path": "src/shared"
       }

@@ -10,6 +10,9 @@ local controllers = script.Parent.Parent:WaitForChild("Client"):WaitForChild("Co
 local InputController = require(controllers:WaitForChild("InputController") :: ModuleScript) :: any
 local ThrowEffects = require(controllers:WaitForChild("ThrowEffects") :: ModuleScript) :: any
 
+local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
+HoldBot.start()
+
 local ask = ReplicatedStorage:WaitForChild("HoldTestAsk") :: RemoteFunction
 
 local stages: { string } = {}

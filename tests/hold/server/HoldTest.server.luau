@@ -8,8 +8,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
-local Movement = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Movement")
-local Simulation = require(Movement:WaitForChild("Simulation") :: ModuleScript) :: any
+local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
@@ -36,6 +35,8 @@ local function check(name: string, ok: boolean, detail: string)
 	say(`{if ok then "PASS" else "FAIL"} {name}: {detail}`)
 end
 
+HoldBot.start()
+
 -- Before anything yields, so no round starts until the test asks for one.
 Workspace:SetAttribute("RoundMinPlayers", HELD)
 Workspace:SetAttribute("RoundSpeed", 60)
@@ -52,9 +53,8 @@ ready.OnServerEvent:Connect(function(player)
 	readyPlayers[player] = true
 end)
 
-local directions: { [Player]: Vector3 } = {}
-Simulation.directionOverride = function(player: Player): Vector3?
-	return directions[player]
+local function walk(player: Player, way: Vector3?)
+	player:SetAttribute("TestWalk", way)
 end
 
 local function question(player: Player, name: string, value: any?): any
@@ -195,9 +195,9 @@ local function hasControl(name: string, chaser: Player)
 	stand(chaser, -20, 39)
 	face(chaser, EAST)
 	local from = rootOf(chaser).Position
-	directions[chaser] = Vector3.new(1, 0, 0)
+	walk(chaser, Vector3.new(1, 0, 0))
 	task.wait(0.8)
-	directions[chaser] = nil
+	walk(chaser, nil)
 	local walked = (rootOf(chaser).Position - from).Magnitude
 	face(chaser, NORTH)
 	local off = degreesApart(yawOf(rootOf(chaser).CFrame), NORTH)
@@ -247,11 +247,11 @@ local function carrying(chaser: Player, student: Player, third: Player)
 	check("she is shown her keys", question(chaser, "view").hint == true, tostring(question(chaser, "view").hintText))
 
 	local from = rootOf(chaser).Position
-	directions[chaser] = Vector3.new(1, 0, 0)
+	walk(chaser, Vector3.new(1, 0, 0))
 	task.spawn(question, chaser, "face", EAST)
 	local gaps = question(third, "gap", { chaser.UserId, student.UserId })
 	local least, most, turned, through = watch(chaser, student, 1)
-	directions[chaser] = nil
+	walk(chaser, nil)
 	local walked = (rootOf(chaser).Position - from).Magnitude
 	check(
 		"AC5 walks with them in front",
@@ -296,18 +296,22 @@ local function walls(chaser: Player, student: Player)
 	stand(student, -18, 34.5)
 	face(chaser, NORTH)
 	check("grabbed beside a wall", grab(chaser, student), PlayerState.getStatus(student))
-	directions[chaser] = Vector3.new(0, 0, -1)
+	-- Until they are at arm's length.
+	task.wait(GameConfig.View.FaceTurnTime + 0.4)
+	walk(chaser, Vector3.new(0, 0, -1))
 	local _, most, _, through = watch(chaser, student, 1.5)
-	directions[chaser] = Vector3.new(1, 0, 0)
+	walk(chaser, Vector3.new(1, 0, 0))
 	local _, slid, _, more = watch(chaser, student, 1)
-	directions[chaser] = nil
+	walk(chaser, nil)
 	check(
 		"AC5 never through a wall",
 		through == 0 and more == 0 and most < 4 and slid < 4 and rootOf(student).Position.Z > 31,
 		string.format(
-			"walls between %d and %d times, Student at z %.1f, she at %.1f",
+			"walls between %d and %d times, gap up to %.2f and %.2f, Student at z %.1f, she at %.1f",
 			through,
 			more,
+			most,
+			slid,
 			rootOf(student).Position.Z,
 			rootOf(chaser).Position.Z
 		)
@@ -333,14 +337,14 @@ local function lettingGo(chaser: Player, student: Player)
 	local at = os.clock()
 	check("AC3 she lets go", letGo and PlayerState.getStatus(student) == "Alive", PlayerState.getStatus(student))
 	local from = rootOf(chaser).Position
-	directions[chaser] = Vector3.new(-1, 0, 0)
+	walk(chaser, Vector3.new(-1, 0, 0))
 	while os.clock() - at < GameConfig.Finisher.HeadStart - 0.15 do
 		RunService.Heartbeat:Wait()
 	end
 	local moved = (rootOf(chaser).Position - from).Magnitude
 	check("2 s head start", moved < 0.3, string.format("she moved %.2f", moved))
 	task.wait(0.5)
-	directions[chaser] = nil
+	walk(chaser, nil)
 	check("and then she walks", (rootOf(chaser).Position - from).Magnitude > 1, "0.35 s after it")
 	-- A swing inside the 3 s, then one after it.
 	stand(chaser, -20, 39)

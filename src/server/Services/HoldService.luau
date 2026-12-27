@@ -36,11 +36,14 @@ type Hold = {
 	student: Player,
 	roundId: number,
 	startedAt: number, -- on the clock of time()
+	endsAt: number, -- when it runs out
 	chaserCharacter: Model?,
 	studentCharacter: Model?,
 	-- What she has asked for since the last frame.
 	wants: "Throw" | "LetGo" | nil,
 	thrownAt: number?,
+	-- endsAt and thrownAt are real time, on the clock of Workspace:GetServerTimeNow(). time() runs slow
+	-- on a busy server, and a hold should not last longer for it.
 	weld: Weld?,
 	from: CFrame?, -- where the Student was grabbed, from her
 	gap: number,
@@ -77,6 +80,7 @@ local function onHit(chaser: Player, student: Player)
 		student = student,
 		roundId = RoundState.getId(),
 		startedAt = time(),
+		endsAt = Workspace:GetServerTimeNow() + GameConfig.Finisher.ReleaseTime,
 		chaserCharacter = chaser.Character,
 		studentCharacter = student.Character,
 		gap = GameConfig.Finisher.HoldGap,
@@ -109,7 +113,7 @@ local function join(hold: Hold, chaserRoot: BasePart, studentRoot: BasePart)
 	weld.C0 = from
 	weld.Parent = studentRoot
 	hold.weld = weld
-	PlayerState.setHoldUntil(hold.chaser, Workspace:GetServerTimeNow() + GameConfig.Finisher.ReleaseTime)
+	PlayerState.setHoldUntil(hold.chaser, hold.endsAt)
 end
 
 local function separate(hold: Hold)
@@ -144,6 +148,7 @@ local function finish(hold: Hold, outcome: Outcome)
 	PlayerState.setHoldUntil(chaser, nil)
 	PlayerState.setHeldBy(student, nil)
 	PlayerState.setThrown(student, false)
+	PlayerState.setRootedUntil(chaser, 0)
 
 	if outcome == "Caught" then
 		if RoundService.catchStudent(hold.roundId, student) then
@@ -189,9 +194,9 @@ local function carry(hold: Hold, chaserRoot: BasePart, delta: number)
 end
 
 local function throw(hold: Hold, chaserRoot: BasePart, studentRoot: BasePart)
-	hold.thrownAt = time()
+	hold.thrownAt = Workspace:GetServerTimeNow()
 	PlayerState.setHoldUntil(hold.chaser, nil)
-	-- She stands still for as long as it takes. HoldService ends that with the hold.
+	-- She stands still for as long as it takes, until finish frees her.
 	PlayerState.setRootedUntil(hold.chaser, time() + GameConfig.Finisher.Duration)
 	PlayerState.setThrown(hold.student, true)
 
@@ -232,14 +237,14 @@ local function update(hold: Hold, delta: number)
 	end
 	carry(hold, chaserRoot, delta)
 
-	local now = time()
+	local now = Workspace:GetServerTimeNow()
 	local wants = hold.wants
 	hold.wants = nil
 	if hold.thrownAt then
 		if now - hold.thrownAt >= GameConfig.Finisher.Duration then
 			finish(hold, "Caught")
 		end
-	elseif wants == "LetGo" or now - hold.startedAt >= GameConfig.Finisher.ReleaseTime then
+	elseif wants == "LetGo" or now >= hold.endsAt then
 		finish(hold, "LetGo")
 	elseif wants == "Throw" then
 		throw(hold, chaserRoot, studentRoot)
