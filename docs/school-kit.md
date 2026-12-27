@@ -75,7 +75,7 @@ exception to the README's rule about testing locally.
    card, and that the yellow marker shows. Every number is small and dim: check them without zooming. Walk the hall: check that you can always see where to go.
 4. With the sound on, walk the hall, also with headphones: check that the lamps hum quietly, that a
    dipping lamp ticks as it dips, that the dead ones are silent and that your footsteps are clearly
-   louder than all of it. Nobody has heard these two sounds in the game yet.
+   louder than all of it. The hum was turned down after a first listen on a computer.
 5. Close other apps, set a fixed graphics level, tap Measure and leave it still for about 4 minutes.
    Screenshot the result and note the phone model and graphics level.
 

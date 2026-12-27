@@ -9,6 +9,7 @@ ConfigCheck.run(GameConfig)
 
 local BodyService = require(script.Parent.Services.BodyService)
 local DataService = require(script.Parent.Services.DataService)
+local GrabService = require(script.Parent.Services.GrabService)
 local InputService = require(script.Parent.Services.InputService)
 local PlayerState = require(script.Parent.Services.PlayerState)
 local RateLimiter = require(script.Parent.RateLimiter)
@@ -18,6 +19,7 @@ local RoundService = require(script.Parent.Services.RoundService)
 local RoundState = require(script.Parent.Services.RoundState)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
 local SpawnService = require(script.Parent.Services.SpawnService)
+local TaskService = require(script.Parent.Services.TaskService)
 
 BodyService.start()
 InputService.start()
@@ -27,8 +29,11 @@ RoundState.start()
 RateLimiter.start()
 RemoteGuard.start()
 DataService.start()
+GrabService.start()
 -- Round systems start in the order they register. Roles come first and are set without yielding, so
 -- that SpawnService reads them.
 RoleService.start()
 SpawnService.start()
+-- After spawning, which sets every status that the task count reads.
+TaskService.start()
 RoundService.start()
