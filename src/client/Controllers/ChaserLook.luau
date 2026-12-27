@@ -72,6 +72,8 @@ type Look = {
 local looks: { [Model]: Look } = {}
 -- Characters that wear the look without being a player's, for the test place.
 local standIns: { [Model]: boolean } = {}
+-- How dark a character's head is, from 0 to 1.
+local dims: { [Model]: number } = {}
 -- How far a character is reaching out for a grab, how far in, and with both arms or only the right.
 local reaches: { [Model]: { amount: number, close: number, both: boolean } } = {}
 
@@ -156,6 +158,7 @@ local function remove(character: Model, look: Look)
 	look.folder:Destroy()
 	looks[character] = nil
 	reaches[character] = nil
+	dims[character] = nil
 	hideAvatar(character, false)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid and look.nameShown then
@@ -217,6 +220,10 @@ local function pose(character: Model, look: Look, own: boolean)
 	local head = CFrame.new(neck) * turn * CFrame.new(0, HEAD_UP, -0.05)
 	for index, entry in HEAD do
 		place(look.head[index], head * CFrame.new(entry[3]), true)
+		local colour = (entry[2] :: Color3):Lerp(Color3.new(), dims[character] or 0)
+		if look.head[index].Color ~= colour then
+			look.head[index].Color = colour
+		end
 	end
 	place(look.neck, CFrame.new(neck) * turn * CFrame.new(0, 0.1, 0), true)
 
@@ -287,6 +294,11 @@ end
 -- than 0 is outward.
 function ChaserLook.setReach(character: Model, amount: number, close: number, both: boolean)
 	reaches[character] = if amount > 0 then { amount = math.min(amount, 1), close = close, both = both } else nil
+end
+
+-- Darkens her head on this screen: 0 is as it is, 1 is black.
+function ChaserLook.setDim(character: Model, amount: number)
+	dims[character] = if amount > 0 then math.min(amount, 1) else nil
 end
 
 -- Puts the look on a character that is no player's.

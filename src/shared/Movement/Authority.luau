@@ -35,6 +35,18 @@ function Authority.viewYaw(player: Player): number?
 	return math.atan2(-right.Z, right.X)
 end
 
+-- How far the player's view looks up, in radians, less than 0 looking down, or nil if unknown. From
+-- the client too.
+function Authority.viewPitch(player: Player): number?
+	local camera = player:GetCameraState() :: any
+	local frame = camera and camera.CFrame
+	if typeof(frame) ~= "CFrame" then
+		return nil
+	end
+	local pitch = math.asin(math.clamp(frame.LookVector.Y, -1, 1))
+	return if pitch == pitch then pitch else nil
+end
+
 -- Runs step for each simulated player, 60 times a second, inside the engine's simulation.
 function Authority.bind(step: Step)
 	local failed = false

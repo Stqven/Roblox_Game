@@ -5,8 +5,9 @@
 -- Workspace:GetServerTimeNow(). GrabService sets it at each swing. The HUD draws it.
 -- GrabResult, also on Player, is how her last swing ended: its number then "Hit" or "Miss", as one
 -- string so that both arrive together.
--- Holding, also on Player, is whether the Chaser has a Student in her hands. Nothing sets it true
--- yet, and nothing frees a "Grabbed" Student before the round ends.
+-- Holding, HoldUntil and RootedUntil, also on the Chaser's Player, and HeldBy and Thrown on the
+-- Student's, describe a hold. HoldService sets them. RootedUntil is on the clock of time(), and she
+-- can't walk before it.
 -- VisionState, also on Player, is how much that player sees as the Chaser: Tunnel until something
 -- sets it otherwise. VisionService checks sight with it.
 -- Attributes used by predicted movement live on the character and are written only by the movement
@@ -40,6 +41,22 @@ end
 
 function PlayerState.setHolding(player: Player, holding: boolean)
 	player:SetAttribute("Holding", holding)
+end
+
+function PlayerState.setHoldUntil(player: Player, untilTime: number?)
+	player:SetAttribute("HoldUntil", untilTime)
+end
+
+function PlayerState.setRootedUntil(player: Player, untilTime: number)
+	player:SetAttribute("RootedUntil", untilTime)
+end
+
+function PlayerState.setHeldBy(player: Player, userId: number?)
+	player:SetAttribute("HeldBy", userId)
+end
+
+function PlayerState.setThrown(player: Player, thrown: boolean)
+	player:SetAttribute("Thrown", thrown)
 end
 
 function PlayerState.setGrabReadyAt(player: Player, readyAt: number)

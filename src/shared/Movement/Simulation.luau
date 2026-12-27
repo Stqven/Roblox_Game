@@ -98,6 +98,11 @@ local function face(
 	local yaw = spawnYaw(character, root, viewYaw, delta) or viewYaw
 	-- NaN is the one value that does not equal itself.
 	if not yaw or yaw ~= yaw or math.abs(yaw) == math.huge then
+		if aim then
+			-- A view that goes missing in a swing doesn't free the aim.
+			turnTo(root, aim)
+			return Vector3.new(-math.sin(aim), 0, -math.cos(aim))
+		end
 		return root.CFrame.LookVector
 	end
 	if aim then
@@ -189,9 +194,12 @@ local function step(player: Player, delta: number)
 	local inputs = readInputs(player)
 	local override = Simulation.directionOverride
 	local move = (override and override(player)) or humanoid.MoveDirection
+	-- For a moment after letting go, and while throwing, the Chaser can only look round.
+	local rooted = now < ((player:GetAttribute("RootedUntil") or 0) :: any)
 	-- Nobody runs with a Student in their hands.
 	local running = allowed
 		and not holding
+		and not rooted
 		and not inputs.Blocked
 		and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
@@ -234,9 +242,9 @@ local function step(player: Player, delta: number)
 		move = move,
 		look = look,
 	})
-	-- Walking stays on for everyone but a held Student; jumping only while actions are allowed.
-	humanoid.WalkSpeed = if held then 0 else speed
-	humanoid.JumpHeight = if allowed and not holding then GameConfig.Movement.JumpHeight else 0
+	-- Outside a round walking stays on, but jumping doesn't.
+	humanoid.WalkSpeed = if held or rooted then 0 else speed
+	humanoid.JumpHeight = if allowed and not holding and not rooted then GameConfig.Movement.JumpHeight else 0
 end
 
 -- Call once on the server and once on each client.

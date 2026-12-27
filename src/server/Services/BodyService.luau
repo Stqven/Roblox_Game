@@ -26,6 +26,7 @@ local BodyService = {}
 local COLLIDER_NAME = "BodyCollider"
 local COLLIDER_GROUP = "BodyCollider"
 local MAP_GROUP = "Map"
+local THROWN_GROUP = "Thrown" -- the limp copies that clients make of a thrown Student
 -- The parts of an R6 or R15 character that can collide.
 local BODY_PARTS = { "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "Head" }
 
@@ -194,6 +195,9 @@ function BodyService.start()
 	PhysicsService:RegisterCollisionGroup(COLLIDER_GROUP)
 	PhysicsService:RegisterCollisionGroup(MAP_GROUP)
 	PhysicsService:CollisionGroupSetCollidable(COLLIDER_GROUP, "Default", false)
+	PhysicsService:RegisterCollisionGroup(THROWN_GROUP)
+	PhysicsService:CollisionGroupSetCollidable(THROWN_GROUP, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(THROWN_GROUP, COLLIDER_GROUP, false)
 
 	local map = Workspace:FindFirstChild("Map")
 	if map then

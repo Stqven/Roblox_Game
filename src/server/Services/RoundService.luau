@@ -116,6 +116,22 @@ function RoundService.endRound(roundId: number, reason: string): boolean
 	return true
 end
 
+-- Takes a grabbed Student out of the round. Returns whether it did: not once the round or its time is
+-- over, and only the first time. It must never yield.
+function RoundService.catchStudent(roundId: number, student: Player): boolean
+	if
+		RoundState.getState() ~= "Playing"
+		or roundId ~= RoundState.getId()
+		or timeIsUp()
+		or PlayerState.getRole(student) ~= "Student"
+		or PlayerState.getStatus(student) ~= "Grabbed"
+	then
+		return false
+	end
+	PlayerState.setStatus(student, "Spectating")
+	return true
+end
+
 -- A system registered during a round joins from the next one.
 function RoundService.register(name: string, start: Callback, cleanup: Callback, holdsPlaying: boolean?)
 	for _, system in systems do

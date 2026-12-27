@@ -262,6 +262,8 @@ end
 
 local function revive(player: Player)
 	PlayerState.setStatus(player, "Alive")
+	-- HoldService drops a hold whose Student is no longer Grabbed.
+	task.wait(0.2)
 	grabbedSteps[player] = nil
 	afterGrab[player] = nil
 end

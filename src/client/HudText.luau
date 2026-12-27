@@ -23,6 +23,10 @@ return table.freeze({
 	-- Over the bar that shows how long until the Chaser can grab again.
 	Grab = "Grab",
 
+	-- What the Chaser can do with a Student in her hands.
+	HoldKeys = "Right click: throw    G: let go    {time}",
+	HoldOther = "Throw or let go    {time}",
+
 	-- The card shown when a round gives a player a role.
 	RoleCardTitle = table.freeze({
 		Chaser = "You are the Chaser",
