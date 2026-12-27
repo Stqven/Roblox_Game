@@ -64,8 +64,12 @@ local function tamper()
 	character:SetAttribute("StaminaTired", false)
 	character:SetAttribute("StaminaRecoverTime", 0)
 	writes += 1
+end
+
+-- Apart from tamper, because the simulation may not write to the screen.
+local function tamperBar()
 	local fill = guiPart("Bar", "Fill")
-	if fill and fill:IsA("Frame") then
+	if tampering and fill and fill:IsA("Frame") then
 		fill.Size = UDim2.fromScale(1, 1)
 	end
 end
@@ -210,6 +214,7 @@ RunService:BindToRenderStep("StaminaTest", Enum.RenderPriority.Camera.Value + 3,
 		onFrame(delta)
 	end
 	tamper()
+	tamperBar()
 	local camera = Workspace.CurrentCamera
 	if camera and facing then
 		camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(0, math.rad(facing), 0)
