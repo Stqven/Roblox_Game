@@ -94,6 +94,7 @@ local expected: { [string]: { [string]: string } } = {
 		ChecksPerSecond = "number",
 		SpotTime = "number",
 		SpawnProtection = "number",
+		MaskTunnelAngle = "number",
 		EdgeFade = "number",
 		ChangeTime = "number",
 	},

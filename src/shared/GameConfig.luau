@@ -104,16 +104,20 @@ return table.freeze({
 
 	-- Angles are total horizontal angles.
 	Vision = table.freeze({
-		TunnelAngle = 50, -- degrees
+		-- With TunnelRange, 8.4 studs across where it ends: about half of a hallway, which is 16 or 20
+		-- wide, so that a Student has room beside it.
+		TunnelAngle = 12, -- degrees
 		NoiseAngle = 75, -- degrees
 		FullAngle = 100, -- degrees
-		TunnelRange = 60, -- studs
+		TunnelRange = 40, -- studs
 		NoiseRange = 60, -- studs
 		FullRange = 90, -- studs
 		ChecksPerSecond = 10, -- times/s
 		SpotTime = 0.2, -- s
 		SpawnProtection = 2, -- s
 		-- The screen mask. It is black from the edge of the angle outwards.
+		-- In Tunnel it has its own angle: at TunnelAngle she would see almost nothing.
+		MaskTunnelAngle = 50, -- degrees
 		EdgeFade = 3, -- degrees the soft edge reaches inwards from there
 		ChangeTime = 0.25, -- s
 	}),

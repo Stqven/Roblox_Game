@@ -1,5 +1,6 @@
--- Darkens the sides of the living Chaser's view, leaving a soft-edged opening in the middle that
--- matches what the server lets her see. It only draws: the server sets VisionState on her Player,
+-- Darkens the sides of the living Chaser's view, leaving a soft-edged opening in the middle. In Noise
+-- it matches what the server lets her see. In Tunnel it is wider, so that she can find her way: she
+-- sees more than she can spot. It only draws: the server sets VisionState on her Player,
 -- and nothing here changes what she is told or the camera's field of view.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -127,6 +128,7 @@ local function run()
 		-- Worked out every frame, so that a resized screen stays right.
 		local target = if state == "Full"
 			then VisionMask.openAngle(size.X, size.Y, fieldOfView, edgeFade)
+			elseif state == "Tunnel" then GameConfig.Vision.MaskTunnelAngle / 2
 			else Vision.shape(state :: any).angle / 2
 
 		if not shown then

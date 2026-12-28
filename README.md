@@ -165,7 +165,8 @@ tell a hit from a miss by ear is for people to judge.
 
 ## Vision test
 
-The server decides which Students the Chaser can see. The test moves the players and turns the
+The server decides which Students the Chaser can see. Everyone else sees her sight as a solid cone,
+drawn from the same numbers, and a spotted Student's own screen gets a red edge. The test moves the players and turns the
 Chaser's camera itself, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 players,
 and again with 6 for the server time check. It takes a few minutes.
 
@@ -182,8 +183,8 @@ afterwards.
 
 ## Mask test
 
-The living Chaser's screen is dark at the sides, to match what the server lets her see. The test
-prints `PASS` and `FAIL` lines.
+The living Chaser's screen is dark at the sides. In `Tunnel` the opening is wider than the cone she can
+spot Students in, so that she can find her way. The test prints `PASS` and `FAIL` lines.
 
 ```
 .tools/rojo build mask.project.json --output build/mask.rbxl
