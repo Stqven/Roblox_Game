@@ -184,6 +184,8 @@ local function free(chaser: Player): (boolean, string)
 		and root:FindFirstChild("Hold") == nil
 		and humanoid.WalkSpeed > 0
 		and chaser:GetAttribute("HoldUntil") == nil
+		-- Her speed only drops to 0 in the next movement step.
+		and time() >= ((chaser:GetAttribute("RootedUntil") or 0) :: any)
 	return ok, `holding {isHolding(chaser)}, speed {humanoid.WalkSpeed}, anchored {root.Anchored}`
 end
 
