@@ -346,6 +346,9 @@ local function allOff(player: Player)
 		fire(player, EVERYTHING)
 		local humanoid = humanoidOf(player)
 		local walk = if case[1] == "Chaser" then GameConfig.Chaser.WalkSpeed else GameConfig.Student.WalkSpeed
+		if case[2] == "Grabbed" then
+			walk = 0 -- carried by the Chaser
+		end
 		check(
 			`AC4 {case[1]} {case[2]}`,
 			counted(player) == "no presses"
