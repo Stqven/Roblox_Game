@@ -126,10 +126,10 @@ end
 
 -- Stands a player on the floor and waits until their own client agrees. Roblox can take seconds to
 -- show a client a move just after it joins.
-local function stand(player: Player, x: number, z: number)
+local function stand(player: Player, x: number, z: number, floor: number?)
 	local root = rootOf(player)
 	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
-	local position = Vector3.new(x, humanoid.HipHeight + root.Size.Y / 2 + 0.1, z);
+	local position = Vector3.new(x, (floor or 0) + humanoid.HipHeight + root.Size.Y / 2 + 0.1, z);
 	(player.Character :: Model):PivotTo(CFrame.new(position) * root.CFrame.Rotation)
 	local settled = waitFor(30, function()
 		local seen = question(player, "where")
@@ -328,6 +328,83 @@ local function walls(chaser: Player, student: Player)
 	hasControl("after letting go", chaser)
 end
 
+-- How far a player's feet are above the floor right below them, less than 0 inside a step.
+local function aboveFloor(player: Player): number
+	local root = rootOf(player)
+	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
+	local params = RaycastParams.new()
+	params.IncludeInstances =
+		{ Workspace:FindFirstChild("Map") :: Instance, Workspace:FindFirstChild("Baseplate") :: Instance }
+	-- From above the gym's highest step, so that it can't start inside one.
+	local top = Vector3.new(root.Position.X, 24, root.Position.Z)
+	local hit = Workspace:Raycast(top, Vector3.new(0, -30, 0), params)
+	local floor = if hit then hit.Position.Y else 0
+	return root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight - floor
+end
+
+-- Up the gym's west stairs to the gallery with a Student, and a Student grabbed from below.
+local function stairs(chaser: Player, student: Player)
+	local x, south = -56, math.pi
+	stand(chaser, x, 86)
+	stand(student, x, 91)
+	face(chaser, south)
+	check("grabbed at the foot of the stairs", grab(chaser, student), PlayerState.getStatus(student))
+	task.wait(GameConfig.View.FaceTurnTime + 0.4)
+	walk(chaser, Vector3.new(0, 0, 1))
+	local lowest, farthest = math.huge, 0
+	local arrived = waitFor(6, function()
+		lowest = math.min(lowest, aboveFloor(student))
+		farthest = math.max(farthest, (rootOf(student).Position - rootOf(chaser).Position).Magnitude)
+		return rootOf(chaser).Position.Z > 119
+	end)
+	walk(chaser, nil)
+	task.wait(0.5)
+	check(
+		"AC5 carried up the stairs",
+		arrived and isHolding(chaser) and math.abs(aboveFloor(chaser)) < 0.5 and rootOf(chaser).Position.Y > 16,
+		string.format("she is at %.1f, %.1f, %.1f", x, rootOf(chaser).Position.Y, rootOf(chaser).Position.Z)
+	)
+	check(
+		"AC5 never inside a step",
+		lowest > -1.3 and farthest < 5.5,
+		string.format("feet at least %.2f above the floor, up to %.2f studs from her", lowest, farthest)
+	)
+	question(chaser, "press", { "HoldContext", "LetGo" })
+	waitFor(1, function()
+		return not isHolding(chaser)
+	end)
+	task.wait(GameConfig.Finisher.NoRegrabTime + 0.5)
+
+	stand(chaser, x, 96.3, 1)
+	stand(student, x, 100.5, 4)
+	face(chaser, south)
+	check("grabbed from three steps below", grab(chaser, student), PlayerState.getStatus(student))
+	lowest = math.huge
+	local untilTime = os.clock() + 1.5
+	while os.clock() < untilTime do
+		lowest = math.min(lowest, aboveFloor(student))
+		RunService.Heartbeat:Wait()
+	end
+	question(chaser, "press", { "HoldContext", "LetGo" })
+	waitFor(1, function()
+		return not isHolding(chaser)
+	end)
+	task.wait(0.7)
+	local from = rootOf(student).Position
+	walk(student, Vector3.new(0, 0, 1))
+	task.wait(0.8)
+	walk(student, nil)
+	check(
+		"AC5 not pulled into the steps",
+		lowest > -1.3 and (rootOf(student).Position - from).Magnitude > 3,
+		string.format(
+			"feet at least %.2f above the floor, then walked %.1f",
+			lowest,
+			(rootOf(student).Position - from).Magnitude
+		)
+	)
+end
+
 local function lettingGo(chaser: Player, student: Player)
 	task.wait(GameConfig.Finisher.NoRegrabTime)
 	pair(chaser, student)
@@ -522,6 +599,11 @@ local function run()
 	runsOut("runs out", chaser, student)
 	noRegrab(chaser, student)
 	hasControl("after it ran out", chaser)
+	finish()
+
+	begin()
+	stand(third, -45, 45)
+	stairs(chaser, student)
 	finish()
 
 	begin()

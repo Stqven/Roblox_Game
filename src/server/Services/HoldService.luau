@@ -29,6 +29,9 @@ local ROOT_PRIORITY = 10 -- hers leads the pair, so the Student never steers it
 local CLOSEST = 1.2 -- studs, how near a wall may push the Student to her
 local BODY_ROOM = 1.3 -- studs kept between the Student's middle and a wall ahead
 local GAP_SPEED = 4 -- studs/s back out to arm's length
+local STEP_UP = 1.25 -- studs, the highest step of a stair
+local STEP_SAMPLE = 0.7 -- studs between looks at the floor ahead, less than a step is deep
+local LIFT_SPEED = 12 -- studs/s, more than she climbs at
 
 type Outcome = "LetGo" | "Caught" | "Ended"
 type Hold = {
@@ -47,6 +50,7 @@ type Hold = {
 	weld: Weld?,
 	from: CFrame?, -- where the Student was grabbed, from her
 	gap: number,
+	lift: number, -- how far above her own floor the Student is held
 	massless: { [BasePart]: boolean },
 	rootPriority: number,
 }
@@ -84,6 +88,7 @@ local function onHit(chaser: Player, student: Player)
 		chaserCharacter = chaser.Character,
 		studentCharacter = student.Character,
 		gap = GameConfig.Finisher.HoldGap,
+		lift = 0,
 		massless = {},
 		rootPriority = 0,
 	}
@@ -169,15 +174,39 @@ local function finish(hold: Hold, outcome: Outcome)
 	end
 end
 
+-- How much higher than her feet the floor is where the Student is held. It climbs stairs a step at a
+-- time, and leaves out anything too high to step on, such as a table. Never less than 0: on the way
+-- down the Student stays level with her.
+local function riseAhead(root: BasePart, humanoid: Humanoid, ahead: Vector3, gap: number): number
+	local feet = root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight
+	local search = root.Position.Y - feet + STEP_UP
+	local under = Throw.distanceToMap(root.Position, -Vector3.yAxis, search)
+	-- The ground floor isn't in the map, so there she stands on nothing it can find.
+	local floor = if under < search then root.Position.Y - under else feet
+	-- As far as the front of the Student's body.
+	local reach = gap + GameConfig.Body.Diameter / 2
+	for distance = STEP_SAMPLE, reach, STEP_SAMPLE do
+		local above = root.Position + ahead * distance
+		local from = Vector3.new(above.X, floor + STEP_UP, above.Z)
+		floor += math.max(STEP_UP - Throw.distanceToMap(from, -Vector3.yAxis, STEP_UP), 0)
+	end
+	return math.max(floor - feet, 0)
+end
+
 -- Moves the Student from where they were grabbed to arm's length, turning to face her. Closer than
--- that while a wall is in the way.
+-- that while a wall is in the way, and higher while there are stairs.
 local function carry(hold: Hold, chaserRoot: BasePart, delta: number)
 	local weld, from = hold.weld, hold.from
 	if not weld or not from then
 		return
 	end
 	local ahead = chaserRoot.CFrame.LookVector
-	local room = Throw.distanceToMap(chaserRoot.Position, ahead, GameConfig.Finisher.HoldGap + BODY_ROOM)
+	local humanoid = humanoidOf(hold.chaserCharacter :: Model)
+	local rise = riseAhead(chaserRoot, humanoid, ahead, hold.gap)
+	hold.lift += math.clamp(rise - hold.lift, -LIFT_SPEED * delta, LIFT_SPEED * delta)
+	-- From as high as the Student is held, so that stairs are no wall.
+	local chest = chaserRoot.Position + Vector3.new(0, rise, 0)
+	local room = Throw.distanceToMap(chest, ahead, GameConfig.Finisher.HoldGap + BODY_ROOM)
 	local allowed = math.clamp(room - BODY_ROOM, CLOSEST, GameConfig.Finisher.HoldGap)
 	local eased = math.clamp((time() - hold.startedAt) / GameConfig.View.FaceTurnTime, 0, 1)
 	if eased < 1 then
@@ -186,7 +215,7 @@ local function carry(hold: Hold, chaserRoot: BasePart, delta: number)
 	elseif hold.gap < allowed then
 		hold.gap = math.min(allowed, hold.gap + GAP_SPEED * delta)
 	end
-	local goal = CFrame.new(0, 0, -hold.gap) * CFrame.Angles(0, math.pi, 0)
+	local goal = CFrame.new(0, hold.lift, -hold.gap) * CFrame.Angles(0, math.pi, 0)
 	local place = if eased < 1 then from:Lerp(goal, eased) else goal
 	if weld.C0 ~= place then
 		weld.C0 = place
