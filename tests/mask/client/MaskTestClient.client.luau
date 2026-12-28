@@ -88,28 +88,32 @@ local function setState(state: string)
 	end
 end
 
--- Where the four edges are, in px from the left of the whole screen.
+-- How far out from the middle the fade starts and ends, in px, from what the gradient is set to.
+local function radii(): (number, number)
+	local dark = mask():FindFirstChild("Dark") :: Frame
+	local opening = dark:FindFirstChildOfClass("UIGradient") :: UIGradient
+	local whole = opening.Scale * (dark.AbsoluteSize.X + dark.AbsoluteSize.Y) / 4
+	local points = opening.Transparency.Keypoints
+	return math.round(points[2].Time * whole), math.round(points[3].Time * whole)
+end
+
+-- Where the edges are on the level line through the middle, in px from the left of the whole screen.
 local function edges(): { outerLeft: number, innerLeft: number, innerRight: number, outerRight: number }
-	local gui = mask()
-	local function left(name: string): number
-		return (gui:FindFirstChild(name) :: Frame).AbsolutePosition.X - gui.AbsolutePosition.X
-	end
-	local function right(name: string): number
-		return left(name) + (gui:FindFirstChild(name) :: Frame).AbsoluteSize.X
-	end
+	local inner, outer = radii()
+	local centre = mask().AbsoluteSize.X / 2
 	return {
-		outerLeft = right("LeftDark"),
-		innerLeft = right("LeftFade"),
-		innerRight = left("RightFade"),
-		outerRight = left("RightDark"),
+		outerLeft = centre - outer,
+		innerLeft = centre - inner,
+		innerRight = centre + inner,
+		outerRight = centre + outer,
 	}
 end
 
 -- The angle off centre of a place on the screen, from the engine's own ray through it.
-local function angleAt(x: number): number
+local function angleAt(x: number, y: number?): number
 	local camera = Workspace.CurrentCamera :: Camera
 	local gui = mask()
-	local screen = gui.AbsolutePosition + Vector2.new(x, gui.AbsoluteSize.Y / 2)
+	local screen = gui.AbsolutePosition + Vector2.new(x, y or gui.AbsoluteSize.Y / 2)
 	local direction = camera:ScreenPointToRay(screen.X, screen.Y).Direction.Unit
 	return math.deg(math.acos(math.clamp(direction:Dot(camera.CFrame.LookVector), -1, 1)))
 end
@@ -213,6 +217,17 @@ local function geometry(label: string)
 				`{name} {edge}`,
 				math.abs(got - angle) < 0.3,
 				string.format("%.2f degrees, wanted %.1f, at %d px", got, angle, x)
+			)
+		end
+		-- The same angle straight up and on the slant, so it is a circle.
+		local _, outer = radii()
+		for direction, way in { up = Vector2.new(0, -1), slant = Vector2.new(1, 1).Unit } do
+			local place = size / 2 + way * outer
+			local got = angleAt(place.X, place.Y)
+			check(
+				`{name} outer {direction}`,
+				math.abs(got - wanted.outer) < 0.3,
+				string.format("%.2f degrees, wanted %.1f", got, wanted.outer)
 			)
 		end
 		local opening = at.outerRight - at.outerLeft

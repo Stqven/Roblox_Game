@@ -1,6 +1,7 @@
--- Darkens the sides of the living Chaser's view, leaving a soft-edged opening in the middle. In Noise
--- it matches what the server lets her see. In Tunnel it is wider, so that she can find her way: she
--- sees more than she can spot. It only draws: the server sets VisionState on her Player,
+-- Darkens the living Chaser's view, leaving a round, soft-edged opening in the middle. In Noise it is as
+-- wide as what the server lets her see, and in Tunnel wider, so that she can find her way: she sees
+-- more than she can spot. The server's angle is level only, so above and below the opening she can
+-- spot what the dark hides. It only draws: the server sets VisionState on her Player,
 -- and nothing here changes what she is told or the camera's field of view.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,24 +14,11 @@ local VisionMask = require(script.Parent.Parent.VisionMask)
 
 local VisionMaskController = {}
 
--- px the dark sides run past the screen, so rounding never leaves a bright line at an edge.
+-- px the dark runs past the screen, so rounding never leaves a bright line at an edge.
 local OVERLAP = 4
-
-local function newPanel(name: string, parent: Instance): Frame
-	local frame = Instance.new("Frame")
-	frame.Name = name
-	frame.BackgroundColor3 = Color3.new(0, 0, 0)
-	frame.BorderSizePixel = 0
-	frame.Active = false
-	frame.Parent = parent
-	return frame
-end
-
-local function addFade(frame: Frame, left: number, right: number)
-	local gradient = Instance.new("UIGradient")
-	gradient.Transparency = NumberSequence.new(left, right)
-	gradient.Parent = frame
-end
+-- Where along the gradient the black starts. At the very end, the last bit of the fade would carry on
+-- outwards and let bright things show through.
+local BLACK_FROM = 0.8
 
 local function run()
 	local player = Players.LocalPlayer
@@ -45,27 +33,25 @@ local function run()
 	-- Under every other game gui, so the mask never dims the HUD.
 	gui.DisplayOrder = -1
 	gui.Enabled = false
-	local leftDark = newPanel("LeftDark", gui)
-	local leftFade = newPanel("LeftFade", gui)
-	local rightFade = newPanel("RightFade", gui)
-	local rightDark = newPanel("RightDark", gui)
-	addFade(leftFade, 0, 1)
-	addFade(rightFade, 1, 0)
+	local dark = Instance.new("Frame")
+	dark.Name = "Dark"
+	dark.BackgroundColor3 = Color3.new(0, 0, 0)
+	dark.BorderSizePixel = 0
+	dark.Active = false
+	dark.Position = UDim2.fromOffset(-OVERLAP, -OVERLAP)
+	dark.Size = UDim2.new(1, OVERLAP * 2, 1, OVERLAP * 2)
+	-- Clear in the middle and black from the end of the gradient outwards.
+	local opening = Instance.new("UIGradient")
+	opening.Type = Enum.GradientType.Radial
+	opening.TileMode = Enum.GradientTileMode.Clamp
+	opening.Parent = dark
+	dark.Parent = gui
 	gui.Parent = playerGui
 
-	-- The last rounded size and edges written.
+	-- The last size and rounded edges written.
 	local drawn: { number } = {}
 	local function draw(width: number, height: number, inner: number, outer: number)
-		local centre = width / 2
-		-- Panels that meet share one rounded edge, so there is no gap or double line between them.
-		local edges = {
-			width,
-			height,
-			math.round(centre - outer),
-			math.round(centre - inner),
-			math.round(centre + inner),
-			math.round(centre + outer),
-		}
+		local edges = { width, height, math.round(inner), math.max(math.round(outer), 1) }
 		local same = true
 		for index, value in edges do
 			same = same and drawn[index] == value
@@ -75,14 +61,14 @@ local function run()
 		end
 		drawn = edges
 
-		local function span(frame: Frame, from: number, to: number)
-			frame.Position = UDim2.fromOffset(from, -OVERLAP)
-			frame.Size = UDim2.fromOffset(math.max(to - from, 0), height + OVERLAP * 2)
-		end
-		span(leftDark, -OVERLAP, edges[3])
-		span(leftFade, edges[3], edges[4])
-		span(rightFade, edges[5], edges[6])
-		span(rightDark, edges[6], width + OVERLAP)
+		-- A radial gradient ends at a quarter of the frame's width and height together, times Scale.
+		opening.Scale = edges[4] / BLACK_FROM / ((width + height + OVERLAP * 4) / 4)
+		opening.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(math.clamp(edges[3] / edges[4], 0.001, 0.999) * BLACK_FROM, 1),
+			NumberSequenceKeypoint.new(BLACK_FROM, 0),
+			NumberSequenceKeypoint.new(1, 0),
+		})
 	end
 
 	-- She counts as in the round before her character for it has loaded, so the mask waits for one
