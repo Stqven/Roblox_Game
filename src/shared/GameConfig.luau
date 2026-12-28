@@ -115,6 +115,11 @@ return table.freeze({
 		ChecksPerSecond = 10, -- times/s
 		SpotTime = 0.2, -- s
 		SpawnProtection = 2, -- s
+		-- The screen mask. It is black from the edge of the angle outwards.
+		-- In Tunnel it has its own angle: at TunnelAngle she would see almost nothing.
+		MaskTunnelAngle = 50, -- degrees
+		EdgeFade = 3, -- degrees the soft edge reaches inwards from there
+		ChangeTime = 0.25, -- s
 	}),
 
 	-- First-person view. These change only what a player sees, never speed, reach or hit shape.

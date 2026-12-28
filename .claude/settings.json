@@ -3,8 +3,7 @@
     "ask": [
       "Bash(git push *main*)",
       "Bash(gh pr merge *)",
-      "Bash(*scripts/publish.sh*)",
-      "mcp__Roblox_Studio__save_place"
+      "Bash(*scripts/publish.sh*)"
     ],
     "deny": [
       "Read(./.env)",
