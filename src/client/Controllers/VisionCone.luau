@@ -18,7 +18,7 @@ local ABOVE_FLOOR = 0.08 -- studs
 local FLOOR_FILL, AIR_FILL, SIDE_FILL = 0.8, 0.86, 0.78 -- transparency
 local EDGE, EYE_EDGE = 0.16, 0.12 -- studs thick
 local THIN = 0.001 -- studs
-local FLOOR_SEARCH = 30 -- studs below her
+local FLOOR_SEARCH = 40 -- studs below her line of sight
 
 type Colours = { fill: Color3, edge: Color3 }
 -- By vision state. A wider edge goes with each colour, for players who can't tell them apart.
@@ -36,7 +36,7 @@ local usedWedges, usedEdges = 0, 0
 local rayParams: RaycastParams? = nil
 -- Characters that are no player's, given a cone by add.
 local standIns: { [Model]: boolean } = {}
-local rayMap: Instance?, rayWindows: Instance?, rayBaseplate: Instance? = nil, nil, nil
+local rayMap: Instance?, rayWindows: Instance?, rayTables: Instance?, rayBaseplate: Instance? = nil, nil, nil, nil
 local floorParams = RaycastParams.new()
 
 local function dress(part: BasePart, name: string)
@@ -121,14 +121,21 @@ local function wallParams(): RaycastParams?
 		return nil
 	end
 	local windows = map:FindFirstChild("Windows")
+	local tables = map:FindFirstChild("Tables")
 	-- The ground floor of the school is the Baseplate, outside the map.
 	local baseplate = Workspace:FindFirstChild("Baseplate")
-	if not rayParams or rayMap ~= map or rayWindows ~= windows or rayBaseplate ~= baseplate then
+	if not rayParams or rayMap ~= map or rayWindows ~= windows or rayTables ~= tables or rayBaseplate ~= baseplate then
 		local params = RaycastParams.new()
 		params.IncludeInstances = { map }
 		params.ExcludeInstances = if windows then { windows } else {}
 		floorParams.IncludeInstances = if baseplate then { map, baseplate } else { map }
-		rayParams, rayMap, rayWindows, rayBaseplate = params, map, windows, baseplate
+		-- The cone runs on under a table, also when she stands on one.
+		local notFloor = {}
+		for _, model in { windows, tables } do
+			table.insert(notFloor, model)
+		end
+		floorParams.ExcludeInstances = notFloor
+		rayParams, rayMap, rayWindows, rayTables, rayBaseplate = params, map, windows, tables, baseplate
 	end
 	return rayParams
 end
@@ -149,14 +156,10 @@ local function draw(character: Model, value: any)
 	local colours, scale = COLOURS[state], EDGE_SCALE[state]
 
 	local feet = ViewController.floorHeight(humanoid, root)
-	-- The real floor, so that the cone stays on it during a jump.
-	local below = Workspace:Raycast(root.Position, Vector3.new(0, -FLOOR_SEARCH, 0), floorParams)
-	local floor = if below then below.Position.Y else feet
-	local ground = Vector3.new(root.Position.X, floor + ABOVE_FLOOR, root.Position.Z)
-	local eyes = Vector3.new(ground.X, feet + EYES, ground.Z)
 	-- Sight is checked from here, whatever the height of the figure's eyes.
-	local from = Vector3.new(ground.X, feet + GameConfig.View.StandEyeHeight, ground.Z)
-	local points = ConeShape.outline(ground, look.Unit, shape.angle, shape.range, function(direction)
+	local from = Vector3.new(root.Position.X, feet + GameConfig.View.StandEyeHeight, root.Position.Z)
+	local eyes = Vector3.new(from.X, feet + EYES, from.Z)
+	local points = ConeShape.outline(from, look.Unit, shape.angle, shape.range, function(direction)
 		local hit = Workspace:Raycast(from, direction * shape.range, params)
 		if hit then
 			return hit.Distance, hit.Normal
@@ -164,16 +167,51 @@ local function draw(character: Model, value: any)
 		return nil, nil
 	end)
 
+	-- The real floor below a line of sight, so that the cone lies on it during a jump, and on the gym
+	-- floor when she looks out from the gallery.
+	local function floorsTo(point: Vector3): { ConeShape.Band }
+		local reach = point - from
+		local along = if reach.Magnitude > 0.01 then reach.Unit else look.Unit
+		return ConeShape.floors(math.max(reach.Magnitude, 0.01), function(distance)
+			local below = Workspace:Raycast(from + along * distance, Vector3.new(0, -FLOOR_SEARCH, 0), floorParams)
+			return (if below then below.Position.Y else feet) + ABOVE_FLOOR
+		end)
+	end
+	-- The point this part of the way to an end, on a floor.
+	local function onFloor(point: Vector3, part: number, height: number): Vector3
+		local at = from:Lerp(point, part)
+		return Vector3.new(at.X, height, at.Z)
+	end
+
 	for index = 2, #points do
 		local a, b = points[index - 1], points[index]
-		triangle(ground, a, b, FLOOR_FILL, colours.fill)
-		triangle(eyes, a, b, AIR_FILL, colours.fill)
-		line(a, b, EDGE * scale, colours.edge)
+		local bands = floorsTo((a + b) / 2)
+		for _, band in bands do
+			local farA, farB = onFloor(a, band.to, band.height), onFloor(b, band.to, band.height)
+			local nearA = onFloor(a, band.from, band.height)
+			triangle(nearA, farA, farB, FLOOR_FILL, colours.fill)
+			if band.from > 0 then
+				triangle(nearA, onFloor(b, band.from, band.height), farB, FLOOR_FILL, colours.fill)
+			end
+		end
+		local last = bands[#bands].height
+		local endA, endB = onFloor(a, 1, last), onFloor(b, 1, last)
+		triangle(eyes, endA, endB, AIR_FILL, colours.fill)
+		line(endA, endB, EDGE * scale, colours.edge)
 	end
 	for _, point in { points[1], points[#points] } do
-		triangle(eyes, ground, point, SIDE_FILL, colours.fill)
-		line(ground, point, EDGE * scale, colours.edge)
-		line(eyes, point, EYE_EDGE * scale, colours.edge)
+		local bands = floorsTo(point)
+		local before: Vector3? = nil
+		for _, band in bands do
+			local near, far = onFloor(point, band.from, band.height), onFloor(point, band.to, band.height)
+			if before then
+				triangle(eyes, before, near, SIDE_FILL, colours.fill)
+			end
+			triangle(eyes, near, far, SIDE_FILL, colours.fill)
+			line(near, far, EDGE * scale, colours.edge)
+			before = far
+		end
+		line(eyes, onFloor(point, 1, bands[#bands].height), EYE_EDGE * scale, colours.edge)
 	end
 end
 

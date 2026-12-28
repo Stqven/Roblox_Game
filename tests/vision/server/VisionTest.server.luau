@@ -354,6 +354,36 @@ local function cone(chaser: Player, student: Player, other: Player)
 		seen.parts > 0 and seen.low.Z >= wall and seen.low.Z < wall + 0.5,
 		string.format("wall at %.2f, cone up to %.2f", wall, seen.low.Z)
 	)
+
+	-- Holds her still at a height, and returns the cone a Student draws.
+	local function raised(position: Vector3): any
+		local root = rootOf(chaser)
+		root.Anchored = true
+		(chaser.Character :: Model):PivotTo(CFrame.new(position) * root.CFrame.Rotation)
+		task.wait(1)
+		return question(student, "cone")
+	end
+	local map = Workspace:FindFirstChild("Map") :: Instance
+	local up = standingHeight(chaser)
+	stand(student, -40, 100)
+	face(chaser, NORTH)
+	local gallery = raised(Vector3.new(-40, 16 + up, 122))
+	local flat = gallery.flat
+	check(
+		"KAN-35 from the gallery it lies on the gym floor too",
+		#flat > 1 and math.abs(flat[1] - 0.08) < 0.05 and math.abs(flat[#flat] - 16.08) < 0.05,
+		string.format("level parts from %.2f to %.2f, %d parts", flat[1] or -1, flat[#flat] or -1, gallery.parts)
+	)
+	local top = (map:FindFirstChild("Tables") :: Instance):FindFirstChildWhichIsA("BasePart", true) :: BasePart
+	stand(student, top.Position.X, top.Position.Z + 8)
+	local onTable = raised(top.Position + Vector3.new(0, top.Size.Y / 2 + up, 0)).flat
+	check(
+		"KAN-35 from a table it lies on the floor",
+		#onTable > 0 and math.abs(onTable[1] - 0.08) < 0.05 and math.abs(onTable[#onTable] - 0.08) < 0.05,
+		string.format("level parts from %.2f to %.2f", onTable[1] or -1, onTable[#onTable] or -1)
+	)
+	rootOf(chaser).Anchored = false
+	stand(chaser, -18, 39)
 end
 
 -- Only the spotted Student's screen turns red.

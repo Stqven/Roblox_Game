@@ -19,14 +19,19 @@ local held: number? = nil
 local redSince: number? = nil
 
 -- The box around everything this client shows of the cone.
-local function coneBox(): { parts: number, low: Vector3, high: Vector3, fill: number }
+local function coneBox(): { parts: number, low: Vector3, high: Vector3, fill: number, flat: { number } }
 	local fill = math.huge -- the lowest point of the see-through part
+	local flat: { number } = {} -- the heights of the level parts, lowest first
 	local parts, low, high = 0, Vector3.one * math.huge, Vector3.one * -math.huge
 	local folder = Workspace:FindFirstChild("VisionCone")
 	for _, part in if folder then folder:GetChildren() else {} do
 		if part:IsA("BasePart") and part.Transparency < 1 then
 			parts += 1
 			local half = part.Size / 2
+			-- Its thin side is up.
+			if part.Name == "Fill" and math.abs(part.CFrame.RightVector.Y) > 0.999 then
+				table.insert(flat, part.Position.Y)
+			end
 			for x = -1, 1, 2 do
 				for y = -1, 1, 2 do
 					for z = -1, 1, 2 do
@@ -44,7 +49,8 @@ local function coneBox(): { parts: number, low: Vector3, high: Vector3, fill: nu
 			end
 		end
 	end
-	return { parts = parts, low = low, high = high, fill = fill }
+	table.sort(flat)
+	return { parts = parts, low = low, high = high, fill = fill, flat = flat }
 end
 
 local function answer(question: string, value: any): any
