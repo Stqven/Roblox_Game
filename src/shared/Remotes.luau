@@ -44,6 +44,8 @@ Remotes.list = table.freeze({
 	TaskPlaces = { unreliable = false },
 	-- The Student, the Chaser and a Throw.Started. For showing the throw only.
 	ThrowStarted = { unreliable = false },
+	-- Whether the Chaser sees the Student it is sent to. No one else is told.
+	Spotted = { unreliable = false },
 }) :: { [string]: Definition }
 
 -- Yields until the server has created the remote.

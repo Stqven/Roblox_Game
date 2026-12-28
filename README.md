@@ -26,6 +26,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
+| `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `tasks.project.json` | The shared task test place, with `tests/tasks`: run it as a multiplayer test with 3 players, and again with 6. Never published |
@@ -178,7 +179,8 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 
 ## Vision test
 
-The server decides which Students the Chaser can see. The test moves the players and turns the
+The server decides which Students the Chaser can see. Everyone else sees her sight as a solid cone,
+drawn from the same numbers, and a spotted Student's own screen gets a red edge. The test moves the players and turns the
 Chaser's camera itself, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 players,
 and again with 6 for the server time check. It takes a few minutes.
 
@@ -187,11 +189,33 @@ and again with 6 for the server time check. It takes a few minutes.
 ```
 
 In Studio only, set the `ForceVision` attribute on Workspace to `Tunnel`, `Noise` or `Full` to give
-the Chaser that vision. Clear it to go back to `Tunnel`.
+the Chaser that vision. Clear it to go back to `Tunnel`. It changes the screen mask too.
 
 To record lag cases, set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
 75 ms each, play, and note each time a Student felt hidden but was seen. Set them back to 0
 afterwards.
+
+## Mask test
+
+The living Chaser's screen is dark at the sides. In `Tunnel` the opening is wider than the cone she can
+spot Students in, so that she can find her way. The test prints `PASS` and `FAIL` lines.
+
+```
+.tools/rojo build mask.project.json --output build/mask.rbxl
+```
+
+- Press Play to check what is drawn. On the baseplate east of the map, it puts bright copies of the
+  character 30 degrees to each side, 20 and 55 studs away. To check another screen, switch device and
+  then set the `MaskCheck` attribute on Workspace, from the client, to a new label.
+  At 20 studs only the middle of the body is checked, as a body that close is wide enough to cross
+  the edge of the opening. At 55 studs the whole body is.
+- To run real rounds with 3 players and report each client's mask, run
+  `game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(3, 3)` in the command bar.
+- To hold one state for screenshots, set the `MaskHold` attribute on Workspace to `Tunnel`, `Noise`
+  or `Full` before Play.
+
+Comfort is for people to judge. Each tester plays the Chaser for 5 minutes with the mask on, then
+rates their discomfort from 0 to 3. Nobody may rate it above 1.
 
 ## Changing the map
 

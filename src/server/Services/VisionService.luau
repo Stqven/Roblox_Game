@@ -13,6 +13,7 @@ local VisionRules = require(script.Parent.Parent.VisionRules)
 local PlayerState = require(script.Parent.PlayerState)
 local RoundState = require(script.Parent.RoundState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Vision = require(ReplicatedStorage.Shared.Vision)
 
 local VisionService = {}
@@ -328,8 +329,21 @@ function VisionService.isSpotted(student: Player): boolean
 	return record ~= nil and record.spotter ~= nil
 end
 
+-- Only the Student is told, so that no one learns who else is seen.
+local function tell(student: Player, spotted: boolean)
+	if present(student) then
+		(Remotes.get("Spotted") :: RemoteEvent):FireClient(student, spotted)
+	end
+end
+
 function VisionService.start()
 	nextPass = time()
+	VisionService.onSpotted(function(_chaser, student)
+		tell(student, true)
+	end)
+	VisionService.onLostSight(function(_chaser, student)
+		tell(student, false)
+	end)
 	RunService.PostSimulation:Connect(step)
 	Players.PlayerRemoving:Connect(function(player)
 		leaving[player] = true

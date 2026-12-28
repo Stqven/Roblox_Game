@@ -49,7 +49,7 @@ return function(check: Check)
 	local function inView(state: string, target: Vector3, look: Vector3?): boolean
 		return VisionRules.inView(origin, look or EAST, target, Vision.shape(state))
 	end
-	for _, case in { { "Tunnel", 24, 26 }, { "Noise", 36, 39 }, { "Full", 48, 52 } } do
+	for _, case in { { "Tunnel", 5, 7 }, { "Noise", 36, 39 }, { "Full", 48, 52 } } do
 		local state, inside, outside = case[1] :: string, case[2] :: number, case[3] :: number
 		check(
 			`pure AC1 {state} {inside} degrees`,
@@ -62,7 +62,7 @@ return function(check: Check)
 			"not seen, both sides"
 		)
 	end
-	for _, case in { { "Tunnel", 59, 61 }, { "Noise", 59, 61 }, { "Full", 89, 91 } } do
+	for _, case in { { "Tunnel", 39, 41 }, { "Noise", 59, 61 }, { "Full", 89, 91 } } do
 		local state, near, far = case[1] :: string, case[2] :: number, case[3] :: number
 		check(
 			`pure AC2 {state} range`,
