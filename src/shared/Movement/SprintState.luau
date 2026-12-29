@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Authority = require(script.Parent.Authority)
+local LowBody = require(script.Parent.LowBody)
 local Speed = require(script.Parent.Speed)
 local Sprint = require(script.Parent.Sprint)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -31,6 +32,9 @@ export type Step = {
 	running: boolean,
 	tired: boolean,
 	quiet: boolean,
+	sliding: boolean,
+	low: boolean,
+	sprintHeld: boolean,
 	move: Vector3,
 	look: Vector3,
 }
@@ -63,8 +67,8 @@ local function writeHistory(character: Model, history: { number })
 end
 
 -- Both are needed: speed alone would stop a player turning round, and the cast alone would stop one
--- sliding along a wall.
-local function isBlocked(root: BasePart, move: Vector3, speed: number): boolean
+-- sliding along a wall. origin is where to cast from: the root, or the low body while it lies low.
+function SprintState.isBlocked(origin: Vector3, root: BasePart, move: Vector3, speed: number): boolean
 	local flat = Vector3.new(move.X, 0, move.Z)
 	local map = Workspace:FindFirstChild("Map")
 	if not map or flat.Magnitude < 0.1 or root.AssemblyLinearVelocity:Dot(flat.Unit) >= speed * BLOCKED_SHARE then
@@ -73,7 +77,7 @@ local function isBlocked(root: BasePart, move: Vector3, speed: number): boolean
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { map }
-	return Workspace:Spherecast(root.Position, WALL_RADIUS, flat.Unit * WALL_REACH, params) ~= nil
+	return Workspace:Spherecast(origin, WALL_RADIUS, flat.Unit * WALL_REACH, params) ~= nil
 end
 
 -- Updates the character's gain. Returns how fast it should walk, and whether this step costs stamina.
@@ -89,19 +93,28 @@ function SprintState.step(
 	-- From the direction the body was turned to, which is already checked.
 	local yaw = Sprint.roundYaw(math.atan2(-step.look.X, -step.look.Z))
 	local sharp = gain > 0 and Sprint.isSharpTurn(yaw, history)
-	local blocked = (gain > 0 or step.running) and isBlocked(root, step.move, Speed.current(step.role, gain, false))
+	local origin = if step.low then LowBody.middle(humanoid, root) else root.Position
+	local blocked = (gain > 0 or step.running or step.sliding)
+		and SprintState.isBlocked(origin, root, step.move, Speed.current(step.role, gain, false))
 
-	local new = Sprint.nextGain(gain, {
-		allowed = step.allowed,
-		backing = Sprint.isBackingAway(step.move, step.look),
-		blocked = blocked,
-		sharp = sharp,
-		-- A tired character slows down in the air too.
-		airborne = Sprint.inAir(humanoid:GetState()) and not step.tired,
-		running = step.running,
-	}, Authority.STEP)
-	local override = SprintState.gainOverride
-	new = (override and override(player, step.running)) or new
+	local new
+	if step.sliding then
+		-- Held at the slide's last speed, so that a sprint goes on from there.
+		sharp = false
+		new = Speed.gainFor(step.role, GameConfig.Slide.EndSpeed)
+	else
+		new = Sprint.nextGain(gain, {
+			allowed = step.allowed,
+			backing = Sprint.isBackingAway(step.move, step.look),
+			blocked = blocked,
+			sharp = sharp,
+			-- A tired character slows down in the air too.
+			airborne = Sprint.inAir(humanoid:GetState()) and not step.tired,
+			running = step.running,
+		}, Authority.STEP)
+		local override = SprintState.gainOverride
+		new = (override and override(player, step.running)) or new
+	end
 
 	if new > 0 then
 		-- A new history after a turn, so that one turn costs speed once.
@@ -124,7 +137,8 @@ function SprintState.step(
 		and not root.Anchored
 		and Vector3.new(step.move.X, 0, step.move.Z).Magnitude >= 0.1
 		and not blocked
-		and (step.running or new > 0)
+		-- A slide drains only while the sprint key is held.
+		and (if step.sliding then step.sprintHeld else step.running or new > 0)
 	return Speed.current(step.role, new, step.quiet), spending
 end
 

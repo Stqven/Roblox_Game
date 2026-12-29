@@ -1,5 +1,6 @@
--- Draws the round HUD: role, time left, result and the centre dot. It has no game rules: it only
--- shows the attributes the server sets, so a player who joins mid-round sees the right thing at once.
+-- Draws the round HUD: role, time left, result, the centre dot and SlideRing round it. It has no
+-- game rules: it only shows the attributes the server sets, so a player who joins mid-round sees the
+-- right thing at once.
 --
 -- Grab bar: on an accepted grab the server sets GrabReadyAt on the Chaser's Player to
 -- Workspace:GetServerTimeNow() + GameConfig.Grab.Cooldown. The bar is display only, so the server
@@ -14,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 local HudText = require(script.Parent.Parent.HudText)
+local SlideRing = require(script.Parent.Parent.SlideRing)
 local StaminaBar = require(script.Parent.Parent.StaminaBar)
 
 local HudController = {}
@@ -225,6 +227,7 @@ local function run()
 	local dotOutline = Instance.new("UIStroke")
 	dotOutline.Color = Color3.new(0, 0, 0)
 	dotOutline.Parent = dot
+	local drawSlide = SlideRing.new(centreGui)
 
 	-- Bottom left. Full when a grab starts, and drained when the next one can.
 	local bar = newFrame("GrabBar", gui, Vector2.new(0, 1), UDim2.fromScale(0.01, 0.98), UDim2.fromScale(0.2, 0.025))
@@ -278,6 +281,7 @@ local function run()
 		local chasing = role == "Chaser"
 		local playerStatus = player:GetAttribute("Status")
 		drawStamina(player.Character, Actions.allowed((role or "None") :: any, (playerStatus or "Lobby") :: any))
+		drawSlide(player.Character)
 
 		setStatus(statusText(round, state))
 		setRole(roleText(role, playerStatus, state))

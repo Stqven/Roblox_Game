@@ -62,6 +62,21 @@ function Authority.bind(step: Step)
 	end, Enum.StepFrequency.Hz60, PRIORITY)
 end
 
+-- Runs step 60 times a second after the animations have set the joints, so that what it writes to
+-- them stays. BindToAnimation runs before that. Each side runs it for every player it can see.
+function Authority.bindPose(step: (player: Player) -> ())
+	local failed = false
+	RunService:BindToSimulation(function()
+		for _, player in Players:GetPlayers() do
+			local ok, problem = pcall(step, player)
+			if not ok and not failed then
+				failed = true
+				warn(`The pose step failed: {problem}`)
+			end
+		end
+	end, Enum.StepFrequency.Hz60)
+end
+
 -- Runs step 60 times a second on the server only, just after the step given to bind. For rules that
 -- read what that step did. It does nothing on a client.
 function Authority.bindServer(step: (delta: number) -> ())

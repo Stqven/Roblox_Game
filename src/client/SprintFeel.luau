@@ -1,5 +1,6 @@
 -- What a Student feels of their own speed: a small bob, a wider view and louder steps, all from the
--- built-up gain. It moves no camera itself, and changes nothing that the server reads.
+-- built-up gain. A slide has no bob and no steps. It moves no camera itself, and changes nothing
+-- that the server reads.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -75,7 +76,12 @@ function SprintFeel.step(
 	local motion = if reducedMotion then 0 else feel.smooth
 	camera.FieldOfView = GameConfig.View.FieldOfView + GameConfig.View.SprintViewAdd * motion
 	feel.camera = camera
-	setStepLoudness(feel, root, 1 + (GameConfig.Sound.SprintStepVolume - 1) * feel.smooth)
+	local sliding = character ~= nil and character:GetAttribute("Sliding") == true
+	local loudness = 1 + (GameConfig.Sound.SprintStepVolume - 1) * feel.smooth
+	setStepLoudness(feel, root, if sliding then 0 else loudness)
+	if sliding then
+		return Vector3.zero
+	end
 
 	if not Sprint.inAir(humanoid:GetState()) then
 		local velocity = root.AssemblyLinearVelocity

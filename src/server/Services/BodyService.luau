@@ -1,5 +1,5 @@
 -- Gives every character, of every role, the same height, one box that collides for the avatar, and
--- a round, upright, frictionless collision body around it.
+-- a round, upright, frictionless collision body around it, with a second, low one for lying low.
 -- A character otherwise collides as a box, and a wall corner that meets its flat front stops it
 -- dead. A round body is pushed sideways instead. It doesn't help when the middle of the body is
 -- already past the corner, so the map still slopes the piers beside doors.
@@ -11,19 +11,20 @@
 -- Default group pass through it and find the character's own parts. Anything solid that a player
 -- should slide around has to be in Workspace.Map.
 --
--- To lie low, for example in a slide, call BodyService.setSolid(character, false), and pass true
--- once the character can stand again. It doesn't cover the engine's box, which lowers with the
--- body and may not clear Slide.GapHeight: the slide must deal with that.
+-- To lie low, as in a slide, the movement step swaps the colliders: see Movement.LowBody. The low
+-- body is in the round body's group, so it meets the same things. The engine's box does not lower,
+-- so while low it is put in a group that meets nothing.
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 
 local BodyService = {}
 
-local COLLIDER_NAME = "BodyCollider"
+local COLLIDER_NAME = LowBody.BODY_NAME
 local COLLIDER_GROUP = "BodyCollider"
 local MAP_GROUP = "Map"
 local THROWN_GROUP = "Thrown" -- the limp copies that clients make of a thrown Student
@@ -52,9 +53,10 @@ local function widthFor(character: Model): number
 	return width
 end
 
-local function addCollider(character: Model, root: BasePart)
+-- A round, upright, frictionless part that only collides, welded to the root by the caller.
+local function newCollider(name: string): Part
 	local collider = Instance.new("Part")
-	collider.Name = COLLIDER_NAME
+	collider.Name = name
 	collider.Shape = Enum.PartType.Cylinder
 	collider.Transparency = 1
 	collider.CastShadow = false
@@ -64,6 +66,20 @@ local function addCollider(character: Model, root: BasePart)
 	collider.RootPriority = -127
 	collider.CollisionGroup = COLLIDER_GROUP
 	collider.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 1)
+	return collider
+end
+
+local function weldTo(root: BasePart, collider: BasePart, offset: CFrame): Weld
+	local weld = Instance.new("Weld")
+	weld.Part0 = root
+	weld.Part1 = collider
+	weld.C0 = offset
+	weld.Parent = collider
+	return weld
+end
+
+local function addCollider(character: Model, root: BasePart)
+	local collider = newCollider(COLLIDER_NAME)
 
 	-- As tall as the root part, so standing, stepping and ducking under things don't change.
 	local function fit()
@@ -81,16 +97,31 @@ local function addCollider(character: Model, root: BasePart)
 	fit()
 	collider.CFrame = root.CFrame * UPRIGHT
 
-	local weld = Instance.new("Weld")
-	weld.Part0 = root
-	weld.Part1 = collider
-	weld.C0 = UPRIGHT
-	weld.Parent = collider
+	weldTo(root, collider, UPRIGHT)
 
 	character.ChildAdded:Connect(watch)
 	for _, child in character:GetChildren() do
 		watch(child)
 	end
+
+	collider.Parent = character
+end
+
+-- The low body, at its own height above the floor. It starts off.
+local function addSlideCollider(character: Model, root: BasePart, humanoid: Humanoid)
+	local collider = newCollider(LowBody.SLIDE_NAME)
+	collider.CanCollide = false
+	collider.Size = Vector3.new(LowBody.TOP - LowBody.BOTTOM, GameConfig.Body.Diameter, GameConfig.Body.Diameter)
+	local weld = weldTo(root, collider, UPRIGHT)
+
+	local function fit()
+		local middle = LowBody.middle(humanoid, root).Y - root.Position.Y
+		weld.C0 = CFrame.new(0, middle, 0) * UPRIGHT
+	end
+	fit()
+	collider.CFrame = root.CFrame * weld.C0
+	root:GetPropertyChangedSignal("Size"):Connect(fit)
+	humanoid:GetPropertyChangedSignal("HipHeight"):Connect(fit)
 
 	collider.Parent = character
 end
@@ -153,13 +184,18 @@ local function onCharacterAdded(player: Player, character: Model)
 	end
 
 	addCollider(character, root)
+	if humanoid and humanoid:IsA("Humanoid") then
+		addSlideCollider(character, root, humanoid)
+	end
 
 	-- Death breaks the weld, and a loose collider would be left behind.
 	if humanoid and humanoid:IsA("Humanoid") then
 		local function remove()
-			local collider = character:FindFirstChild(COLLIDER_NAME)
-			if collider then
-				collider:Destroy()
+			for _, name in { COLLIDER_NAME, LowBody.SLIDE_NAME } do
+				local collider = character:FindFirstChild(name)
+				if collider then
+					collider:Destroy()
+				end
 			end
 		end
 		humanoid.Died:Connect(remove)
@@ -184,14 +220,6 @@ local function joinMapGroup(instance: Instance)
 	end
 end
 
--- Turns a character's round body off or back on. Does nothing if it has none.
-function BodyService.setSolid(character: Model, solid: boolean)
-	local collider = character:FindFirstChild(COLLIDER_NAME)
-	if collider and collider:IsA("BasePart") then
-		collider.CanCollide = solid
-	end
-end
-
 function BodyService.start()
 	PhysicsService:RegisterCollisionGroup(COLLIDER_GROUP)
 	PhysicsService:RegisterCollisionGroup(MAP_GROUP)
@@ -202,6 +230,10 @@ function BodyService.start()
 	PhysicsService:RegisterCollisionGroup(WORN_GROUP)
 	for _, group in { "Default", COLLIDER_GROUP, MAP_GROUP, THROWN_GROUP, WORN_GROUP } do
 		PhysicsService:CollisionGroupSetCollidable(WORN_GROUP, group, false)
+	end
+	PhysicsService:RegisterCollisionGroup(LowBody.GROUP)
+	for _, group in { "Default", COLLIDER_GROUP, MAP_GROUP, THROWN_GROUP, WORN_GROUP, LowBody.GROUP } do
+		PhysicsService:CollisionGroupSetCollidable(LowBody.GROUP, group, false)
 	end
 
 	local map = Workspace:FindFirstChild("Map")
