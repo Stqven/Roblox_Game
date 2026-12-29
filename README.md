@@ -24,6 +24,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
+| `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
@@ -67,8 +68,9 @@ Each time you work:
 | Left Ctrl or C, while moving forward | Sprint | Sprint |
 | Left Shift | Slide (not built yet) | Slide while sprinting, otherwise quiet walk |
 | E | Interact (not built yet) | |
-| Left mouse | | Grab. Throwing while holding is not built yet |
-| G | | Let go while holding (not built yet) |
+| Left mouse | | Grab |
+| Right mouse | | Throw the Student she is holding |
+| G | | Let the Student go |
 | Space | Jump | Jump |
 
 Sprinting uses stamina, shown by the bar at the bottom of the screen. When it runs out, you can sprint
@@ -78,8 +80,11 @@ They work only for a player who is Alive in a round with a role. Each round one 
 and the rest are Students, and everyone takes a turn.
 
 The Chaser's grab catches the closest Student within 8 studs and 35 degrees of straight ahead, with
-no wall or window between them. A grabbed Student has no way out until the round ends, because
-throwing and letting go are not built yet.
+no wall or window between them. The Chaser then carries the
+Student in front of her, face to face, at walking speed. She can throw them, which takes them out of
+the round, or let them go. After 10 seconds without either they are let go. A Student who was let go
+has a 2 second head start and can't be grabbed again for 3 seconds. Nothing the Student does ends a
+hold.
 
 In Studio only, these change who gets which role:
 
@@ -161,6 +166,15 @@ tell a hit from a miss by ear is for people to judge.
 
 ```
 .tools/rojo build grab.project.json --output build/grab.rbxl
+```
+
+## Hold test
+
+It grabs, carries, throws and lets go between three players, has the held Student try to cheat, and
+prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
+
+```
+.tools/rojo build hold.project.json --output build/hold.rbxl
 ```
 
 ## Vision test

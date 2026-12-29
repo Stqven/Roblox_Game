@@ -100,6 +100,11 @@ local function face(
 	local yaw = spawnYaw(character, root, viewYaw, delta) or viewYaw
 	-- NaN is the one value that does not equal itself.
 	if not yaw or yaw ~= yaw or math.abs(yaw) == math.huge then
+		if aim then
+			-- A view that goes missing in a swing doesn't free the aim.
+			turnTo(root, aim)
+			return Vector3.new(-math.sin(aim), 0, -math.cos(aim))
+		end
 		return root.CFrame.LookVector
 	end
 	if aim then
@@ -173,18 +178,32 @@ local function step(player: Player, delta: number)
 	local swinging = Swing.isSwinging(grabStartedAt, now)
 	local aim = (character:GetAttribute("GrabAim") or 0) :: any
 	local maxTurn = math.rad(GameConfig.Grab.TurnLimit) * delta
-	local look = face(player, character, humanoid, root, delta, if swinging then aim else nil, maxTurn)
-
 	-- Read here and never from the client, so a modified client gains nothing.
 	local role = (player:GetAttribute("Role") or "None") :: any
 	local status = (player:GetAttribute("Status") or "Lobby") :: any
+	local holding = player:GetAttribute("Holding") == true
+	-- A held Student is carried: they neither turn nor walk by themselves.
+	local held = status == "Grabbed"
+	local look
+	if held then
+		humanoid.AutoRotate = false
+		look = root.CFrame.LookVector
+	else
+		look = face(player, character, humanoid, root, delta, if swinging then aim else nil, maxTurn)
+	end
+
 	local allowed = Actions.allowed(role, status)
 	Stamina.prepare(character, role)
 	local tired = Stamina.isTired(character)
 	local inputs = readInputs(player)
 	local override = Simulation.directionOverride
 	local move = (override and override(player)) or humanoid.MoveDirection
+	-- For a moment after letting go, and while throwing, the Chaser can only look round.
+	local rooted = now < ((player:GetAttribute("RootedUntil") or 0) :: any)
+	-- Nobody runs with a Student in their hands.
 	local running = allowed
+		and not holding
+		and not rooted
 		and not tired
 		and not inputs.Blocked
 		and Speed.isRunning(role, inputs.Sprint == true, move, look)
@@ -192,7 +211,7 @@ local function step(player: Player, delta: number)
 	local state = Actions.decode(read(character, inputs), inputs, {
 		role = role,
 		status = status,
-		holding = player:GetAttribute("Holding") == true,
+		holding = holding,
 		running = running,
 		now = now,
 	})
@@ -205,7 +224,7 @@ local function step(player: Player, delta: number)
 		and Swing.canStart(now, grabReadyTime, {
 			role = role,
 			status = status,
-			holding = player:GetAttribute("Holding") == true,
+			holding = holding,
 			playing = round ~= nil and round:GetAttribute("State") == "Playing",
 		})
 	then
@@ -220,7 +239,6 @@ local function step(player: Player, delta: number)
 	set(character, "GrabStartedAt", grabStartedAt)
 	set(character, "GrabReadyTime", grabReadyTime)
 
-	-- Walking stays on for everyone; jumping only while actions are allowed.
 	local speed, spending = SprintState.step(player, character, humanoid, root, {
 		role = role,
 		allowed = allowed,
@@ -230,9 +248,10 @@ local function step(player: Player, delta: number)
 		move = move,
 		look = look,
 	})
-	humanoid.WalkSpeed = speed
+	-- Outside a round walking stays on, but jumping doesn't.
+	humanoid.WalkSpeed = if held or rooted then 0 else speed
 	Stamina.step(character, role, spending, now, Authority.STEP)
-	humanoid.JumpHeight = if allowed then GameConfig.Movement.JumpHeight else 0
+	humanoid.JumpHeight = if allowed and not holding and not rooted then GameConfig.Movement.JumpHeight else 0
 end
 
 -- Call once on the server and once on each client.

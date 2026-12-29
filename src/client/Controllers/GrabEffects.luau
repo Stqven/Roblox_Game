@@ -26,6 +26,8 @@ local FULL_VOLUME_RADIUS = 4 -- studs
 local SAME_SWING = GameConfig.Grab.Cooldown / 2
 -- s after the swing that the arm waits for its outcome.
 local OUTCOME_WAIT = 0.6
+-- s from a hit, or before the end of a hold, until the arms start to drop.
+local ARMS_DROP_AFTER = 0.5
 
 -- For test places only: told of each effect as it plays.
 GrabEffects.observer = nil :: ((Player, Effect) -> ())?
@@ -183,6 +185,10 @@ local function update(player: Player, now: number)
 	end
 
 	local swing = record.swing
+	if swing and swing.outcome == "Hit" and type(player:GetAttribute("HoldUntil")) == "number" then
+		-- Her arms stay out for as long as she holds the Student.
+		swing.outcomeAt = now - ARMS_DROP_AFTER
+	end
 	if swing and character then
 		local amount, close = armPose(swing, now)
 		if amount then

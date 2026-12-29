@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextChatService = game:GetService("TextChatService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -254,6 +255,17 @@ local function run()
 	barLabel.Text = HudText.Grab
 	barLabel.Parent = bar
 
+	-- Low in the middle, shown to the Chaser during a hold.
+	local holdLabel = HudController.newLabel("Hold")
+	holdLabel.BackgroundTransparency = 0.4
+	holdLabel.BackgroundColor3 = Color3.fromRGB(20, 16, 14)
+	holdLabel.AnchorPoint = Vector2.new(0.5, 1)
+	holdLabel.Position = UDim2.fromScale(0.5, 0.84)
+	holdLabel.Size = UDim2.fromScale(0.36, 0.05)
+	holdLabel.TextSize = 18
+	holdLabel.Visible = false
+	holdLabel.Parent = gui
+
 	gui.Parent = playerGui
 	centreGui.Parent = playerGui
 
@@ -278,6 +290,14 @@ local function run()
 		bar.Visible = chasing and remaining > 0
 		if bar.Visible then
 			barFill.Size = UDim2.fromScale(math.clamp(remaining / GameConfig.Grab.Cooldown, 0, 1), 1)
+		end
+
+		local holdUntil = player:GetAttribute("HoldUntil")
+		holdLabel.Visible = chasing and type(holdUntil) == "number"
+		if holdLabel.Visible then
+			local seconds = math.max(0, math.ceil((holdUntil :: number) - Workspace:GetServerTimeNow()))
+			local keys = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+			holdLabel.Text = fill(if keys then HudText.HoldKeys else HudText.HoldOther, "time", seconds)
 		end
 	end)
 end

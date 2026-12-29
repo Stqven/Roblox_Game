@@ -42,8 +42,8 @@ out above Moderate, shorten the limp part first.
 | **Wounds** | None. A thrown Student goes limp, then flickers into coloured blocks and is gone within 2 s of landing | Blood, cuts, bruises, limbs bent the wrong way or coming off, bodies left behind, stains |
 | **Screams** | One short, startled gasp when grabbed, 0.7 s at most, cut off by a digital glitch sound | Screams of pain, crying, begging, choking, real recordings of children |
 | **Sudden scares** | Only from something in play: she spots you, or she grabs you. One sound of 1 s at most, no louder than the loudest chase sound, and at most once every 20 s for each player, except a grab | Random scares, pictures that fill the screen, scares in menus, the lobby or while spectating |
-| **Her face** | At least 3 studs from the Student's camera and at most 40% of the screen's height from chin to hairline. Mouth closed. In full view only for the hold, 3 s at most, then it fades with the picture | Lunging at the camera, a disfigured mouth, missing flesh, biting |
-| **Touch** | Both hands on the shoulders, then one throw against a wall or the floor, or letting go. One dull thud and a puff of dust | Hitting, strangling, stamping, dragging, a second throw, or touching a Student who has landed |
+| **Her face** | At least 3 studs from the Student's camera and at most 40% of the screen's height from chin to hairline. Mouth closed. In full view for the first 3 s of a hold at most, then it goes dark for the rest of it | Lunging at the camera, a disfigured mouth, missing flesh, biting |
+| **Touch** | Both hands on the shoulders, carried upright at arm's length for 10 s at most, then one throw against a wall or the floor, or letting go. One dull thud and a puff of dust | Hitting, strangling, stamping, dragging, a second throw, or touching a Student who has landed |
 | **Flashing** | At most 3 flashes a second. With reduced motion on, a fade to black instead | Full-screen strobing |
 
 ## Drawings
@@ -63,6 +63,7 @@ for example, her hands belong on the Student's shoulders. `python3 docs/concepts
 | Limits in the table above | The owner, as the recommended choice for now | 24 December 2026 |
 | House rules | The owner | 24 December 2026 |
 | Throwing, limp bodies and letting go | Asked for by the owner | 24 December 2026 |
+| Carrying a held Student for up to 10 s, and right mouse to throw | Asked for by the owner | 26 December 2026 |
 | Principal concept sheet, second version | The owner, from the moving preview | 25 December 2026 |
 | Finisher storyboard, second version | The owner, from the moving preview | 25 December 2026 |
 

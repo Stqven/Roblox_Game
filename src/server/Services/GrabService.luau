@@ -2,8 +2,7 @@
 -- the server, just after that step, and publishes GrabReadyAt and GrabResult on the Chaser's Player.
 -- No client says whom it hit or where anyone is.
 --
--- A hit leaves the Student "Grabbed", and nothing frees them before the round ends: throwing and
--- letting go are not built yet.
+-- A hit leaves the Student "Grabbed". HoldService decides what becomes of them.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")

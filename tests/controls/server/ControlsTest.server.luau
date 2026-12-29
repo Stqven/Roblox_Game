@@ -23,7 +23,6 @@ local NAMES = { "Sprint", "Slide", "Quiet", "Interact", "Grab", "Throw", "LetGo"
 local FORWARD = Vector3.new(0, 0, -1)
 local EVERYTHING = { Sprint = true, Slide = true, Interact = true, Grab = true, Throw = true, LetGo = true }
 local NOTHING = { Sprint = false, Slide = false, Interact = false, Grab = false, Throw = false, LetGo = false }
-local CLICK, UNCLICK = { Grab = true, Throw = true }, { Grab = false, Throw = false }
 -- s, long enough for speed to build up to the top
 local BUILD = GameConfig.Student.SprintBuildTime + 0.2
 
@@ -307,20 +306,23 @@ local function oneClick(player: Player)
 	for _, seconds in { 0.1, 0.5, 2 } do
 		become(player, "Chaser", "Alive")
 		resetPresses(player)
-		fire(player, CLICK)
+		fire(player, { Grab = true })
 		PlayerState.setHolding(player, true)
 		task.wait(seconds)
-		fire(player, UNCLICK)
+		fire(player, { Grab = false })
 		check(
-			`AC3 click held {seconds} s into holding`,
+			`AC3 left click held {seconds} s into holding`,
 			presses[player].Grab == 1 and presses[player].Throw == 0,
 			counted(player)
 		)
 		task.wait(GameConfig.Finisher.PressDelay)
 		resetPresses(player)
-		fire(player, CLICK)
-		fire(player, UNCLICK)
-		check("AC3 next click", presses[player].Throw == 1 and presses[player].Grab == 0, counted(player))
+		fire(player, { Grab = true })
+		fire(player, { Grab = false })
+		check("AC3 left click while holding", presses[player].Throw == 0 and presses[player].Grab == 0, counted(player))
+		fire(player, { Throw = true })
+		fire(player, { Throw = false })
+		check("AC3 right click", presses[player].Throw == 1 and presses[player].Grab == 0, counted(player))
 		resetPresses(player)
 		fire(player, { LetGo = true })
 		fire(player, { LetGo = false })
@@ -344,6 +346,9 @@ local function allOff(player: Player)
 		fire(player, EVERYTHING)
 		local humanoid = humanoidOf(player)
 		local walk = if case[1] == "Chaser" then GameConfig.Chaser.WalkSpeed else GameConfig.Student.WalkSpeed
+		if case[2] == "Grabbed" then
+			walk = 0 -- carried by the Chaser
+		end
 		check(
 			`AC4 {case[1]} {case[2]}`,
 			counted(player) == "no presses"

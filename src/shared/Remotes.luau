@@ -42,6 +42,8 @@ Remotes.list = table.freeze({
 	},
 	-- The round id and every task's place. Only Students are sent a list with anything in it.
 	TaskPlaces = { unreliable = false },
+	-- The Student, the Chaser and a Throw.Started. For showing the throw only.
+	ThrowStarted = { unreliable = false },
 	-- Whether the Chaser sees the Student it is sent to. No one else is told.
 	Spotted = { unreliable = false },
 }) :: { [string]: Definition }

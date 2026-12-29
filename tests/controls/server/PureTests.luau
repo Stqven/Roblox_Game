@@ -81,33 +81,45 @@ local function speeds(check: Check)
 end
 
 local function clicks(check: Check)
-	local click = { Grab = true, Throw = true }
+	local left, right = { Grab = true }, { Throw = true }
 	local free = function(now: number)
 		return situation("Chaser", "Alive", false, false, now)
 	end
 	local holding = function(now: number)
 		return situation("Chaser", "Alive", true, false, now)
 	end
-
-	for _, seconds in { 0.1, 0.5, 2 } do
-		local presses = play({
-			{ click, free(0) },
-			{ click, holding(0.05) },
-			{ click, holding(0.05 + seconds) },
-			{ {}, holding(0.1 + seconds) },
-		})
+	local function counted(name: string, grabs: number, throws: number, steps: { { any } })
+		local presses = play(steps)
 		check(
-			`pure AC3 one click held {seconds} s into holding`,
-			presses.Grab == 1 and presses.Throw == 0,
+			`pure AC3 {name}`,
+			presses.Grab == grabs and presses.Throw == throws,
 			`{presses.Grab} grabs, {presses.Throw} throws`
 		)
 	end
-	local presses = play({ { {}, holding(0) }, { click, holding(1) }, { click, holding(1.1) } })
-	check("pure AC3 next click throws", presses.Throw == 1 and presses.Grab == 0, `{presses.Throw} throws`)
-	presses = play({ { {}, holding(0) }, { click, holding(0.1) }, { click, holding(1) } })
-	check("pure AC3 too soon after holding", presses.Throw == 0 and presses.Grab == 0, `{presses.Throw} throws`)
-	presses = play({ { {}, holding(0) }, { click, holding(1) }, { click, free(1.1) } })
-	check("pure AC3 throw never becomes a grab", presses.Grab == 0, `{presses.Grab} grabs`)
+
+	for _, seconds in { 0.1, 0.5, 2 } do
+		counted(`left click held {seconds} s into holding`, 1, 0, {
+			{ left, free(0) },
+			{ left, holding(0.05) },
+			{ left, holding(0.05 + seconds) },
+			{ {}, holding(0.1 + seconds) },
+		})
+	end
+	counted("left click while holding", 0, 0, { { {}, holding(0) }, { left, holding(1) }, { {}, holding(1.1) } })
+	counted("left click held out of a hold", 0, 0, { { {}, holding(0) }, { left, holding(1) }, { left, free(1.1) } })
+	counted("right click throws once", 0, 1, { { {}, holding(0) }, { right, holding(1) }, { right, holding(1.1) } })
+	counted("right click too soon", 0, 0, { { {}, holding(0) }, { right, holding(0.1) }, { right, holding(1) } })
+	counted("right click held since before the grab", 0, 0, {
+		{ right, free(0) },
+		{ right, holding(0.05) },
+		{ right, holding(1) },
+	})
+	counted("right click without a Student", 0, 0, { { {}, free(0) }, { right, free(1) }, { {}, free(1.1) } })
+
+	local g = { LetGo = true }
+	check("pure G lets go once", play({ { {}, holding(0) }, { g, holding(1) }, { g, holding(1.1) } }).LetGo == 1, "1")
+	check("pure G too soon", play({ { {}, holding(0) }, { g, holding(0.1) }, { g, holding(1) } }).LetGo == 0, "0")
+	check("pure G without a Student", play({ { {}, free(0) }, { g, free(1) } }).LetGo == 0, "0")
 end
 
 local function shift(check: Check)
