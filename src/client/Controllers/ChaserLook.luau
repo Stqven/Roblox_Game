@@ -1,11 +1,13 @@
 -- TEMPORARY look for the Chaser until the real model replaces it: a tall figure in a long black
 -- dress, drawn on each client over her hidden avatar and following its animated R15 joints. The
 -- parts are anchored and touch nothing, so they can't affect movement or prediction. Her hit shape
--- and eye height stay the same as everyone's.
+-- and eye height stay the same as everyone's. While her body lies low the figure leans back.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 local ViewController = require(script.Parent.ViewController)
 
 local ChaserLook = {}
@@ -26,6 +28,9 @@ local HEAD_UP = 0.7 -- head centre above the neck
 local STRIDE = 1.4 -- her feet reach further than the avatar's
 local OWN_VIEW_TOP = 3.3 -- her own view is inside anything higher, so she doesn't see it
 local OWN_SHOE_AHEAD = -1.75 -- in her own view the shoe tips reach past the hem
+-- Lying low: tipped back round her feet and moved forward, so that she clears Slide.GapHeight.
+local LOW_TILT = math.rad(70)
+local LOW_AHEAD = 3 -- studs
 
 -- Bottom, top, half width and half depth of each rounded slice of the dress.
 local SLICES = {
@@ -193,6 +198,9 @@ local function pose(character: Model, look: Look, own: boolean)
 	end
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 
+	-- Lying low, the whole figure is tipped, so her avatar's posed torso, head and legs aren't followed
+	-- as well.
+	local low = LowBody.isLow(character)
 	local parts: { BasePart }, frames: { CFrame } = {}, {}
 	local function place(made: BasePart, frame: CFrame, aboveOwnView: boolean)
 		table.insert(parts, made)
@@ -204,19 +212,27 @@ local function pose(character: Model, look: Look, own: boolean)
 	local base = CFrame.new(root.Position.X, floor, root.Position.Z) * root.CFrame.Rotation
 
 	local torso = character:FindFirstChild("UpperTorso")
-	local lean = if torso and torso:IsA("BasePart")
+	local lean = if not low
+			and torso
+			and torso:IsA("BasePart")
 		then root.CFrame.Rotation:ToObjectSpace(torso.CFrame.Rotation)
 		else CFrame.identity
 	local body = base * CFrame.new(0, WAIST, 0) * lean * CFrame.new(0, -WAIST, 0)
 
 	for index, slice in SLICES do
 		local from = if slice[1] >= WAIST then body else base
-		place(look.slices[index], from * CFrame.new(0, (slice[1] + slice[2]) / 2, 0), slice[2] > OWN_VIEW_TOP)
+		-- Lying low, the whole dress would be round her own eyes.
+		local frame = from * CFrame.new(0, (slice[1] + slice[2]) / 2, 0)
+		place(look.slices[index], frame, low or slice[2] > OWN_VIEW_TOP)
 	end
 
 	local neck = body * Vector3.new(0, NECK_HEIGHT, 0)
 	local avatarHead = character:FindFirstChild("Head")
-	local turn = if avatarHead and avatarHead:IsA("BasePart") then avatarHead.CFrame.Rotation else root.CFrame.Rotation
+	local turn = if not low
+			and avatarHead
+			and avatarHead:IsA("BasePart")
+		then avatarHead.CFrame.Rotation
+		else root.CFrame.Rotation
 	local head = CFrame.new(neck) * turn * CFrame.new(0, HEAD_UP, -0.05)
 	for index, entry in HEAD do
 		place(look.head[index], head * CFrame.new(entry[3]), true)
@@ -234,6 +250,11 @@ local function pose(character: Model, look: Look, own: boolean)
 		local shoulder = body * Vector3.new(limb.side * SHOULDER_SIDE, SHOULDER_HEIGHT, 0)
 		local upper = (direction(character, `{prefix}UpperArm`, `{prefix}LowerArm`) + out).Unit
 		local fore = (direction(character, `{prefix}LowerArm`, `{prefix}Hand`) + out / 2).Unit
+		-- Arms held out would stick up from a body tipped back.
+		if low then
+			upper = (-Vector3.yAxis + out / 2).Unit
+			fore = -Vector3.yAxis
+		end
 		if reach and (reach.both or limb.side == 1) then
 			local inward = base.RightVector * -limb.side * reach.close * 0.15
 			local ahead = (base.LookVector - Vector3.yAxis * 0.45 + inward).Unit
@@ -249,12 +270,25 @@ local function pose(character: Model, look: Look, own: boolean)
 		local foot = character:FindFirstChild(`{prefix}Foot`)
 		local at = Vector3.new(limb.side * 0.5, 0, 0)
 		local lift = 0
-		if foot and foot:IsA("BasePart") then
+		if not low and foot and foot:IsA("BasePart") then
 			at = base:PointToObjectSpace(foot.Position)
 			lift = math.max(0, foot.Position.Y - foot.Size.Y / 2 - floor)
 		end
-		local ahead = if own then at.Z * STRIDE * 0.3 + OWN_SHOE_AHEAD else at.Z * STRIDE - 0.22
+		-- Lying low, her shoes stay flat on the floor, out in front of the tipped dress.
+		local ahead = if low
+			then -LOW_AHEAD - 0.22
+			elseif own then at.Z * STRIDE * 0.3 + OWN_SHOE_AHEAD
+			else at.Z * STRIDE - 0.22
 		place(limb.shoe, base * CFrame.new(at.X, lift + 0.19, ahead), false)
+	end
+
+	if low then
+		local tip = base * CFrame.new(0, 0, -LOW_AHEAD) * CFrame.Angles(LOW_TILT, 0, 0) * base:Inverse()
+		for index, frame in frames do
+			if parts[index].Name ~= "Shoe" then
+				frames[index] = tip * frame
+			end
+		end
 	end
 
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)

@@ -8,8 +8,8 @@ local Workspace = game:GetService("Workspace")
 
 local ConeShape = require(script.Parent.Parent.ConeShape)
 local ViewController = require(script.Parent.ViewController)
-local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Vision = require(ReplicatedStorage.Shared.Vision)
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 
 local VisionCone = {}
 
@@ -157,8 +157,9 @@ local function draw(character: Model, value: any)
 
 	local feet = ViewController.floorHeight(humanoid, root)
 	-- Sight is checked from here, whatever the height of the figure's eyes.
-	local from = Vector3.new(root.Position.X, feet + GameConfig.View.StandEyeHeight, root.Position.Z)
-	local eyes = Vector3.new(from.X, feet + EYES, from.Z)
+	local from = Vector3.new(root.Position.X, feet + LowBody.eyeHeight(character), root.Position.Z)
+	-- Lying low, the figure's eyes come down to about there.
+	local eyes = if LowBody.isLow(character) then from else Vector3.new(from.X, feet + EYES, from.Z)
 	local points = ConeShape.outline(from, look.Unit, shape.angle, shape.range, function(direction)
 		local hit = Workspace:Raycast(from, direction * shape.range, params)
 		if hit then

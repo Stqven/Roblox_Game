@@ -15,15 +15,13 @@ local RoundState = require(script.Parent.RoundState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Vision = require(ReplicatedStorage.Shared.Vision)
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 
 local VisionService = {}
 
 local INTERVAL = 1 / GameConfig.Vision.ChecksPerSecond
 -- Sums of frame times can fall a hair short of a whole number of seconds.
 local SLACK = 1e-6
--- An R6 character has no HipHeight: its legs are 2 studs.
-local R6_LEG = 2
-
 type Callback = (chaser: Player, student: Player) -> ()
 
 -- Who is looking. Sight built up or held by one of these never passes to another.
@@ -154,10 +152,9 @@ local function sync(): Watch?
 end
 
 local function eyeOf(watch: Watch): Vector3
-	local root, humanoid = watch.root, watch.humanoid
-	local hip = if humanoid.RigType == Enum.HumanoidRigType.R6 then R6_LEG else humanoid.HipHeight
-	local floor = root.Position.Y - root.Size.Y / 2 - hip
-	return Vector3.new(root.Position.X, floor + GameConfig.View.StandEyeHeight, root.Position.Z)
+	local root = watch.root
+	local floor = LowBody.floorHeight(watch.humanoid, root)
+	return Vector3.new(root.Position.X, floor + LowBody.eyeHeight(watch.character), root.Position.Z)
 end
 
 local function positionOf(character: Model, name: string): Vector3?
@@ -174,8 +171,8 @@ local function sees(watch: Watch, student: Player, record: Record, now: number):
 	then
 		return false
 	end
-	local character, root = living(student)
-	if not character or not root or character ~= record.character then
+	local character, root, humanoid = living(student)
+	if not character or not root or not humanoid or character ~= record.character then
 		return false
 	end
 	local position = root.Position
@@ -184,6 +181,12 @@ local function sees(watch: Watch, student: Player, record: Record, now: number):
 		head = positionOf(character, "Head") or position,
 		chest = positionOf(character, "UpperTorso") or positionOf(character, "Torso") or position,
 	}
+	-- A body lying low is looked for close to the floor, whatever its animation does.
+	if LowBody.isLow(character) then
+		local height = LowBody.floorHeight(humanoid, root) + GameConfig.View.SlideEyeHeight
+		target.head = Vector3.new(position.X, height, position.Z)
+		target.chest = target.head
+	end
 	return VisionRules.canSee(
 		watch.root.Position,
 		watch.root.CFrame.LookVector,

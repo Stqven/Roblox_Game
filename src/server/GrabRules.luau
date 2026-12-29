@@ -9,20 +9,23 @@ local GrabRules = {}
 -- Above both roots, so that the line passes over tables and counters. Walls and windows still block.
 local SIGHT_UP = Vector3.new(0, 1.5, 0)
 
-export type Candidate = { id: number, position: Vector3 }
+-- sight, if given, is where the line to them ends instead, for a body lying low.
+export type Candidate = { id: number, position: Vector3, sight: Vector3? }
 
 local function flat(vector: Vector3): Vector3?
 	local level = Vector3.new(vector.X, 0, vector.Z)
 	return if level.Magnitude > 0.001 then level.Unit else nil
 end
 
--- origin and look are the Chaser's root position and facing. Returns the closest candidate she can
--- catch, the lower id if two are as close, or nil.
+-- origin and look are the Chaser's root position and facing. originSight, if given, is where the
+-- line from her starts instead. Returns the closest candidate she can catch, the lower id if two are
+-- as close, or nil.
 function GrabRules.choose(
 	origin: Vector3,
 	look: Vector3,
 	candidates: { Candidate },
-	isClear: (from: Vector3, to: Vector3) -> boolean
+	isClear: (from: Vector3, to: Vector3) -> boolean,
+	originSight: Vector3?
 ): Candidate?
 	local ahead = flat(look)
 	if not ahead then
@@ -44,7 +47,7 @@ function GrabRules.choose(
 		if distance > bestDistance or (best and distance == bestDistance and candidate.id > best.id) then
 			continue
 		end
-		if isClear(origin + SIGHT_UP, candidate.position + SIGHT_UP) then
+		if isClear(originSight or origin + SIGHT_UP, candidate.sight or candidate.position + SIGHT_UP) then
 			best, bestDistance = candidate, distance
 		end
 	end

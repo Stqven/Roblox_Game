@@ -19,17 +19,27 @@ function Speed.isRunning(role: PlayerTypes.Role, sprintHeld: boolean, move: Vect
 	return flatMove.Unit:Dot(flatLook.Unit) >= math.cos(math.rad(GameConfig.Movement.SprintAngle)) - 1e-3
 end
 
+-- The walking speed and the top speed of a role.
+local function range(role: PlayerTypes.Role): (number, number)
+	if role == "Chaser" then
+		return GameConfig.Chaser.WalkSpeed, GameConfig.Chaser.ChaseSpeed
+	end
+	return GameConfig.Student.WalkSpeed, GameConfig.Student.SprintSpeed
+end
+
 -- gain is how much of the extra speed has been built up, from 0 to 1. See Sprint.
 function Speed.current(role: PlayerTypes.Role, gain: number, quiet: boolean): number
-	local walk, top = GameConfig.Student.WalkSpeed, GameConfig.Student.SprintSpeed
-	if role == "Chaser" then
-		local chaser = GameConfig.Chaser
-		walk, top = chaser.WalkSpeed, chaser.ChaseSpeed
-		if quiet and gain == 0 then
-			return chaser.QuietSpeed
-		end
+	if role == "Chaser" and quiet and gain == 0 then
+		return GameConfig.Chaser.QuietSpeed
 	end
+	local walk, top = range(role)
 	return walk + gain * (top - walk)
+end
+
+-- The gain at which a role walks this fast.
+function Speed.gainFor(role: PlayerTypes.Role, speed: number): number
+	local walk, top = range(role)
+	return math.clamp((speed - walk) / (top - walk), 0, 1)
 end
 
 return Speed

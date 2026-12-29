@@ -2,7 +2,8 @@
 -- which the server reads as the way the player faces. Only GrabEffects limits the turning, during
 -- the Chaser's swing. It also shows the player's own arms and legs,
 -- without the head and torso, and turns off the Backpack and, during a round, the Reset button.
--- SprintFeel adds the bob and the wider view of a sprint.
+-- SprintFeel adds the bob and the wider view of a sprint. While the body lies low the view drops
+-- with it, with reduced motion too.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,13 +11,13 @@ local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 local SprintFeel = require(script.Parent.Parent.SprintFeel)
 local ViewGlide = require(script.Parent.Parent.ViewGlide)
 
 local ViewController = {}
 
 local WALL_GAP = 0.3 -- studs kept between the view and the map
-local R6_LEG = 2 -- studs, the height of an R6 leg, which HipHeight leaves out
 local RETRY = 0.5 -- s between tries to set the Reset button
 
 -- Body parts the player doesn't see of themselves: from the eyes, a deep torso hides the legs. The
@@ -91,15 +92,39 @@ local function showBody(character: Model)
 end
 
 -- The height of the floor under the body, from its size and not from its animated head.
-function ViewController.floorHeight(humanoid: Humanoid, root: BasePart): number
-	local hip = if humanoid.RigType == Enum.HumanoidRigType.R6 then R6_LEG else humanoid.HipHeight
-	return root.Position.Y - root.Size.Y / 2 - hip
+ViewController.floorHeight = LowBody.floorHeight
+
+-- How high the eyes may be, from the low height up to the wanted one: below anything overhead, so
+-- that the view never passes through the top of a gap on its way down or up.
+local function underCeiling(floor: number, root: BasePart, height: number): number
+	local low = GameConfig.View.SlideEyeHeight
+	local map = Workspace:FindFirstChild("Map")
+	if not map or height <= low then
+		return height
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { map }
+	local from = Vector3.new(root.Position.X, floor + low, root.Position.Z)
+	local hit = Workspace:Spherecast(from, WALL_GAP, Vector3.new(0, height - low, 0), params)
+	return if hit then low + hit.Distance else height
 end
 
--- Where the eyes are: a fixed height above that floor, the same for every avatar.
-local function eyePosition(humanoid: Humanoid, root: BasePart): Vector3
-	local height = ViewController.floorHeight(humanoid, root) + GameConfig.View.StandEyeHeight
-	return Vector3.new(root.Position.X, height, root.Position.Z)
+-- Where the eyes are: a height above that floor, the same for every avatar. eased is that height on
+-- its way between standing and lying low.
+local function eyePosition(humanoid: Humanoid, root: BasePart, eased: number): Vector3
+	local floor = ViewController.floorHeight(humanoid, root)
+	local height = eased
+	if height < GameConfig.View.StandEyeHeight then
+		height = underCeiling(floor, root, height)
+	end
+	return Vector3.new(root.Position.X, floor + height, root.Position.Z)
+end
+
+local function easeHeight(height: number, wanted: number, delta: number): number
+	local view = GameConfig.View
+	local most = (view.StandEyeHeight - view.SlideEyeHeight) / view.EyeMoveTime * delta
+	return height + math.clamp(wanted - height, -most, most)
 end
 
 -- The view, stopped short of any wall between it and the middle of the body.
@@ -122,9 +147,10 @@ local function moveCamera(
 	root: BasePart,
 	glide: ViewGlide.Glide,
 	bob: Vector3,
+	height: number,
 	delta: number
 )
-	local eye = eyePosition(humanoid, root)
+	local eye = eyePosition(humanoid, root, height)
 	local offset = ViewGlide.step(glide, {
 		position = root.Position,
 		velocity = root.AssemblyLinearVelocity,
@@ -178,6 +204,7 @@ function ViewController.start()
 	local glide = ViewGlide.new()
 	local feel = SprintFeel.new()
 	local lastCharacter: Model? = nil
+	local eyeHeight = GameConfig.View.StandEyeHeight
 
 	-- After Roblox's camera has placed the view.
 	RunService:BindToRenderStep("FirstPersonView", Enum.RenderPriority.Camera.Value + 1, function(delta: number)
@@ -185,6 +212,7 @@ function ViewController.start()
 		if character ~= lastCharacter then
 			lastCharacter = character
 			glide = ViewGlide.new()
+			eyeHeight = GameConfig.View.StandEyeHeight
 			SprintFeel.reset(feel)
 			feel = SprintFeel.new()
 		end
@@ -202,7 +230,8 @@ function ViewController.start()
 		-- A camera that something else is using, to spectate for example, is left alone.
 		if camera.CameraType == Enum.CameraType.Custom and camera.CameraSubject == humanoid then
 			local bob = SprintFeel.step(feel, player:GetAttribute("Role"), camera, humanoid, root, delta)
-			moveCamera(camera, humanoid, root, glide, bob, delta)
+			eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
+			moveCamera(camera, humanoid, root, glide, bob, eyeHeight, delta)
 		else
 			SprintFeel.reset(feel)
 		end
