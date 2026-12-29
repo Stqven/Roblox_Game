@@ -136,6 +136,10 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 		shiftOwner = "Ignored"
 	elseif not Actions.has(old.down, "Slide") then
 		shiftOwner = if chaser and not situation.running then "Quiet" else "Slide"
+	elseif shiftOwner ~= "Slide" then
+		-- Unlike a slide, sneaking needs no new press: a Chaser who already holds Shift when a round, a
+		-- new body or the end of a chat lets her move must not be heard.
+		shiftOwner = if chaser then "Quiet" else "Ignored"
 	end
 
 	local down = downOf(inputs)
@@ -155,6 +159,9 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 		if Actions.has(old.down, name) then
 			pressed = bit32.band(pressed, bit32.bnot(BITS[name]))
 		end
+	end
+	if Actions.has(old.down, "Slide") then
+		pressed = bit32.band(pressed, bit32.bnot(BITS.Quiet))
 	end
 
 	return {

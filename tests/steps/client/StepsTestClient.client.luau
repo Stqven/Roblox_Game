@@ -133,6 +133,24 @@ ask.OnClientInvoke = function(name: string, value: any): any
 		local binding = action:WaitForChild("Test") :: InputBinding
 		binding:Fire(value[3])
 		task.wait(0.2)
+	elseif name == "tap" then
+		local slide = player:WaitForChild("ChaserContext"):WaitForChild("Slide"):WaitForChild("Test") :: InputBinding
+		local untilTime = os.clock() + value
+		while os.clock() < untilTime do
+			slide:Fire(true)
+			task.wait(0.12)
+			slide:Fire(false)
+			task.wait(0.12)
+		end
+	elseif name == "sneak" then
+		-- From sprint to Shift in one frame or two, at full speed.
+		local context = player:WaitForChild("ChaserContext")
+		local sprint = context:WaitForChild("Sprint"):WaitForChild("Test") :: InputBinding
+		sprint:Fire(false)
+		RunService.Heartbeat:Wait()
+		RunService.Heartbeat:Wait()
+		local slide = context:WaitForChild("Slide"):WaitForChild("Test") :: InputBinding
+		slide:Fire(true)
 	elseif name == "face" then
 		look = function()
 			local camera = Workspace.CurrentCamera

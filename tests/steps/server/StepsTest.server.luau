@@ -113,22 +113,16 @@ local function quietNow(player: Player): boolean
 end
 
 -- Watches the server's side for this long. Returns the highest speed limit and real speed she had while
--- she was marked quiet, the second only once she has had a moment to slow down.
+-- she was marked quiet, from the first moment on.
 local function watch(player: Player, seconds: number): (number, number, number)
 	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 	local limit, speed, quiet = 0, 0, 0
-	local since = math.huge
 	local untilTime = os.clock() + seconds
 	while os.clock() < untilTime do
 		if quietNow(player) then
-			since = math.min(since, os.clock())
 			quiet += 1
 			limit = math.max(limit, humanoid.WalkSpeed)
-			if os.clock() - since > 0.5 then
-				speed = math.max(speed, (rootOf(player).AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude)
-			end
-		else
-			since = math.huge
+			speed = math.max(speed, (rootOf(player).AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude)
 		end
 		RunService.Heartbeat:Wait()
 	end
@@ -188,6 +182,7 @@ local function run()
 	Workspace:SetAttribute("RoundMinPlayers", 1)
 	waitState("Intermission")
 	Workspace:SetAttribute("RoundSpeed", 1)
+	key(chaser, "Slide", true)
 	waitState("Preparing")
 	Workspace:SetAttribute("RoundMinPlayers", HELD)
 	waitState("Playing")
@@ -199,6 +194,49 @@ local function run()
 	end
 	stand(students[1], LANE + 20, -30)
 	stand(students[2], LANE + 30, -30)
+
+	-- Shift held since before the round.
+	back()
+	question(chaser, "face", math.pi)
+	resetAll(players)
+	walk(chaser, SOUTH)
+	local heldLimit, heldSpeed, heldQuiet = watch(chaser, 3)
+	check(
+		"AC3 Shift held since before the round",
+		heldQuiet > 50 and heldLimit <= 7 and heldSpeed <= 7.1,
+		string.format("limit %.2f, speed %.2f, over %d frames", heldLimit, heldSpeed, heldQuiet)
+	)
+	for _, student in students do
+		local seen = question(student, "steps", 0)
+		local total = seen.Walk + seen.Run + seen.Quiet
+		check(`AC2 Shift held since before the round: {student.Name} plays no step`, total == 0, `{total} steps`)
+	end
+	walk(chaser, nil)
+	key(chaser, "Slide", false)
+	task.wait(0.5)
+
+	-- Tapping Shift hides only what she sneaks.
+	back()
+	resetAll(players)
+	walk(chaser, SOUTH)
+	task.spawn(question, chaser, "tap", 4)
+	local loudStuds, at, tapUntil = 0, rootOf(chaser).Position, os.clock() + 4
+	while os.clock() < tapUntil do
+		RunService.Heartbeat:Wait()
+		local now = rootOf(chaser).Position
+		loudStuds += if quietNow(chaser) then 0 else ((now - at) * Vector3.new(1, 0, 1)).Magnitude
+		at = now
+	end
+	walk(chaser, nil)
+	task.wait(0.7)
+	for _, student in students do
+		local seen = question(student, "steps", 0)
+		check(
+			`tapping Shift: {student.Name} hears the rest`,
+			math.abs(seen.Walk + seen.Run - loudStuds / GameConfig.Sound.WalkStride) <= 1.5,
+			string.format("%d steps in %.1f loud studs", seen.Walk + seen.Run, loudStuds)
+		)
+	end
 
 	-- Walking.
 	back()
@@ -285,18 +323,16 @@ local function run()
 			string.format("%d running, %d walking, last %s, gap %.2f s", seen.Run, seen.Walk, seen.last, seen.gap)
 		)
 	end
-	key(chaser, "Sprint", false)
-	key(chaser, "Slide", true)
-	waitFor(1, function()
-		return quietNow(chaser)
+	task.spawn(function()
+		question(chaser, "sneak")
 	end)
-	-- What is under way when Shift goes down has to reach the others first.
-	task.wait(0.3)
+	local limit, speed, quiet = watch(chaser, 0.7)
+	-- What is under way when Shift goes down has to reach the others first, so they count from here.
 	resetAll(players)
-	local limit, speed, quiet = watch(chaser, 2)
+	watch(chaser, 2)
 	check(
 		"AC3 sneaking straight after a run",
-		quiet > 50 and limit <= 7 and speed <= 7.1,
+		quiet > 10 and limit <= 7 and speed <= 7.1,
 		string.format("limit %.2f, speed %.2f, over %d frames", limit, speed, quiet)
 	)
 	for _, student in students do

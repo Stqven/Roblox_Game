@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Speed = require(ReplicatedStorage.Shared.Movement.Speed)
 
 local ChaserSteps = {}
 
@@ -41,7 +42,8 @@ type Speaker = { part: BasePart, emitter: AudioEmitter, tone: AudioEqualizer, so
 type Watched = {
 	character: Model,
 	at: Vector3,
-	travelled: number,
+	travelled: number, -- studs since the last step, walking or running
+	sneaked: number, -- the same while quiet
 	speed: number,
 	muted: Instance, -- the engine's walking sound and the loudness it had, or the character until there is one
 	volume: number,
@@ -181,6 +183,7 @@ local function follow(player: Player, delta: number)
 			character = character,
 			at = root.Position,
 			travelled = 0,
+			sneaked = 0,
 			speed = 0,
 			muted = character :: Instance,
 			volume = 0,
@@ -197,18 +200,24 @@ local function follow(player: Player, delta: number)
 	record.speed += (moved.Magnitude / delta - record.speed) * (1 - math.exp(-delta / SPEED_TIME))
 	local held = character:GetAttribute("ActionsHeld")
 	local quiet = type(held) == "number" and Actions.has(held, "Quiet")
-	local kind: Kind = if quiet then "Quiet" elseif record.speed >= RUN_FROM then "Run" else "Walk"
+	local gain = character:GetAttribute("SprintGain")
+	-- From the replicated state and not the speed seen here, which jumps about when a screen stutters.
+	local fast = type(gain) == "number" and Speed.current("Chaser", gain, false) >= RUN_FROM
+	local kind: Kind = if quiet then "Quiet" elseif fast then "Run" else "Walk"
 	local stride = strideOf(kind)
+	-- Sneaking is counted apart, so tapping Shift can't use up the distance she moved loudly.
+	local count = if quiet then "sneaked" else "travelled"
 	if record.speed < STOPPED then
 		-- The first step after standing still comes early.
-		record.travelled = stride / 2
+		(record :: any)[count] = math.max((record :: any)[count], stride / 2)
 		return
 	end
-	record.travelled += moved.Magnitude
-	if record.travelled < stride then
+	local travelled = (record :: any)[count] + moved.Magnitude
+	if travelled < stride then
+		(record :: any)[count] = travelled
 		return
 	end
-	record.travelled = math.min(record.travelled - stride, stride / 2)
+	(record :: any)[count] = math.min(travelled - stride, stride / 2)
 	if quiet and player ~= Players.LocalPlayer then
 		return
 	end
@@ -219,6 +228,8 @@ local function follow(player: Player, delta: number)
 end
 
 function ChaserSteps.start()
+	-- Now, so the sounds have loaded before her first step.
+	speaker = newSpeaker()
 	Players.PlayerRemoving:Connect(forget)
 	-- After the camera, whose place decides how a step sounds.
 	RunService:BindToRenderStep("ChaserSteps", Enum.RenderPriority.Camera.Value + 2, function(delta: number)

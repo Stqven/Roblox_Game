@@ -77,7 +77,7 @@ local function speeds(check: Check)
 		"pure quiet walk",
 		Speed.current("Chaser", 0, true) == chaser.QuietSpeed
 			and Speed.current("Chaser", 0.5, true) == chaser.QuietSpeed,
-		"only with no gain"
+		"at every gain"
 	)
 end
 
@@ -142,6 +142,22 @@ local function shift(check: Check)
 		Actions.staysQuiet(state, both) and not Actions.staysQuiet(state, { Sprint = true }),
 		names(state.held)
 	)
+	local typing = { Slide = true, Blocked = true }
+	for name, before in
+		{
+			["the lobby"] = { key, situation("Chaser", "Lobby") },
+			["a chat"] = { typing, walking },
+		} :: { [string]: { any } }
+	do
+		presses, state = play({ before, { key, walking } })
+		check(
+			`pure Shift held since {name} is quiet, with no new press`,
+			names(state.held) == "{Quiet}" and presses.Quiet == 0,
+			names(state.held)
+		)
+	end
+	presses, state = play({ { key, situation("Student", "Lobby") }, { key, situation("Student", "Alive") } })
+	check("pure Student Shift held since the lobby does nothing", state.held == 0, names(state.held))
 	presses, state = play({ { key, situation("Student", "Alive") } })
 	check("pure Student Shift slides", names(state.held) == "{Slide}", names(state.held))
 	presses, state = play({ { key, walking }, { {}, walking } })

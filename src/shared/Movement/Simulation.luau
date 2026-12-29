@@ -252,6 +252,14 @@ local function step(player: Player, delta: number)
 	})
 	-- Outside a round walking stays on, but jumping doesn't.
 	humanoid.WalkSpeed = if held or rooted then 0 else speed
+	if Actions.has(state.held, "Quiet") then
+		-- Speed left over from a run or a jump goes at once, so she is never silent and fast.
+		local velocity = root.AssemblyLinearVelocity
+		local flat = Vector3.new(velocity.X, 0, velocity.Z)
+		if flat.Magnitude > speed then
+			root.AssemblyLinearVelocity = flat.Unit * speed + Vector3.new(0, velocity.Y, 0)
+		end
+	end
 	Stamina.step(character, role, spending, now, Authority.STEP)
 	humanoid.JumpHeight = if allowed and not holding and not rooted then GameConfig.Movement.JumpHeight else 0
 end
