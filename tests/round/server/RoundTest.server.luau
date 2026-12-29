@@ -237,7 +237,8 @@ local function refusedRounds()
 	local id = RoundState.getId()
 	local first = RoundService.endRound(id, "First")
 	local second = RoundService.endRound(id, "Second")
-	local reason = roundFolder():GetAttribute("Reason")
+	local result = RoundState.getResult(id)
+	local reason = result and result.reason
 	check(
 		"end once",
 		first == true and second == false and reason == "First",
@@ -256,7 +257,7 @@ local function refusedRounds()
 	return id
 end
 
-local function allOutRound(oldId: number, player: Player)
+local function allCaughtRound(oldId: number, player: Player)
 	-- Waiting can pass within one frame, so this waits for the next round itself.
 	waitFor("the next round", 30, function()
 		return RoundState.getState() == "Playing" and RoundState.getId() ~= oldId
@@ -270,11 +271,18 @@ local function allOutRound(oldId: number, player: Player)
 	frames(5)
 	check("Grabbed is not out", RoundState.getState() == "Playing", `state {RoundState.getState()}`)
 
-	PlayerState.setStatus(player, "Spectating")
+	local took = RoundService.catchStudent(id, player)
 	waitState("Results", 1)
-	local folder = roundFolder()
-	local reason, survivors = folder:GetAttribute("Reason"), folder:GetAttribute("Survivors")
-	check("all out", reason == "AllOut" and survivors == 0, `reason {reason}, survivors {survivors}`)
+	local result = RoundState.getResult(id)
+	check(
+		"all caught",
+		took == true
+			and result ~= nil
+			and result.reason == "AllCaught"
+			and result.winner == "Chaser"
+			and result.caught == 1,
+		`caught {took}, result {roundFolder():GetAttribute("Result")}`
+	)
 
 	PlayerState.setRole(player, "None")
 	PlayerState.setStatus(player, "Lobby")
@@ -291,7 +299,14 @@ local function playUntil(round: number)
 end
 
 local function leakRounds(before: Counts)
+	playUntil(9)
+	-- The id of the last round to be played, so that its result can be read.
+	local lastId = 0
+	local connection = roundFolder():GetAttributeChangedSignal("RoundId"):Connect(function()
+		lastId = math.max(lastId, RoundState.getId())
+	end)
 	playUntil(10)
+	connection:Disconnect()
 	local after = count()
 	say(`before round 1: {describe(before)}`)
 	say(`after round 10: {describe(after)}`)
@@ -301,9 +316,12 @@ local function leakRounds(before: Counts)
 		and after.threads == before.threads
 		and after.workspace == before.workspace
 	check("AC2", same and roundsStarted == 10, `{roundsStarted} rounds`)
-	local folder = roundFolder()
-	local reason, survivors = folder:GetAttribute("Reason"), folder:GetAttribute("Survivors")
-	check("time up", reason == "TimeUp" and survivors == 1, `reason {reason}, survivors {survivors}`)
+	local result = RoundState.getResult(lastId)
+	check(
+		"time up",
+		result ~= nil and result.reason == "TimeUp" and result.winner == "Chaser" and result.caught == 0,
+		`round {lastId}, result {roundFolder():GetAttribute("Result")}`
+	)
 
 	-- Proves the counting would notice a leak.
 	skipCleanup = true
@@ -408,6 +426,7 @@ local function realRound()
 	waitState("Playing")
 	setMinPlayers(1)
 	say("real 180 s round started")
+	local id = RoundState.getId()
 	task.delay(60, joinMidRound)
 	waitState("Results", 200)
 	frames(2)
@@ -419,11 +438,11 @@ local function realRound()
 		math.abs(elapsed - 180) <= 0.25,
 		string.format("Playing lasted %.3f s by server time, %.3f s by os.clock", elapsed, endClock - startClock)
 	)
-	local reason, survivors = folder:GetAttribute("Reason"), folder:GetAttribute("Survivors")
+	local result = RoundState.getResult(id)
 	check(
 		"real round ending",
-		reason == "TimeUp" and survivors == #Players:GetPlayers(),
-		`reason {reason}, survivors {survivors} of {#Players:GetPlayers()}`
+		result ~= nil and result.reason == "TimeUp" and result.winner == "Chaser" and result.caught == 0,
+		`round {id}, result {folder:GetAttribute("Result")}`
 	)
 	setMinPlayers(HELD)
 end
@@ -440,7 +459,7 @@ local function run()
 	local before = count()
 
 	local firstId = refusedRounds()
-	allOutRound(firstId, player)
+	allCaughtRound(firstId, player)
 	leakRounds(before)
 	tooFewPlayers()
 	realRound()

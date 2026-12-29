@@ -541,6 +541,42 @@ local function roundEnds(chaser: Player, student: Player, inThrow: boolean)
 	finish()
 end
 
+-- Two real throws in one round, which the second one ends.
+local function bothThrown(chaser: Player, student: Player, third: Player)
+	local id = RoundState.getId()
+	for index, victim in { student, third } do
+		pair(chaser, victim)
+		check(`both thrown: grab {index}`, grab(chaser, victim), PlayerState.getStatus(victim))
+		task.wait(GameConfig.Finisher.PressDelay + 0.2)
+		question(chaser, "press", { "HoldContext", "Throw" })
+		local out = waitFor(5, function()
+			return PlayerState.getStatus(victim) == "Spectating"
+		end)
+		task.wait(0.5)
+		check(
+			`both thrown: {index} out, their body gone`,
+			out and (victim.Character == nil or victim.Character.Parent == nil),
+			PlayerState.getStatus(victim)
+		)
+		local ok, why = free(chaser)
+		check(`both thrown: she is free after {index}`, ok, why)
+		if index == 1 then
+			check("both thrown: one left, still Playing", RoundState.getState() == "Playing", RoundState.getState())
+		end
+	end
+	local result = RoundState.getResult(id)
+	check(
+		"both thrown: every Student caught",
+		RoundState.getState() == "Results"
+			and result ~= nil
+			and result.reason == "AllCaught"
+			and result.winner == "Chaser"
+			and result.caught == 2,
+		`state {RoundState.getState()}, result {ReplicatedStorage:WaitForChild("RoundState"):GetAttribute("Result")}`
+	)
+	finish()
+end
+
 local function run()
 	local wanted = 3
 	local function count(): number
@@ -614,6 +650,10 @@ local function run()
 	stand(third, -45, 45)
 	throwing(chaser, student, third, true)
 	finish()
+
+	begin()
+	stand(third, -45, 45)
+	bothThrown(chaser, student, third)
 
 	begin()
 	stand(third, -45, 45)
