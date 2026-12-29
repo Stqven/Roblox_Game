@@ -283,6 +283,13 @@ local function shift(player: Player)
 	resetPresses(player)
 	fire(player, { Slide = true })
 	speedCheck("Chaser quiet walk", player, GameConfig.Chaser.QuietSpeed)
+	directions[player] = FORWARD
+	fire(player, { Sprint = true })
+	task.wait(BUILD)
+	speedCheck("Chaser quiet walk with sprint pressed", player, GameConfig.Chaser.QuietSpeed)
+	check("and stays quiet", Actions.has(held(player), "Quiet"), counted(player))
+	fire(player, { Sprint = false })
+	directions[player] = nil
 	fire(player, { Slide = false })
 	speedCheck("Chaser walk again", player, GameConfig.Chaser.WalkSpeed)
 	check("AC2 Chaser Shift press and release", presses[player].Quiet == 1 and held(player) == 0, counted(player))

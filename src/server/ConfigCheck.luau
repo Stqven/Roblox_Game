@@ -152,6 +152,13 @@ local expected: { [string]: { [string]: string } } = {
 		RunRadius = "number",
 		VoiceRadius = "number",
 		SprintStepVolume = "number",
+		WalkStride = "number",
+		RunStride = "number",
+		QuietStride = "number",
+		StepVolume = "number",
+		OwnStepVolume = "number",
+		OwnQuietStepVolume = "number",
+		StepBehindCut = "number",
 	},
 	Sighting = {
 		Range = "number",

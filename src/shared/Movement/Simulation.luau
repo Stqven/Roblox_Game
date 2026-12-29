@@ -201,14 +201,16 @@ local function step(player: Player, delta: number)
 	-- For a moment after letting go, and while throwing, the Chaser can only look round.
 	local rooted = now < ((player:GetAttribute("RootedUntil") or 0) :: any)
 	-- Nobody runs with a Student in their hands.
+	local old = read(character, inputs)
 	local running = allowed
+		and not Actions.staysQuiet(old, inputs)
 		and not holding
 		and not rooted
 		and not tired
 		and not inputs.Blocked
 		and Speed.isRunning(role, inputs.Sprint == true, move, look)
 
-	local state = Actions.decode(read(character, inputs), inputs, {
+	local state = Actions.decode(old, inputs, {
 		role = role,
 		status = status,
 		holding = holding,

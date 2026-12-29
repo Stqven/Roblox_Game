@@ -97,6 +97,12 @@ function Actions.initial(inputs: { [string]: boolean }?): State
 	}
 end
 
+-- Whether the quiet walk goes on. Sprint does nothing until it ends, so the Chaser speeds up only after
+-- letting go of Shift.
+function Actions.staysQuiet(old: State, inputs: { [string]: boolean }): boolean
+	return old.shiftOwner == "Quiet" and inputs.Slide == true
+end
+
 -- inputs says which actions' keys are down, by action name.
 function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Situation): State
 	-- Blocked only stops actions. A key held through it is still down, so it isn't a new press after.
@@ -130,10 +136,6 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 		shiftOwner = "Ignored"
 	elseif not Actions.has(old.down, "Slide") then
 		shiftOwner = if chaser and not situation.running then "Quiet" else "Slide"
-	end
-	-- Starting to run ends the quiet walk, for as long as this press lasts.
-	if shiftOwner == "Quiet" and situation.running then
-		shiftOwner = "Ignored"
 	end
 
 	local down = downOf(inputs)

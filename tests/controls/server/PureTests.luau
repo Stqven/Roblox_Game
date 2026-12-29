@@ -75,7 +75,8 @@ local function speeds(check: Check)
 	end
 	check(
 		"pure quiet walk",
-		Speed.current("Chaser", 0, true) == chaser.QuietSpeed and Speed.current("Chaser", 0.5, true) > chaser.WalkSpeed,
+		Speed.current("Chaser", 0, true) == chaser.QuietSpeed
+			and Speed.current("Chaser", 0.5, true) == chaser.QuietSpeed,
 		"only with no gain"
 	)
 end
@@ -135,8 +136,12 @@ local function shift(check: Check)
 	)
 	presses, state = play({ { key, walking } })
 	check("pure Chaser Shift while walking is quiet", names(state.held) == "{Quiet}", names(state.held))
-	presses, state = play({ { key, walking }, { key, running }, { key, walking } })
-	check("pure starting to run ends quiet walk", state.held == 0 and presses.Slide == 0, names(state.held))
+	local both = { Slide = true, Sprint = true }
+	check(
+		"pure quiet walk goes on when sprint is pressed",
+		Actions.staysQuiet(state, both) and not Actions.staysQuiet(state, { Sprint = true }),
+		names(state.held)
+	)
 	presses, state = play({ { key, situation("Student", "Alive") } })
 	check("pure Student Shift slides", names(state.held) == "{Slide}", names(state.held))
 	presses, state = play({ { key, walking }, { {}, walking } })

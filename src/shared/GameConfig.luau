@@ -181,6 +181,14 @@ return table.freeze({
 		RunRadius = 85, -- studs
 		VoiceRadius = 50, -- studs
 		SprintStepVolume = 1.5, -- times a walking step's loudness at top speed, TEMPORARY
+		-- The Chaser's footsteps.
+		WalkStride = 5, -- studs moved for each step, TEMPORARY
+		RunStride = 7.5, -- studs, TEMPORARY
+		QuietStride = 4, -- studs, TEMPORARY
+		StepVolume = 1.8, -- times the sound's own loudness, for everyone else, TEMPORARY
+		OwnStepVolume = 0.8, -- for herself, TEMPORARY
+		OwnQuietStepVolume = 0.25, -- for herself while sneaking, TEMPORARY
+		StepBehindCut = 18, -- dB off the high sounds of a step straight behind, TEMPORARY
 	}),
 
 	Sighting = table.freeze({

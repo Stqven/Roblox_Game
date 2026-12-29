@@ -25,6 +25,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
+| `steps.project.json` | The footsteps test place, with `tests/steps`: run it as a multiplayer test with 3 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
@@ -175,6 +176,7 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 
 ```
 .tools/rojo build hold.project.json --output build/hold.rbxl
+.tools/rojo build steps.project.json --output build/steps.rbxl
 ```
 
 ## Vision test

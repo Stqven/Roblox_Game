@@ -25,7 +25,8 @@ function Speed.current(role: PlayerTypes.Role, gain: number, quiet: boolean): nu
 	if role == "Chaser" then
 		local chaser = GameConfig.Chaser
 		walk, top = chaser.WalkSpeed, chaser.ChaseSpeed
-		if quiet and gain == 0 then
+		-- At once, whatever speed is left over from a run: she is never both quiet and fast.
+		if quiet then
 			return chaser.QuietSpeed
 		end
 	end

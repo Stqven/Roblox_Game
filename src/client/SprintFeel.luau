@@ -75,7 +75,10 @@ function SprintFeel.step(
 	local motion = if reducedMotion then 0 else feel.smooth
 	camera.FieldOfView = GameConfig.View.FieldOfView + GameConfig.View.SprintViewAdd * motion
 	feel.camera = camera
-	setStepLoudness(feel, root, 1 + (GameConfig.Sound.SprintStepVolume - 1) * feel.smooth)
+	-- The Chaser's walking sound is ChaserSteps' to set.
+	if role == "Student" then
+		setStepLoudness(feel, root, 1 + (GameConfig.Sound.SprintStepVolume - 1) * feel.smooth)
+	end
 
 	if not Sprint.inAir(humanoid:GetState()) then
 		local velocity = root.AssemblyLinearVelocity
