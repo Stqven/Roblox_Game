@@ -8,7 +8,10 @@
 -- there while its start runs, up to Spawn.LoadTimeout real seconds from the start of Preparing.
 --
 -- The round id is already open during Preparing, so a handler that may only act during play must
--- also check that RoundState.getState() is "Playing".
+-- also check that RoundState.getState() is "Playing", or call isOpen.
+--
+-- checkRound decides who has won. Whatever may decide it calls that, and endRound stores the one
+-- result of the round.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,10 +30,19 @@ type Callback = (roundId: number) -> ()
 type System = { name: string, start: Callback, cleanup: Callback, holdsPlaying: boolean }
 type Running = { system: System, thread: thread }
 
+-- By reason. Nobody wins for any other.
+local WINNERS: { [string]: string } = {
+	TasksDone = "Students",
+	AllCaught = "Chaser",
+	TimeUp = "Chaser",
+}
+
 local systems: { System } = {}
 local beforePlaying: ((roundId: number, last: boolean) -> boolean)? = nil
--- Whether anyone has been a Student during this round's Playing state.
+-- This round so far. A side that never existed can't be lost.
 local hadStudents = false
+local chaser: Player? = nil -- the last one seen still in
+local caught = 0 -- Students caught, including any who have left since
 
 -- Test settings on Workspace. The published game ignores them.
 local function studioSetting(name: string): number?
@@ -70,22 +82,27 @@ local function enoughPlayers(): boolean
 	return #presentPlayers() >= minPlayers()
 end
 
--- Counts the Students still in, and everyone still in.
-local function countIn(): (number, number)
-	local students, everyone = 0, 0
+-- Notes who is taking part, and counts the Students still in.
+local function look(): number
+	local students = 0
 	for _, player in presentPlayers() do
+		local role = PlayerState.getRole(player)
 		local out = PlayerState.getStatus(player) == "Spectating"
-		if PlayerState.getRole(player) == "Student" then
+		if role == "Student" then
 			hadStudents = true
 			if not out then
 				students += 1
 			end
-		end
-		if not out then
-			everyone += 1
+		elseif role == "Chaser" and not out then
+			chaser = player
 		end
 	end
-	return students, everyone
+	return students
+end
+
+-- Left, or died or reset. A change of role alone is not a loss.
+local function chaserLost(): boolean
+	return chaser ~= nil and (chaser.Parent ~= Players or PlayerState.getStatus(chaser) == "Spectating")
 end
 
 local function enter(state: string, seconds: number)
@@ -108,27 +125,61 @@ function RoundService.endRound(roundId: number, reason: string): boolean
 	if RoundState.getState() ~= "Playing" or roundId ~= RoundState.getId() then
 		return false
 	end
-	local students, everyone = countIn()
-	-- TEMPORARY: with no Students at all, everyone still in counts as a survivor.
-	local survivors = if hadStudents then students else everyone
-	RoundState.closeRound("", reason, survivors)
+	local done, total = RoundState.getTasks()
+	local stored = RoundState.closeRound({
+		roundId = roundId,
+		reason = reason,
+		winner = WINNERS[reason] or "",
+		tasksDone = done,
+		tasksTotal = total,
+		caught = caught,
+	})
+	if not stored then
+		return false
+	end
 	enter("Results", GameConfig.Round.Results)
 	return true
 end
 
--- Takes a grabbed Student out of the round. Returns whether it did: not once the round or its time is
--- over, and only the first time. It must never yield.
+-- Whether this round is being played and still has time.
+function RoundService.isOpen(roundId: number): boolean
+	return RoundState.getState() == "Playing" and roundId == RoundState.getId() and not timeIsUp()
+end
+
+-- Ends the round if it is decided. Called after whatever may decide it, and on each frame of Playing
+-- for what nothing announces. The first match below wins. It must never yield.
+function RoundService.checkRound(roundId: number)
+	if RoundState.getState() ~= "Playing" or roundId ~= RoundState.getId() then
+		return
+	end
+	local students = look()
+	RoundState.setStudentsLeft(students)
+	local done, total = RoundState.getTasks()
+	local noneIn = hadStudents and students == 0
+	if total > 0 and done >= total then
+		RoundService.endRound(roundId, "TasksDone")
+	elseif noneIn and caught > 0 then
+		RoundService.endRound(roundId, "AllCaught")
+	elseif timeIsUp() then
+		RoundService.endRound(roundId, "TimeUp")
+	elseif noneIn or chaserLost() then
+		RoundService.endRound(roundId, "Cancelled")
+	end
+end
+
+-- Takes a grabbed Student out of the round, which may end it. Returns whether it did: not once the
+-- round or its time is over, and only the first time. It must never yield.
 function RoundService.catchStudent(roundId: number, student: Player): boolean
 	if
-		RoundState.getState() ~= "Playing"
-		or roundId ~= RoundState.getId()
-		or timeIsUp()
+		not RoundService.isOpen(roundId)
 		or PlayerState.getRole(student) ~= "Student"
 		or PlayerState.getStatus(student) ~= "Grabbed"
 	then
 		return false
 	end
 	PlayerState.setStatus(student, "Spectating")
+	caught += 1
+	RoundService.checkRound(roundId)
 	return true
 end
 
@@ -182,6 +233,7 @@ end
 local function playRound()
 	local inRound = table.clone(systems)
 	local roundId = RoundState.openRound()
+	hadStudents, chaser, caught = false, nil, 0
 	enter("Preparing", GameConfig.Round.Preparing)
 
 	-- Real seconds, so speeding up the states doesn't shorten it.
@@ -194,6 +246,8 @@ local function playRound()
 			table.insert(holding, running)
 		end
 	end
+	-- The systems have set the roles by now, so a side lost before Playing is still known.
+	look()
 	waitForTime()
 	while not allFinished(holding) and os.clock() < holdDeadline do
 		RunService.Heartbeat:Wait()
@@ -212,18 +266,11 @@ local function playRound()
 		RunService.Heartbeat:Wait()
 	end
 
-	hadStudents = false
 	enter("Playing", GameConfig.Round.Duration)
+	-- A frame first, so that whatever waits for Playing sees it before the round can end.
 	while RoundState.getState() == "Playing" do
-		local students = countIn()
-		RoundState.setStudentsLeft(students)
-		if hadStudents and students == 0 then
-			RoundService.endRound(roundId, "AllOut")
-		elseif timeIsUp() then
-			RoundService.endRound(roundId, "TimeUp")
-		else
-			RunService.Heartbeat:Wait()
-		end
+		RunService.Heartbeat:Wait()
+		RoundService.checkRound(roundId)
 	end
 	waitForTime()
 
@@ -260,6 +307,9 @@ local function run()
 end
 
 function RoundService.start()
+	Players.PlayerRemoving:Connect(function()
+		RoundService.checkRound(RoundState.getId())
+	end)
 	task.spawn(run)
 end
 

@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
+local RoundResult = require(ReplicatedStorage.Shared.RoundResult)
 local HudText = require(script.Parent.Parent.HudText)
 local StaminaBar = require(script.Parent.Parent.StaminaBar)
 
@@ -174,10 +175,15 @@ local function roleText(role: unknown, status: unknown, state: string): string
 	return HudText.NoRoleYet
 end
 
-local function resultText(round: Instance): string
-	local reason = (round:GetAttribute("Reason") or "") :: string
-	local template = HudText.Reason[reason] or HudText.OtherReason
-	return fill(template, "count", (round:GetAttribute("Survivors") or 0) :: number)
+-- Who won and why, and the counts under it. Both empty if there is no result.
+local function resultTexts(raw: unknown): (string, string)
+	local result = RoundResult.decode(raw)
+	if not result then
+		return "", ""
+	end
+	local counts = fill(HudText.Counts, "done", result.tasksDone)
+	counts = fill(counts, "total", result.tasksTotal)
+	return HudText.Reason[result.reason] or HudText.OtherReason, fill(counts, "caught", result.caught)
 end
 
 local function run()
@@ -195,7 +201,9 @@ local function run()
 	local roleRow, setRole = newRow("Role", 2, top)
 	local studentsLeft, setStudentsLeft = newRow("StudentsLeft", 3, top)
 	local result, setResult = newRow("Result", 4, top)
-	local rows = { status, roleRow, studentsLeft, result }
+	-- StudentsLeft only shows in Playing and these two only in Results, so no more than ROWS show.
+	local counts, setCounts = newRow("Counts", 5, top)
+	local rows = { status, roleRow, studentsLeft, result, counts }
 
 	-- Places for the stamina bar and later tickets, clear of chat, the player list and the touch controls.
 	-- Tasks: left middle.
@@ -270,6 +278,9 @@ local function run()
 	centreGui.Parent = playerGui
 
 	local round = ReplicatedStorage:WaitForChild("RoundState")
+	-- The result is read once each time the server's string changes.
+	local raw: unknown = nil
+	local resultLine, countsLine = "", ""
 	RunService.PreRender:Connect(function()
 		placeTop(gui, top, rows, chatRight(playerGui, gui.AbsoluteSize.X))
 
@@ -283,7 +294,13 @@ local function run()
 		setRole(roleText(role, playerStatus, state))
 		local left = (round:GetAttribute("StudentsLeft") or 0) :: number
 		setStudentsLeft(if chasing and state == "Playing" then fill(HudText.StudentsLeft, "count", left) else "")
-		setResult(if state == "Results" then resultText(round) else "")
+		local newRaw = round:GetAttribute("Result")
+		if newRaw ~= raw then
+			raw = newRaw
+			resultLine, countsLine = resultTexts(raw)
+		end
+		setResult(if state == "Results" then resultLine else "")
+		setCounts(if state == "Results" then countsLine else "")
 
 		local readyAt = player:GetAttribute("GrabReadyAt")
 		local remaining = if type(readyAt) == "number" then readyAt - Workspace:GetServerTimeNow() else 0
