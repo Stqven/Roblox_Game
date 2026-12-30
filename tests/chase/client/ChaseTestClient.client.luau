@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Actions = require(ReplicatedStorage:WaitForChild("Shared").Movement.Actions)
+local Simulation = require(ReplicatedStorage.Shared.Movement:WaitForChild("Simulation") :: ModuleScript) :: any
 
 local player = Players.LocalPlayer
 local controllers = script.Parent.Parent:WaitForChild("Client"):WaitForChild("Controllers")
@@ -15,6 +16,12 @@ local ask = ReplicatedStorage:WaitForChild("ChaseTestAsk") :: RemoteFunction
 
 -- The camera is held at this yaw while set.
 local held: number? = nil
+
+-- Which way the keys point while set, as on the server.
+local pressing: Vector3? = nil
+Simulation.directionOverride = function(who: Player): Vector3?
+	return if who == player then pressing else nil
+end
 
 local function fire(values: { [string]: boolean })
 	local context = player:FindFirstChild("ChaserContext") :: Instance
@@ -33,6 +40,8 @@ ask.OnClientInvoke = function(question: string, value: any): any
 	elseif question == "face" then
 		held = value
 		task.wait(0.3)
+	elseif question == "press" then
+		pressing = value
 	elseif question == "fire" then
 		fire(value)
 	elseif question == "state" then

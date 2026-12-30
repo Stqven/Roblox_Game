@@ -224,6 +224,8 @@ local function begin(chaser: Player, students: { Player })
 	task.wait(3)
 	check("setup", turned and settled and waitIdle(), `turned {turned}, settled {settled}, vision {last().vision}`)
 	directions[chaser] = FORWARD
+	-- Her own client has to press the same way, or it predicts that she stands still.
+	question(chaser, "press", FORWARD)
 end
 
 local function noSighting(chaser: Player)
@@ -507,6 +509,8 @@ end
 local function leavers(chaser: Player, student: Player, other: Player)
 	show(student)
 	waitSpotted(student)
+	-- Until the log shows the chase.
+	task.wait(0.5)
 	local at = time()
 	local from = #log + 1
 	student:Destroy()
