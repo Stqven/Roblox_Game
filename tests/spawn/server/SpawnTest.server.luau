@@ -906,6 +906,14 @@ local function hangingSystem()
 end
 
 local function joiner()
+	-- A server holds 6 players and the lobby has 6 pads, so a seventh would share a pad and be pushed off.
+	if #players() >= 6 then
+		local leaving = players()[1]
+		leaving:Kick("test")
+		waitFor("a free place", 30, function()
+			return leaving.Parent == nil
+		end)
+	end
 	local known = {}
 	for _, player in players() do
 		known[player] = true
@@ -946,11 +954,11 @@ local function joiner()
 	local character = other.Character
 	waitState("Waiting", 30)
 	task.wait(1)
-	local kept = waiting() and other.Character == character
+	local still, same = waiting(), other.Character == character
 	check(
 		"joiner mid-round",
-		playing and results and kept,
-		`in the lobby in Playing {playing}, in Results {results}, same character after {kept}`
+		playing and results and still and same,
+		`in the lobby in Playing {playing}, in Results {results}, after {still}, same character {same}`
 	)
 end
 
