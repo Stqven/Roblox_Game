@@ -521,10 +521,12 @@ local function lost(name: string, lose: (Player) -> (), kicked: boolean, mustBeR
 	outInTime = true
 	if broken then
 		-- Otherwise a load for the lobby, still running from the last round, uses up one of the two breaks.
+		-- Living, as the body of whoever died in the last round is still there until then.
 		waitState("Waiting")
 		waitFor("every lobby character", 30, function()
 			for _, player in players() do
-				if not rootOf(player) then
+				local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				if not rootOf(player) or not humanoid or humanoid.Health <= 0 then
 					return false
 				end
 			end
