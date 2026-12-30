@@ -256,6 +256,12 @@ local function reachOf(
 	return (base.LookVector - Vector3.yAxis * (if reach.holding then holdDown else down) + inward).Unit, amount
 end
 
+-- How far her free arm hangs down, from 0 to 1: only in a hold, and not in the throw.
+local function hangs(character: Model): number
+	local reach = reaches[character]
+	return if reach and reach.holding and BodyAnimator.acting(character) ~= "Throw" then reach.amount * 0.9 else 0
+end
+
 -- A frame halfway along a limb, with its Y axis running back up it and its X axis to her right.
 local function along(from: Vector3, to: Vector3, right: Vector3): CFrame
 	local up = (from - to).Unit
@@ -293,6 +299,11 @@ local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, 
 			fore = -Vector3.yAxis
 		end
 		local ahead, amount = reachOf(character, base, prefix, REACH_DOWN, HOLD_DOWN, HOLD_IN)
+		if prefix == "Left" then
+			local side = (-Vector3.yAxis - base.RightVector * ARM_OUT).Unit
+			local share = hangs(character)
+			upper, fore = upper:Lerp(side, share).Unit, fore:Lerp(side, share).Unit
+		end
 		if ahead then
 			if reaches[character].holding then
 				shoulder += base.LookVector * HOLD_NEARER * amount
@@ -492,7 +503,9 @@ local function poseFigure(
 		if ahead then
 			pose.reach[side] = { direction = base:VectorToObjectSpace(ahead), amount = amount }
 		end
-		look.tuck[side] = approach(look.tuck[side], 0, LET_OUT * delta)
+		-- While she holds someone, her free arm hangs at her side.
+		local hanging = if side == "Left" then hangs(character) else 0
+		look.tuck[side] = approach(look.tuck[side], hanging, LET_OUT * delta)
 	end
 	for chain, share in look.ease do
 		look.ease[chain] = approach(share, 0, LET_OUT * delta)
