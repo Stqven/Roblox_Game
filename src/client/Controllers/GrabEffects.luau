@@ -96,7 +96,7 @@ end
 
 -- Where the reaching arm is now: how far out and how far in. nil once the swing is over. A grab reaches
 -- with one arm, and one that lands closes both on the Student.
-local function armPose(swing: Swinging, now: number): (number?, number)
+function GrabEffects.armPose(swing: Swinging, now: number): (number?, number)
 	local outcome = swing.outcome
 	if outcome == "Hit" then
 		-- The arms stay closed, then let down.
@@ -198,7 +198,7 @@ local function update(player: Player, now: number)
 		swing.outcomeAt = now - ARMS_DROP_AFTER
 	end
 	if swing and character then
-		local amount, close = armPose(swing, now)
+		local amount, close = GrabEffects.armPose(swing, now)
 		if amount then
 			ChaserLook.setReach(character, amount, close, swing.outcome == "Hit")
 		else

@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").GameConfig)
 local client = script.Parent.Parent:WaitForChild("Client")
 local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
+local GrabEffects = require(client:WaitForChild("Controllers"):WaitForChild("GrabEffects") :: ModuleScript) :: any
 local BodyMotion = require(client:WaitForChild("BodyMotion") :: ModuleScript) :: any
 
 local STEP = 1 / 60
@@ -120,6 +121,16 @@ local function acts()
 			check("the arm is out when the grab counts", out < -0.85, string.format("%.2f of the way ahead", -out))
 		end
 	end
+	local swing = { begunAt = 0 }
+	local windUp = GameConfig.Grab.WindUp
+	local early = GrabEffects.armPose(swing, windUp - 0.1)
+	local before = GrabEffects.armPose(swing, windUp - STEP)
+	local counts = GrabEffects.armPose(swing, windUp)
+	check(
+		"on her own screen the arm is out as the grab counts, not before",
+		early == 0 and before < 1 and counts == 1,
+		string.format("0.1 s before %.2f, a step before %.2f, then %.2f", early, before, counts)
+	)
 	local state, phases = BodyMotion.new(), 0
 	for index = 1, 180 do
 		local last = state.phase
