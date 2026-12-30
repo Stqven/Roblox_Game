@@ -32,8 +32,8 @@ local COLLIDER_GROUP = "BodyCollider"
 local MAP_GROUP = "Map"
 local THROWN_GROUP = "Thrown" -- the limp copies that clients make of a thrown Student
 local WORN_GROUP = "ThrownLook" -- what those copies wear, which meets nothing
--- The parts of an R6 or R15 character that can collide.
 local SINK_FORCE = 20000 -- enough to hold up the heaviest avatar
+-- The parts of an R6 or R15 character that can collide.
 local BODY_PARTS = { "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "Head" }
 
 -- A cylinder's axis is its X axis, so this stands it upright.
