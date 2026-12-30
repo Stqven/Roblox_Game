@@ -228,7 +228,7 @@ end
 -- The checks that a hold and a trigger share.
 local function allowed(player: Player, taskId: number, part: BasePart): (Record?, ProximityPrompt?)
 	local record = records[taskId]
-	if not record or RoundState.getState() ~= "Playing" or record.task.roundId ~= RoundState.getId() then
+	if not record or not RoundService.isOpen(record.task.roundId) then
 		return nil, nil
 	end
 	if PlayerState.getRole(player) ~= "Student" or PlayerState.getStatus(player) ~= "Alive" then
@@ -323,6 +323,8 @@ function TaskService.tryInteract(player: Player, taskId: number, part: BasePart)
 		for _, each in record.prompts do
 			each.Enabled = false
 		end
+		-- Last, as the last task ends the round.
+		RoundService.checkRound(record.task.roundId)
 	elseif ok and result == "Progress" then
 		record.progressed = true
 		record.state = "InProgress"

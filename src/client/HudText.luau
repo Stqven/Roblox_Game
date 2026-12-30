@@ -33,13 +33,16 @@ return table.freeze({
 		Student = "You are a Student",
 	}) :: { [string]: string },
 	ChaserGoal = "Catch every Student before time runs out.",
-	StudentGoal = "Don't get caught before time runs out.",
+	StudentGoal = "Finish every task before time runs out.",
 
-	-- Keyed by the server's Reason. A winner is never shown.
+	-- Keyed by the reason in the round's result. Each says who won.
 	Reason = table.freeze({
-		AllOut = "All Students are out",
-		TimeUp = "Time up: {count} survived",
-		ChaserLeft = "Round cancelled: the Chaser left",
+		TasksDone = "Students win: every task is done",
+		AllCaught = "Chaser wins: every Student was caught",
+		TimeUp = "Chaser wins: time ran out",
+		Cancelled = "No winner: too few players to go on",
 	}) :: { [string]: string },
 	OtherReason = "The round ended",
+	-- Under the result.
+	Counts = "Tasks: {done} / {total}    Students caught: {caught}",
 })

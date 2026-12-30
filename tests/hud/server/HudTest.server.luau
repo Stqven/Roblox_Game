@@ -14,9 +14,15 @@ local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Servic
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScript) :: any
 local RoundState = require(Services:WaitForChild("RoundState") :: ModuleScript) :: any
+local RoundResult = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RoundResult") :: ModuleScript) :: any
 
 local HELD = 100 -- a minimum no test reaches, so no round starts
 local CLOCK = "^%d+:%d%d$"
+-- This place has no task types.
+local NONE_CAUGHT = "Tasks: 0 / 0    Students caught: 0"
+local ONE_CAUGHT = "Tasks: 0 / 0    Students caught: 1"
+-- The longest result a full round can give: two tasks for each of five Students.
+local WIDEST_COUNTS = "Tasks: 10 / 10    Students caught: 5"
 
 local lines: { string } = {}
 local passed, failed, skipped = 0, 0, 0
@@ -134,8 +140,14 @@ local function become(player: Player, role: string, status: string)
 	PlayerState.setStatus(player, status)
 end
 
+-- The way a real catch goes, so that it is counted.
+local function catch(player: Player)
+	become(player, "Student", "Grabbed")
+	RoundService.catchStudent(RoundState.getId(), player)
+end
+
 -- Each kind of player in the current state. statusText is what the Status row must show.
-local function roles(player: Player, state: string, statusText: string, result: string)
+local function roles(player: Player, state: string, statusText: string, result: string, counts: string)
 	local inRound = state == "Playing" or state == "Results"
 	local none = if inRound then "No role this round" else "No role yet"
 	-- With nobody else in the round, a caught Student ends Playing, so that one comes last.
@@ -155,6 +167,7 @@ local function roles(player: Player, state: string, statusText: string, result: 
 			role = case[4],
 			students = if state == "Playing" and case[2] == "Chaser" then "Students left: 0" else "",
 			result = result,
+			counts = counts,
 		})
 	end
 end
@@ -181,7 +194,7 @@ end
 local function waiting(player: Player)
 	setMinPlayers(HELD)
 	expect("AC1 Waiting status", player, { status = `Waiting for {HELD - 1} more players` })
-	roles(player, "Waiting", `Waiting for {HELD - 1} more players`, "")
+	roles(player, "Waiting", `Waiting for {HELD - 1} more players`, "", "")
 	layoutCheck("Waiting", player)
 	setMinPlayers(2)
 	expect("one more player", player, { status = "Waiting for 1 more player" })
@@ -191,10 +204,10 @@ end
 local function firstRound(player: Player)
 	setMinPlayers(1)
 	waitState("Intermission")
-	roles(player, "Intermission", "^Next round in %d+:%d%d$", "")
+	roles(player, "Intermission", "^Next round in %d+:%d%d$", "", "")
 	become(player, "None", "Lobby")
 	waitState("Preparing", 30)
-	roles(player, "Preparing", "^Get ready %d+:%d%d$", "")
+	roles(player, "Preparing", "^Get ready %d+:%d%d$", "", "")
 	become(player, "None", "Lobby")
 	waitState("Playing")
 	setMinPlayers(HELD)
@@ -204,11 +217,11 @@ local function firstRound(player: Player)
 	local past = snapshot(player, "pastEndTime")
 	check("edge past EndTime", past == "0:00", `shows "{past}"`)
 
-	roles(player, "Playing", CLOCK, "")
-	become(player, "Student", "Spectating")
+	roles(player, "Playing", CLOCK, "", "")
+	catch(player)
 	waitState("Results", 2)
-	roles(player, "Results", "Round over", "All Students are out")
-	layoutCheck("Results AllOut", player)
+	roles(player, "Results", "Round over", "Chaser wins: every Student was caught", ONE_CAUGHT)
+	layoutCheck("Results AllCaught", player)
 	become(player, "None", "Lobby")
 end
 
@@ -223,15 +236,51 @@ local function otherEndings(player: Player)
 	waitState("Playing")
 	setSpeed(1) -- for Results, which begins when the 3 s of Playing end
 	waitState("Results")
-	expect("AC1 TimeUp", player, { result = "Time up: 1 survived", role = "Student" })
+	expect("AC1 TimeUp", player, { result = "Chaser wins: time ran out", counts = NONE_CAUGHT, role = "Student" })
 
-	for _, case in { { "ChaserLeft", "Round cancelled: the Chaser left" }, { "Unheard", "The round ended" } } do
+	local cases = { { "Cancelled", "No winner: too few players to go on" }, { "Unheard", "The round ended" } }
+	for _, case in cases do
 		startPlaying(1)
 		RoundService.endRound(RoundState.getId(), case[1])
-		expect(`AC1 {case[1]}`, player, { status = "Round over", result = case[2], students = "" })
+		expect(
+			`AC1 {case[1]}`,
+			player,
+			{ status = "Round over", result = case[2], counts = NONE_CAUGHT, students = "" }
+		)
 		layoutCheck(`Results {case[1]}`, player)
 	end
 	become(player, "None", "Lobby")
+end
+
+-- Every result line, each with the widest counts line. A round here has no tasks and one Student, so
+-- the string is written in place of the server's own, with Results held open.
+local function widestLines(player: Player)
+	startPlaying(1)
+	local id = RoundState.getId()
+	RoundService.endRound(id, "Unheard")
+	local round = ReplicatedStorage:WaitForChild("RoundState")
+	round:SetAttribute("EndTime", Workspace:GetServerTimeNow() + 600)
+	local cases = {
+		{ "TasksDone", "Students win: every task is done" },
+		{ "AllCaught", "Chaser wins: every Student was caught" },
+		{ "TimeUp", "Chaser wins: time ran out" },
+		{ "Cancelled", "No winner: too few players to go on" },
+		{ "Other", "The round ended" },
+	}
+	for _, case in cases do
+		local text = RoundResult.encode({
+			roundId = id,
+			reason = case[1],
+			winner = "",
+			tasksDone = 10,
+			tasksTotal = 10,
+			caught = 5,
+		})
+		round:SetAttribute("Result", text)
+		expect(`widest {case[1]}`, player, { result = case[2], counts = WIDEST_COUNTS })
+		layoutCheck(`widest {case[1]}`, player)
+	end
+	round:SetAttribute("EndTime", Workspace:GetServerTimeNow())
 end
 
 local function respawns(player: Player)
@@ -315,6 +364,7 @@ local function twoClients(player: Player)
 			role = "No role this round",
 			students = "",
 			result = "",
+			counts = "",
 		})
 
 		local measured: { [Player]: { [string]: number } } = {}
@@ -347,10 +397,11 @@ local function twoClients(player: Player)
 		expect("AC1 other Student", other, { role = "Student", students = "" })
 		become(other, "Student", "Grabbed")
 		expect("AC1 Grabbed Student", other, { role = "Student" })
-		become(other, "Student", "Spectating")
+		catch(other)
 		waitState("Results", 2)
-		expect("AC1 caught joiner", other, { role = "Student (caught)", result = "All Students are out" })
-		expect("AC1 same result", player, { role = "Chaser", result = "All Students are out" })
+		local caughtText = "Chaser wins: every Student was caught"
+		expect("AC1 caught joiner", other, { role = "Student (caught)", result = caughtText, counts = ONE_CAUGHT })
+		expect("AC1 same result", player, { role = "Chaser", result = caughtText, counts = ONE_CAUGHT })
 	end
 	RoundService.endRound(RoundState.getId(), "Done")
 end
@@ -392,6 +443,7 @@ local function run()
 	waiting(player)
 	firstRound(player)
 	otherEndings(player)
+	widestLines(player)
 	barChecks(player)
 	respawns(player)
 	twoClients(player)

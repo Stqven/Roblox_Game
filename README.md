@@ -31,6 +31,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `tasks.project.json` | The shared task test place, with `tests/tasks`: run it as a multiplayer test with 3 players, and again with 6. Never published |
+| `winner.project.json` | The round winner test place, with `tests/winner`, on the school map: run it as a multiplayer test with 3 players. It kicks and adds players. Never published |
 | `spawn.project.json` | The spawning test place, with `tests/spawn`: run it as a multiplayer test with 6 players, and again with 2. Never published |
 
 ## Deploy setup

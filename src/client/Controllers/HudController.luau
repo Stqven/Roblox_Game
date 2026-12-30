@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
+local RoundResult = require(ReplicatedStorage.Shared.RoundResult)
 local HudText = require(script.Parent.Parent.HudText)
 local SlideRing = require(script.Parent.Parent.SlideRing)
 local StaminaBar = require(script.Parent.Parent.StaminaBar)
@@ -26,6 +27,8 @@ local MIN_TEXT, MAX_TEXT = 14, 32
 local LINE_HEIGHT = 1.5
 -- How many times its text size the longest row text is wide.
 local ROW_TEXT_LENGTH = 20
+-- The same for the result and counts rows, which hold longer lines.
+local RESULT_TEXT_LENGTH = 24
 local ROWS = 4
 local CHAT_GAP = 8 -- px
 
@@ -131,15 +134,23 @@ local function placeTop(gui: ScreenGui, top: Frame, rows: { TextLabel }, chat: n
 	local room = math.max(area.X - start, 0)
 	local textSize = HudController.textSize(area.Y, room, ROW_TEXT_LENGTH)
 	local height = HudController.lineHeight(textSize)
-	local width = math.min(textSize * ROW_TEXT_LENGTH, room)
-	local x = math.max((area.X - width) / 2, start)
+	-- The panel is as wide as its widest row that shows. The others are centred in it.
+	local panel = 0
+	for _, row in rows do
+		local long = row.Name == "Result" or row.Name == "Counts"
+		local length = if long then RESULT_TEXT_LENGTH else ROW_TEXT_LENGTH
+		local size = if long then HudController.textSize(area.Y, room, length) else textSize
+		local width = math.floor(math.min(size * length, room))
+		row.TextSize = size
+		row.Size = UDim2.fromOffset(width, height)
+		if row.Visible then
+			panel = math.max(panel, width)
+		end
+	end
+	local x = math.max((area.X - panel) / 2, start)
 
 	top.Position = UDim2.fromOffset(math.ceil(x), math.floor(area.Y * 0.01))
-	top.Size = UDim2.fromOffset(math.floor(width), height * ROWS)
-	for _, row in rows do
-		row.TextSize = textSize
-		row.Size = UDim2.new(1, 0, 0, height)
-	end
+	top.Size = UDim2.fromOffset(panel, height * ROWS)
 end
 
 local function clock(endTime: number): string
@@ -176,10 +187,15 @@ local function roleText(role: unknown, status: unknown, state: string): string
 	return HudText.NoRoleYet
 end
 
-local function resultText(round: Instance): string
-	local reason = (round:GetAttribute("Reason") or "") :: string
-	local template = HudText.Reason[reason] or HudText.OtherReason
-	return fill(template, "count", (round:GetAttribute("Survivors") or 0) :: number)
+-- Who won and why, and the counts under it. Both empty if there is no result.
+local function resultTexts(raw: unknown): (string, string)
+	local result = RoundResult.decode(raw)
+	if not result then
+		return "", ""
+	end
+	local counts = fill(HudText.Counts, "done", result.tasksDone)
+	counts = fill(counts, "total", result.tasksTotal)
+	return HudText.Reason[result.reason] or HudText.OtherReason, fill(counts, "caught", result.caught)
 end
 
 local function run()
@@ -192,12 +208,15 @@ local function run()
 	local top = newFrame("Top", gui, Vector2.zero, UDim2.new(), UDim2.new())
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.Parent = top
 	local status, setStatus = newRow("Status", 1, top)
 	local roleRow, setRole = newRow("Role", 2, top)
 	local studentsLeft, setStudentsLeft = newRow("StudentsLeft", 3, top)
 	local result, setResult = newRow("Result", 4, top)
-	local rows = { status, roleRow, studentsLeft, result }
+	-- StudentsLeft only shows in Playing and these two only in Results, so no more than ROWS show.
+	local counts, setCounts = newRow("Counts", 5, top)
+	local rows = { status, roleRow, studentsLeft, result, counts }
 
 	-- Places for the stamina bar and later tickets, clear of chat, the player list and the touch controls.
 	-- Tasks: left middle.
@@ -273,6 +292,9 @@ local function run()
 	centreGui.Parent = playerGui
 
 	local round = ReplicatedStorage:WaitForChild("RoundState")
+	-- The result is read once each time the server's string changes.
+	local raw: unknown = nil
+	local resultLine, countsLine = "", ""
 	RunService.PreRender:Connect(function()
 		placeTop(gui, top, rows, chatRight(playerGui, gui.AbsoluteSize.X))
 
@@ -287,7 +309,13 @@ local function run()
 		setRole(roleText(role, playerStatus, state))
 		local left = (round:GetAttribute("StudentsLeft") or 0) :: number
 		setStudentsLeft(if chasing and state == "Playing" then fill(HudText.StudentsLeft, "count", left) else "")
-		setResult(if state == "Results" then resultText(round) else "")
+		local newRaw = round:GetAttribute("Result")
+		if newRaw ~= raw then
+			raw = newRaw
+			resultLine, countsLine = resultTexts(raw)
+		end
+		setResult(if state == "Results" then resultLine else "")
+		setCounts(if state == "Results" then countsLine else "")
 
 		local readyAt = player:GetAttribute("GrabReadyAt")
 		local remaining = if type(readyAt) == "number" then readyAt - Workspace:GetServerTimeNow() else 0

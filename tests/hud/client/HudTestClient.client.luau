@@ -205,6 +205,7 @@ ask.OnClientInvoke = function(what: string): any
 		role = shown("Role"),
 		students = shown("StudentsLeft"),
 		result = shown("Result"),
+		counts = shown("Counts"),
 		coins = coins.Text,
 		bar = bar.Visible,
 		fill = fill.AbsoluteSize.X / math.max(bar.AbsoluteSize.X, 1),
