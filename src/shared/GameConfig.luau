@@ -132,6 +132,8 @@ return table.freeze({
 		EyeMoveTime = 0.1, -- s
 		WallTilt = 6, -- degrees
 		BobHeight = 0.1, -- studs
+		SwayWidth = 0.06, -- studs to each side, TEMPORARY
+		SwayRoll = 0.6, -- degrees to each side, TEMPORARY
 		ShakeMax = 0.1, -- studs
 		FaceTurnTime = 0.3, -- s, TEMPORARY
 		GlideSpeed = 12, -- studs/s, fastest the view follows after a server correction, TEMPORARY

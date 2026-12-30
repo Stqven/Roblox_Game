@@ -1,7 +1,7 @@
 -- The Chaser's look, drawn on each client over her hidden avatar. Everyone else sees the principal's
 -- model, which copies the avatar's animated R15 joints and turns to her wild run in a chase: see
--- PrincipalFigure. In her own view she sees only her skirt, forearms, hands and shoes, made of simple
--- parts, as her eyes are inside the model.
+-- PrincipalFigure. In her own view she sees her dress, arms, legs and shoes, made of simple parts, as
+-- her eyes are inside the model.
 --
 -- Everything is anchored and touches nothing, so it can't affect movement or prediction. Her hit shape,
 -- eye height and the points used for sight checks stay the avatar's. The run shows only while
@@ -19,13 +19,29 @@ local ChaserLook = {}
 
 local rgb = Color3.fromRGB
 local SKIN, DRESS, SLEEVE, SHOE = rgb(170, 161, 151), rgb(14, 13, 16), rgb(95, 48, 63), rgb(9, 9, 11)
+local STOCKING = rgb(74, 66, 66)
 
--- Her own view, in studs.
-local SHOULDER_SIDE, SHOULDER_HEIGHT = 0.6, 5.78
-local ARM_LENGTH = 1.85 -- each of the upper arm and forearm
-local ARM_OUT = 0.3 -- keeps her arms clear of the dress
+-- Her own view, in studs. The shoulders are lower than the model's, just under her eyes, so that whole
+-- arms can be seen without the upper ones filling the view.
+local WAIST, SHOULDER = 2.6, Vector3.new(1, 1.3, 0.1) -- the shoulder is from the waist
+local ARM_LENGTH = 1.15 -- each of the upper arm and forearm
+local PALM_LENGTH, PALM_IN = 0.46, 0.12 -- the palm goes a little way into the cuff
+-- Each finger: how far to her right it starts, how far down the palm, its length, and how it is spread
+-- and curled, in degrees. The last one is the thumb. This is the right hand, and the left is mirrored.
+local FINGERS = {
+	{ -0.1, 0.15, 0.31, -5, 14 },
+	{ -0.035, 0.18, 0.36, -1, 12 },
+	{ 0.035, 0.17, 0.34, 3, 15 },
+	{ 0.1, 0.13, 0.27, 8, 20 },
+	{ -0.12, -0.04, 0.27, -38, 10 },
+}
+local KNEE = Vector3.new(0.42, 1.75, -0.45) -- inside the skirt
+local LOW_HIP = Vector3.new(0.35, 0.75, -0.5) -- the same, lying low
+local ANKLE = Vector3.new(0, 0.12, 0.3) -- from the middle of the shoe
+local REACH_DOWN = 0.12 -- so that the hands are in view while they reach
+local ARM_OUT = 0.1 -- keeps her arms clear of the dress
 local STRIDE = 1.4 -- her feet reach further than the avatar's
-local OWN_SHOE_AHEAD = -1.75 -- the shoe tips reach past the hem
+local OWN_SHOE_AHEAD = -1.45 -- the shoe tips reach past the hem
 -- Lying low: tipped back round her feet and moved forward, so that she clears Slide.GapHeight.
 local LOW_TILT = math.rad(70)
 local LOW_AHEAD = 3 -- studs
@@ -33,10 +49,11 @@ local LOW_AHEAD = 3 -- studs
 -- Bottom, top, half width and half depth of each rounded slice of the skirt. Her view is inside
 -- anything higher.
 local SLICES = {
-	{ 0.42, 1.05, 1.42, 1.2 },
-	{ 1.05, 1.7, 1.27, 1.06 },
+	{ 0.42, 1.05, 1.3, 1.02 },
+	{ 1.05, 1.7, 1.2, 0.96 },
 	{ 1.7, 2.4, 1.15, 0.95 },
-	{ 2.4, 3.3, 1.04, 0.85 },
+	{ 2.4, 3.3, 1.04, 0.8 },
+	{ 3.3, 3.8, 0.9, 0.5 },
 }
 
 -- The chase run.
@@ -50,8 +67,21 @@ local WALL_ROOM = 0.2 -- studs
 -- The end of each thing that can reach a wall: its last bone, and how far past it the tip is.
 local HAND, HEM, LOCK, TOE = 0.75, 1.05, 0.9, 0.75 -- studs
 
-type Arm = { side: number, prefix: string, fore: BasePart, hand: BasePart, shoe: BasePart }
-type Own = { slices: { BasePart }, limbs: { Arm } }
+type Limb = {
+	side: number,
+	prefix: string,
+	upper: BasePart,
+	fore: BasePart,
+	hand: BasePart,
+	fingers: { BasePart },
+	leg: BasePart,
+	shoe: BasePart,
+	-- Round joints, so that no gap opens where two parts meet at an angle.
+	shoulder: BasePart,
+	elbow: BasePart,
+	ankle: BasePart,
+}
+type Own = { slices: { BasePart }, limbs: { Limb } }
 type Look = {
 	folder: Folder,
 	-- One of the two: her own view, or what everyone else sees.
@@ -108,11 +138,21 @@ local function buildOwn(folder: Folder): Own
 	end
 	local limbs = {}
 	for index, prefix in { "Left", "Right" } do
+		local fingers = {}
+		for at, finger in FINGERS do
+			fingers[at] = part(folder, "Hand", Vector3.new(0.085, finger[3], 0.085), SKIN, false)
+		end
 		limbs[index] = {
 			side = if index == 1 then -1 else 1,
 			prefix = prefix,
-			fore = part(folder, "Arm", Vector3.new(0.27, ARM_LENGTH, 0.27), SLEEVE, true),
-			hand = part(folder, "Hand", Vector3.new(0.27, 0.8, 0.14), SKIN, false),
+			upper = part(folder, "Arm", Vector3.new(0.36, ARM_LENGTH, 0.36), SLEEVE, true),
+			fore = part(folder, "Arm", Vector3.new(0.3, ARM_LENGTH, 0.3), SLEEVE, true),
+			hand = part(folder, "Hand", Vector3.new(0.3, PALM_LENGTH, 0.15), SKIN, false),
+			fingers = fingers,
+			leg = part(folder, "Leg", Vector3.new(0.3, 1, 0.3), STOCKING, true),
+			shoulder = part(folder, "Arm", Vector3.one * 0.46, SLEEVE, false),
+			elbow = part(folder, "Arm", Vector3.one * 0.36, SLEEVE, false),
+			ankle = part(folder, "Leg", Vector3.one * 0.34, STOCKING, false),
 			shoe = part(folder, "Shoe", Vector3.new(0.52, 0.38, 1.02), SHOE, false),
 		}
 	end
@@ -182,23 +222,23 @@ local function armDirections(character: Model, base: CFrame, side: string): (Vec
 end
 
 -- Which way an arm reaches for a grab, in the world, or nil if it doesn't.
-local function reachOf(character: Model, base: CFrame, side: string): (Vector3?, number)
+local function reachOf(character: Model, base: CFrame, side: string, down: number): (Vector3?, number)
 	local reach = reaches[character]
 	if not reach or not (reach.both or side == "Right") then
 		return nil, 0
 	end
 	local inward = base.RightVector * (if side == "Left" then 1 else -1) * reach.close * 0.15
-	return (base.LookVector - Vector3.yAxis * 0.45 + inward).Unit, reach.amount
+	return (base.LookVector - Vector3.yAxis * down + inward).Unit, reach.amount
 end
 
--- A frame halfway along a limb, with its Y axis running along it.
-local function along(from: Vector3, to: Vector3, facing: Vector3): CFrame
+-- A frame halfway along a limb, with its Y axis running back up it and its X axis to her right.
+local function along(from: Vector3, to: Vector3, right: Vector3): CFrame
 	local up = (from - to).Unit
-	local right = facing:Cross(up)
-	if right.Magnitude < 0.05 then
-		right = Vector3.new(1, 0, 0):Cross(up):Cross(up)
+	local side = right - up * right:Dot(up)
+	if side.Magnitude < 0.05 then
+		side = up:Cross(Vector3.yAxis)
 	end
-	return CFrame.fromMatrix((from + to) / 2, right.Unit, up)
+	return CFrame.fromMatrix((from + to) / 2, side.Unit, up)
 end
 
 local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, low: boolean)
@@ -217,25 +257,35 @@ local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, 
 
 	local torso = character:FindFirstChild("UpperTorso")
 	local lean = if not low and torso and torso:IsA("BasePart") then torso.CFrame.Rotation else base.Rotation
-	local waist = base * Vector3.new(0, 4.6, 0)
+	local waist = base * Vector3.new(0, WAIST, 0)
 	for _, limb in own.limbs do
 		local prefix = limb.prefix
-		local shoulder = waist + lean * Vector3.new(limb.side * SHOULDER_SIDE, SHOULDER_HEIGHT - 4.6, 0)
+		local shoulder = waist + lean * (SHOULDER * Vector3.new(limb.side, 1, 1))
 		local upper, fore = armDirections(character, base, prefix)
 		-- Arms held out would stick up from a body tipped back.
 		if low then
 			upper = (-Vector3.yAxis + base.RightVector * limb.side * ARM_OUT / 2).Unit
 			fore = -Vector3.yAxis
 		end
-		local ahead, amount = reachOf(character, base, prefix)
+		local ahead, amount = reachOf(character, base, prefix, REACH_DOWN)
 		if ahead then
 			upper = upper:Lerp(ahead, amount).Unit
 			fore = fore:Lerp(ahead, amount).Unit
 		end
 		local elbow = shoulder + upper * ARM_LENGTH
 		local wrist = elbow + fore * ARM_LENGTH
-		place(limb.fore, along(elbow, wrist, base.LookVector))
-		place(limb.hand, along(wrist, wrist + fore * 0.8, base.LookVector))
+		place(limb.upper, along(shoulder, elbow, base.RightVector))
+		place(limb.fore, along(elbow, wrist, base.RightVector))
+		local palm = along(wrist - fore * PALM_IN, wrist + fore * (PALM_LENGTH - PALM_IN), base.RightVector)
+		place(limb.hand, palm)
+		for at, finger in FINGERS do
+			-- Down the finger from its knuckle.
+			local knuckle = palm * CFrame.new(finger[1] * limb.side, -finger[2], 0)
+			local bend = CFrame.Angles(math.rad(-finger[5]), 0, math.rad(finger[4] * limb.side))
+			place(limb.fingers[at], knuckle * bend * CFrame.new(0, -finger[3] / 2, 0))
+		end
+		place(limb.shoulder, CFrame.new(shoulder))
+		place(limb.elbow, CFrame.new(elbow))
 
 		local foot = character:FindFirstChild(`{prefix}Foot`)
 		local at = Vector3.new(limb.side * 0.5, 0, 0)
@@ -246,13 +296,20 @@ local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, 
 		end
 		-- Lying low, her shoes stay flat on the floor, out in front of the tipped skirt.
 		local shoeAt = if low then -LOW_AHEAD - 0.22 else at.Z * STRIDE * 0.3 + OWN_SHOE_AHEAD
-		place(limb.shoe, base * CFrame.new(at.X, lift + 0.19, shoeAt))
+		local shoe = base * CFrame.new(at.X, lift + 0.19, shoeAt)
+		local ankle = shoe * ANKLE
+		local top = base * ((if low then LOW_HIP else KNEE) * Vector3.new(limb.side, 1, 1))
+		limb.leg.Size = Vector3.new(limb.leg.Size.X, (top - ankle).Magnitude, limb.leg.Size.Z)
+		place(limb.shoe, shoe)
+		place(limb.leg, along(top, ankle, base.RightVector))
+		place(limb.ankle, CFrame.new(ankle))
 	end
 
 	if low then
 		local tip = base * CFrame.new(0, 0, -LOW_AHEAD) * CFrame.Angles(LOW_TILT, 0, 0) * base:Inverse()
 		for index, frame in frames do
-			if parts[index].Name ~= "Shoe" then
+			-- Her legs are already where they belong.
+			if parts[index].Name ~= "Shoe" and parts[index].Name ~= "Leg" then
 				frames[index] = tip * frame
 			end
 		end
@@ -395,7 +452,7 @@ local function poseFigure(
 		limbs[side .. "LowerArm"] = base:VectorToObjectSpace(fore)
 		limbs[side .. "UpperLeg"] = base:VectorToObjectSpace(direction(character, `{side}UpperLeg`, `{side}LowerLeg`))
 		limbs[side .. "LowerLeg"] = base:VectorToObjectSpace(direction(character, `{side}LowerLeg`, `{side}Foot`))
-		local ahead, amount = reachOf(character, base, side)
+		local ahead, amount = reachOf(character, base, side, 0.45)
 		if ahead then
 			pose.reach[side] = { direction = base:VectorToObjectSpace(ahead), amount = amount }
 		end

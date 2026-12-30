@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local BodyAnimator = require(script.Parent.BodyAnimator)
 local SprintFeel = require(script.Parent.Parent.SprintFeel)
 local ViewGlide = require(script.Parent.Parent.ViewGlide)
 
@@ -146,7 +147,8 @@ local function moveCamera(
 	humanoid: Humanoid,
 	root: BasePart,
 	glide: ViewGlide.Glide,
-	bob: Vector3,
+	bob: Vector2,
+	roll: number,
 	height: number,
 	delta: number
 )
@@ -164,11 +166,15 @@ local function moveCamera(
 		then flat.Unit * GameConfig.View.LookDownPush * math.max(0, -look.Y)
 		else Vector3.zero
 
+	local swing = camera.CFrame.RightVector * bob.X + Vector3.new(0, bob.Y, 0)
 	-- The bob is added here, so that the glide never takes it for a movement of the body.
-	local move = beforeWall(eye, eye + push + offset + bob) - camera.CFrame.Position
+	local move = beforeWall(eye, eye + push + offset + swing) - camera.CFrame.Position
 	camera.CFrame += move
 	-- Moved together, so Roblox's camera still measures first-person distance.
 	camera.Focus += move
+	-- The server reads the way a player faces from the right vector. A roll only turns that when looking up
+	-- or down, so it fades out there. Roblox's camera starts from the look vector, so no roll adds up.
+	camera.CFrame *= CFrame.Angles(0, 0, roll * math.max(0, 1 - 2 * math.abs(look.Y)))
 end
 
 local function keepResetButton(player: Player)
@@ -229,9 +235,10 @@ function ViewController.start()
 		end
 		-- A camera that something else is using, to spectate for example, is left alone.
 		if camera.CameraType == Enum.CameraType.Custom and camera.CameraSubject == humanoid then
-			local bob = SprintFeel.step(feel, player:GetAttribute("Role"), camera, humanoid, root, delta)
+			local phase = BodyAnimator.phase(character)
+			local bob, roll = SprintFeel.step(feel, player:GetAttribute("Role"), camera, humanoid, root, phase, delta)
 			eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
-			moveCamera(camera, humanoid, root, glide, bob, eyeHeight, delta)
+			moveCamera(camera, humanoid, root, glide, bob, roll, eyeHeight, delta)
 		else
 			SprintFeel.reset(feel)
 		end
