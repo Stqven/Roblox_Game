@@ -13,11 +13,12 @@ local JOG, SPRINT = GameConfig.Student.WalkSpeed, GameConfig.Student.SprintSpeed
 local STILL, MOVING = 0.5, 6 -- studs a second, from standing to steps
 local SMALLEST_STEP = 0.55 -- the share of a jog's step at the slowest walk
 local SMOOTH = 0.07 -- s, for the speed and the way she moves
-local SLIDE_IN, SLIDE_OUT = 0.08, 0.16 -- s
+local SLIDE_IN, SLIDE_OUT = 0.13, 0.16 -- s
 local AIR_IN, AIR_OUT = 0.1, 0.1 -- s
 local REAL_JUMP = 0.2 -- s in the air. A shorter one is a kerb and has no landing
 local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
 local MOST_TURN = math.rad(65)
+local TURN_RATE = math.rad(600) -- a second, for the hips
 
 export type Pose = { hips: Vector3, turns: { [string]: CFrame } }
 export type Input = {
@@ -31,6 +32,8 @@ export type State = {
 	clock: number,
 	phase: number, -- from 0 to 1. The left foot lands at 0 and the right one at 0.5
 	velocity: Vector3,
+	turn: number, -- radians the hips are turned from the way the body faces
+	backwards: boolean,
 	slide: number,
 	slideFor: number,
 	air: number,
@@ -110,6 +113,8 @@ function BodyMotion.new(): State
 		clock = 0,
 		phase = 0,
 		velocity = Vector3.zero,
+		turn = 0,
+		backwards = false,
 		slide = 0,
 		slideFor = 0,
 		air = 0,
@@ -131,12 +136,14 @@ local function steps(state: State, delta: number): Pose
 
 	-- The hips turn to the way it goes, and backwards the steps run in reverse.
 	local turn = if speed > STILL then math.atan2(-flat.X, -flat.Z) else 0
-	local way = 1
-	if math.abs(turn) > math.rad(100) then
+	-- It takes a little more to change over than to stay, so that it can't flicker between the two.
+	state.backwards = math.abs(turn) > math.rad(if state.backwards then 80 else 100)
+	if state.backwards then
 		turn -= math.sign(turn) * math.pi
-		way = -1
 	end
-	turn = math.clamp(turn * HIPS_TURN, -MOST_TURN, MOST_TURN) * moving
+	local way = if state.backwards then -1 else 1
+	state.turn = approach(state.turn, math.clamp(turn * HIPS_TURN, -MOST_TURN, MOST_TURN) * moving, TURN_RATE * delta)
+	turn = state.turn
 
 	local loop = (clips.Jog.length + (clips.Sprint.length - clips.Jog.length) * fast) * size
 	state.phase = (state.phase + way * speed * delta / loop) % 1

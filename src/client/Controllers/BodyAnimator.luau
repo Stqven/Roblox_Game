@@ -59,6 +59,17 @@ local function findJoints(character: Model): { [string]: any }
 	return joints
 end
 
+-- Whether every joint is still in use. An avatar that is still loading swaps its limbs.
+local function isWhole(joints: { [string]: any }): boolean
+	for part in JOINTS do
+		local joint = joints[part]
+		if not joint or not joint.Parent or not joint.Parent.Parent then
+			return false
+		end
+	end
+	return true
+end
+
 local function isGrounded(character: Model, humanoid: Humanoid, root: BasePart): boolean
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { character }
@@ -91,7 +102,7 @@ local function update(player: Player)
 	local known = bodies[character]
 	local body: Body = known or { joints = {}, state = BodyMotion.new(), time = now }
 	bodies[character] = body
-	if not body.joints.RightFoot or body.joints.RightFoot.Parent == nil then
+	if not isWhole(body.joints) then
 		body.joints = findJoints(character)
 	end
 

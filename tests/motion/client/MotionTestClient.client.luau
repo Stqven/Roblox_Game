@@ -82,23 +82,35 @@ local function story()
 end
 
 local function own()
-	local character = Players.LocalPlayer.Character or Players.LocalPlayer.CharacterAdded:Wait()
-	character:WaitForChild("Humanoid")
-	task.wait(3)
-	-- Standing, one leg is set a little out. Roblox's own idle never does this.
+	-- The round gives everyone a new body now and then, so find one that has settled.
+	local character: any = nil
+	repeat
+		character = Players.LocalPlayer.Character or Players.LocalPlayer.CharacterAdded:Wait()
+		task.wait(1)
+	until character.Parent and character == Players.LocalPlayer.Character and Players.LocalPlayer:HasAppearanceLoaded()
+	-- Standing still, every joint stays within the little that breathing moves it.
 	local idle = BodyMotion.sample("Idle", 0)
-	local worst, count = 0, 0
+	local worst, which, count = 0, "", 0
 	for _ = 1, 30 do
 		RunService.PreRender:Wait()
-		for _, joint in character:GetDescendants() do
-			if joint.Name == "LeftHip" and joint:IsA("AnimationConstraint") then
-				local _, angle = ((joint :: any).Transform:Inverse() * idle.turns.LeftUpperLeg):ToAxisAngle()
-				worst = math.max(worst, math.deg(math.abs(angle)))
-				count += 1
+		for part, turn in idle.turns do
+			for _, joint in character[part]:GetChildren() do
+				if joint:IsA("AnimationConstraint") then
+					local _, angle = ((joint :: any).Transform:Inverse() * turn):ToAxisAngle()
+					angle = math.deg(math.abs(angle))
+					if angle > worst then
+						worst, which = angle, part
+					end
+					count += 1
+				end
 			end
 		end
 	end
-	check("the player's joints follow the clip", count >= 30 and worst < 2, string.format("off by %.2f degrees", worst))
+	check(
+		"all 15 of the player's joints follow the clip",
+		count == 30 * 15 and worst < 6,
+		string.format("off by %.2f degrees at most, %s, %d readings", worst, which, count)
+	)
 end
 
 story()

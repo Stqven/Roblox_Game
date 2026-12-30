@@ -1,5 +1,6 @@
 -- How a body lying low is posed: the hips down, the torso tipped back and the legs stretched ahead,
 -- the way it slides. Only joint transforms are written, which neither move nor collide anything.
+-- The server uses this one. What players see is posed by BodyAnimator on each client.
 local Authority = require(script.Parent.Authority)
 local LowBody = require(script.Parent.LowBody)
 
@@ -73,7 +74,7 @@ function SlidePose.apply(character: Model)
 	end
 end
 
--- Call once on the server and once on each client.
+-- Call once, on the server.
 function SlidePose.start()
 	Authority.bindPose(function(player: Player)
 		if player.Character then
