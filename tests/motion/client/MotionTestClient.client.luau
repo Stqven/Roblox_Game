@@ -3,8 +3,10 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local GameConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").GameConfig)
 local client = script.Parent.Parent:WaitForChild("Client")
 local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
+local GrabEffects = require(client:WaitForChild("Controllers"):WaitForChild("GrabEffects") :: ModuleScript) :: any
 local BodyMotion = require(client:WaitForChild("BodyMotion") :: ModuleScript) :: any
 
 local STEP = 1 / 60
@@ -82,6 +84,70 @@ local function story()
 		end
 	end
 	check("a jog takes 3 to 4 steps a second", steps > 3 and steps < 4, string.format("%.1f", steps))
+end
+
+-- A grab and a throw over a standing body, and a slow walk.
+local function acts()
+	for name, length in { Grab = 0.9, Throw = 0.7 } do
+		local state = BodyMotion.new()
+		local input = {
+			velocity = Vector3.zero,
+			low = false,
+			tight = false,
+			slideTurn = 0,
+			grounded = true,
+			held = false,
+			own = false,
+		}
+		local before = BodyMotion.step(state, input, STEP)
+		local out, twist, over = 0, 0, false
+		for index = 0, math.ceil(length / STEP) do
+			local elapsed = index * STEP
+			local pose = BodyMotion.step(state, input, STEP)
+			over = not BodyMotion.act(pose, name, elapsed)
+			local chest = pose.turns.UpperTorso
+			local _, yaw = chest:ToOrientation()
+			twist = math.max(twist, math.deg(math.abs(yaw)))
+			if name == "Grab" and math.abs(elapsed - GameConfig.Grab.WindUp) < STEP / 2 then
+				-- The way the forearm points, as the grab begins to count.
+				local arm = chest * pose.turns.RightUpperArm * pose.turns.RightLowerArm
+				out = (-arm.UpVector).Z
+			end
+			before = pose
+		end
+		check(`a {name} winds the chest`, twist > 20, string.format("%.0f degrees", twist))
+		check(`a {name} ends`, over and before ~= nil, `{over}`)
+		if name == "Grab" then
+			check("the arm is out when the grab counts", out < -0.85, string.format("%.2f of the way ahead", -out))
+		end
+	end
+	local swing = { begunAt = 0 }
+	local windUp = GameConfig.Grab.WindUp
+	local early = GrabEffects.armPose(swing, windUp - 0.1)
+	local before = GrabEffects.armPose(swing, windUp - STEP)
+	local counts = GrabEffects.armPose(swing, windUp)
+	check(
+		"on her own screen the arm is out as the grab counts, not before",
+		early == 0 and before < 1 and counts == 1,
+		string.format("0.1 s before %.2f, a step before %.2f, then %.2f", early, before, counts)
+	)
+	local state, phases = BodyMotion.new(), 0
+	for index = 1, 180 do
+		local last = state.phase
+		BodyMotion.step(state, {
+			velocity = Vector3.new(0, 0, -7),
+			low = false,
+			tight = false,
+			slideTurn = 0,
+			grounded = true,
+			held = false,
+			own = false,
+		}, STEP)
+		if index > 60 then
+			phases += (state.phase - last) % 1
+		end
+	end
+	check("a walk at 7 takes 3 to 4 steps a second", phases > 3 and phases < 4, string.format("%.1f", phases))
 end
 
 -- The view of a Student at full speed, from the numbers SprintFeel gives for each moment.
@@ -189,6 +255,7 @@ local function own()
 end
 
 story()
+acts()
 view()
 own()
 say(`DONE: {passed} passed, {failed} failed`)

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local BodyAnimator = require(script.Parent.BodyAnimator)
 local ChaserLook = require(script.Parent.ChaserLook)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
@@ -26,6 +27,7 @@ local FULL_VOLUME_RADIUS = 4 -- studs
 local SAME_SWING = GameConfig.Grab.Cooldown / 2
 -- s after the swing that the arm waits for its outcome.
 local OUTCOME_WAIT = 0.6
+local STRIKE = 0.08 -- s the arm takes to shoot out, at the end of the wind-up
 -- s from a hit, or before the end of a hold, until the arms start to drop.
 local ARMS_DROP_AFTER = 0.5
 
@@ -94,7 +96,7 @@ end
 
 -- Where the reaching arm is now: how far out and how far in. nil once the swing is over. A grab reaches
 -- with one arm, and one that lands closes both on the Student.
-local function armPose(swing: Swinging, now: number): (number?, number)
+function GrabEffects.armPose(swing: Swinging, now: number): (number?, number)
 	local outcome = swing.outcome
 	if outcome == "Hit" then
 		-- The arms stay closed, then let down.
@@ -107,7 +109,9 @@ local function armPose(swing: Swinging, now: number): (number?, number)
 	end
 	local elapsed = now - swing.begunAt
 	if elapsed < GameConfig.Grab.WindUp then
-		return elapsed / GameConfig.Grab.WindUp, -2
+		-- The body clip draws the arm back first. Then it shoots out, and is there as the grab begins to count.
+		local strike = GameConfig.Grab.WindUp - STRIKE
+		return math.max(0, elapsed - strike) / STRIKE, -2
 	end
 	local active = math.min((elapsed - GameConfig.Grab.WindUp) / GameConfig.Grab.ActiveTime, 1)
 	local waiting = elapsed < GameConfig.Grab.WindUp + GameConfig.Grab.ActiveTime + OUTCOME_WAIT
@@ -121,6 +125,7 @@ local function cancel(record: Watched)
 		windUp:Stop()
 	end
 	if record.character then
+		BodyAnimator.act(record.character, nil)
 		ChaserLook.setReach(record.character, 0, 0, false)
 	end
 end
@@ -158,6 +163,9 @@ local function update(player: Player, now: number)
 		if startedAt >= 0 and startedAt > record.startedAt + SAME_SWING then
 			record.swing = { begunAt = now, outcomeAt = 0 }
 			play(player, record, "WindUp")
+			if character then
+				BodyAnimator.act(character, "Grab")
+			end
 		elseif startedAt < record.startedAt - SAME_SWING then
 			-- The server did not accept the swing this client predicted.
 			cancel(record)
@@ -190,7 +198,7 @@ local function update(player: Player, now: number)
 		swing.outcomeAt = now - ARMS_DROP_AFTER
 	end
 	if swing and character then
-		local amount, close = armPose(swing, now)
+		local amount, close = GrabEffects.armPose(swing, now)
 		if amount then
 			ChaserLook.setReach(character, amount, close, swing.outcome == "Hit")
 		else

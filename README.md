@@ -181,8 +181,8 @@ In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of 
 
 ## Movement clips
 
-Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a jog, a
-sprint, a slide, a jump, a fall and a landing. They are written as numbers in `tools/body/clips.py`:
+Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a walk, a
+jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
@@ -191,7 +191,7 @@ sprint, a slide, a jump, a fall and a landing. They are written as numbers in `t
 
 This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
 fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
-fails, and nothing has to be uploaded. Add `--video` for a film and a Blender file in `build/body`.
+fails, and nothing has to be uploaded. Add `--video` for a film of a chase, or `--chaser` for her walk, grab and throw, in `build/body`.
 
 - `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
 - `src/client/Controllers/BodyAnimator.luau` puts them on each body. Every screen does this by itself,
