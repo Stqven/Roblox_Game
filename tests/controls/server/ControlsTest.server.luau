@@ -289,6 +289,9 @@ local function shift(player: Player)
 	speedCheck("Chaser walk again", player, GameConfig.Chaser.WalkSpeed)
 	check("AC2 Chaser Shift press and release", presses[player].Quiet == 1 and held(player) == 0, counted(player))
 
+	-- Only a chase lets her run.
+	local character = player.Character :: Model
+	character:SetAttribute("SpottedChase", true)
 	resetPresses(player)
 	directions[player] = FORWARD
 	fire(player, { Sprint = true })
@@ -302,6 +305,7 @@ local function shift(player: Player)
 	speedCheck("and doesn't turn quiet", player, GameConfig.Chaser.WalkSpeed)
 	fire(player, { Slide = false })
 	directions[player] = nil
+	character:SetAttribute("SpottedChase", false)
 end
 
 local function oneClick(player: Player)
