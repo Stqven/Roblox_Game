@@ -181,8 +181,8 @@ In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of 
 
 ## Movement clips
 
-Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a jog, a
-sprint, a slide, a jump, a fall and a landing. They are written as numbers in `tools/body/clips.py`:
+Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a walk, a
+jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \

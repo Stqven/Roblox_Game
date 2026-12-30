@@ -164,6 +164,11 @@ def foot(gait, p):
             )
 
 
+WALK = {
+    "loop": 4.0, "down": 0.5, "strike": 0.6, "toes": 3, "heel": 24,
+    "air": [(0.68, (-0.42, 0.92, -30)), (0.86, (0.52, 0.7, 2))],
+    "hips": -0.32, "bounce": 0.045, "lean": 3, "roll": 3, "yaw": 6, "chest": 7, "arm": (2, 20, 26, 8), "out": 8, "narrow": 0.72,
+}
 JOG = {
     "loop": 8.4, "down": 0.26, "strike": 0.66, "toes": 3.5, "heel": 32,
     "air": [(0.45, (-1.05, 1.28, -62)), (0.66, (-0.12, 1.12, -28)), (0.86, (0.92, 0.82, 4))],
@@ -268,6 +273,53 @@ def land(t):
     return pose, 0
 
 
+def upper(chest, right, left):
+    """A standing body with only its chest and arms posed, for moves that go on top of the steps."""
+    pose = Pose()
+    pose.set("UpperTorso", turn(chest[0], chest[1]))
+    pose.set("Head", turn(chest[0] * 0.2, chest[1] * 0.25))
+    for side, s in SIDES.items():
+        pose.leg(side, Vector((0.52 * s, SOLE, 0)), 0)
+    pose.arm("Right", *right)
+    pose.arm("Left", *left)
+    return pose, 0
+
+
+def through(keys, s):
+    """Eased from one key to the next. Each key is a time and a list of tuples."""
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if s <= t1:
+            k = ease((s - t0) / (t1 - t0))
+            return [tuple(mix(x, y, k) for x, y in zip(p, q)) for p, q in zip(a, b)]
+    return keys[-1][1]
+
+
+REST = [(-2, 0), (2, 7, 18, 6), (2, 7, 18, 6)]
+
+
+def grab(t):
+    """0.9 s. The right arm is cocked back with the whole chest, and is all the way out after 0.2 s, when
+    the grab counts. A miss carries on across the body."""
+    return upper(*through([
+        (0, REST),
+        (0.12, [(6, -30), (-34, 34, 92, 0), (46, 14, 48, 12)]),
+        (0.2, [(-15, 20), (84, 6, 8, 0), (-14, 16, 46, 6)]),
+        (0.36, [(-17, 30), (72, -8, 14, 14), (-22, 18, 50, 6)]),
+        (0.9, REST),
+    ], t * 0.9))
+
+
+def throw(t):
+    """0.7 s. Both arms swing back round to the left for 0.2 s, whip across for 0.08 s and follow through."""
+    return upper(*through([
+        (0, [(-4, 0), (78, 4, 12, 0), (78, 4, 12, 0)]),
+        (0.2, [(9, 40), (66, -6, 34, 10), (58, 16, 40, 4)]),
+        (0.28, [(-20, -16), (96, 8, 4, 0), (96, 8, 4, 0)]),
+        (0.42, [(-26, -28), (74, 6, 10, 0), (78, 6, 10, 0)]),
+        (0.7, REST),
+    ], t * 0.7))
+
+
 def idle(t):
     """Four seconds: breathing, with the weight on the right leg."""
     pose = Pose()
@@ -287,12 +339,15 @@ def idle(t):
 # name: what makes it, frames, seconds or studs for all of it, whether it goes round
 CLIPS = {
     "Idle": (idle, 24, 4.0, True),
+    "Walk": (lambda p: gait(WALK, p), 30, WALK["loop"], True),
     "Jog": (lambda p: gait(JOG, p), 30, JOG["loop"], True),
     "Sprint": (lambda p: gait(SPRINT, p), 30, SPRINT["loop"], True),
     "Slide": (slide, 40, 1.0, False),
     "Jump": (jump, 12, 0.35, False),
     "Fall": (fall, 24, 1.6, True),
     "Land": (land, 12, 0.3, False),
+    "Grab": (grab, 46, 0.9, False),
+    "Throw": (throw, 36, 0.7, False),
 }
 
 

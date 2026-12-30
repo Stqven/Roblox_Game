@@ -39,6 +39,8 @@ type Body = {
 	state: BodyMotion.State,
 	at: Vector3?,
 	time: number,
+	act: string?, -- a grab or a throw
+	actAt: number,
 	pose: BodyMotion.Pose?,
 }
 local bodies: { [Model]: Body } = setmetatable({}, { __mode = "k" }) :: any
@@ -123,7 +125,7 @@ local function update(player: Player)
 	end
 	local now = time()
 	local known = bodies[character]
-	local body: Body = known or { joints = {}, state = BodyMotion.new(), time = now }
+	local body: Body = known or { joints = {}, state = BodyMotion.new(), time = now, actAt = 0 }
 	bodies[character] = body
 	if not isWhole(body.joints) then
 		body.joints = findJoints(character)
@@ -138,7 +140,7 @@ local function update(player: Player)
 		end
 		body.at, body.time = root.Position, now
 		local low = LowBody.isLow(character)
-		body.pose = BodyMotion.step(body.state, {
+		local made = BodyMotion.step(body.state, {
 			velocity = root.CFrame:VectorToObjectSpace(velocity),
 			low = low,
 			tight = low and isTight(humanoid, root, velocity),
@@ -147,6 +149,10 @@ local function update(player: Player)
 			held = player:GetAttribute("Status") == "Grabbed",
 			own = player == Players.LocalPlayer,
 		}, math.max(delta, 0))
+		if body.act and not BodyMotion.act(made, body.act, os.clock() - body.actAt) then
+			body.act = nil
+		end
+		body.pose = made
 	end
 	local pose = body.pose :: BodyMotion.Pose
 	for part, joint in body.joints do
@@ -159,6 +165,20 @@ end
 function BodyAnimator.phase(character: Model): number
 	local body = bodies[character]
 	return if body then body.state.phase else 0
+end
+
+-- Starts a grab or a throw on a body, this many seconds in, or stops it with nil.
+function BodyAnimator.act(character: Model, name: string?, elapsed: number?)
+	local body = bodies[character]
+	if body then
+		body.act, body.actAt = name, os.clock() - (elapsed or 0)
+	end
+end
+
+-- The grab or throw a body is in the middle of.
+function BodyAnimator.acting(character: Model): string?
+	local body = bodies[character]
+	return body and body.act
 end
 
 function BodyAnimator.start()

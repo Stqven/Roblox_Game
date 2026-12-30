@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local BodyAnimator = require(script.Parent.BodyAnimator)
 local PrincipalFigure = require(script.Parent.Parent.PrincipalFigure)
 local ViewController = require(script.Parent.ViewController)
 
@@ -228,7 +229,13 @@ local function reachOf(character: Model, base: CFrame, side: string, down: numbe
 		return nil, 0
 	end
 	local inward = base.RightVector * (if side == "Left" then 1 else -1) * reach.close * 0.15
-	return (base.LookVector - Vector3.yAxis * down + inward).Unit, reach.amount
+	local ahead = base.LookVector
+	-- In a throw the arms swing round with her chest.
+	local torso = character:FindFirstChild("UpperTorso")
+	if BodyAnimator.acting(character) == "Throw" and torso and torso:IsA("BasePart") then
+		ahead = (torso.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	end
+	return (ahead - Vector3.yAxis * down + inward).Unit, reach.amount
 end
 
 -- A frame halfway along a limb, with its Y axis running back up it and its X axis to her right.

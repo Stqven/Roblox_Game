@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local BodyAnimator = require(script.Parent.BodyAnimator)
 local Ragdoll = require(script.Parent.Parent.Ragdoll)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Throw = require(ReplicatedStorage.Shared.Throw)
@@ -306,6 +307,9 @@ local function begin(student: Player, chaser: Player, started: Throw.Started)
 		wasThrown = false,
 	}
 	shows[student] = show
+	if chaser.Character then
+		BodyAnimator.act(chaser.Character, "Throw")
+	end
 	hidden[character] = true
 	if student == Players.LocalPlayer then
 		watching = sideCamera(show)

@@ -10,8 +10,9 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BodyMotion = {}
 
 local JOG, SPRINT = GameConfig.Student.WalkSpeed, GameConfig.Student.SprintSpeed
-local STILL, MOVING = 0.5, 6 -- studs a second, from standing to steps
-local SMALLEST_STEP = 0.55 -- the share of a jog's step at the slowest walk
+local WALK = 7 -- studs a second, up to which it only walks
+local STILL, MOVING = 0.5, 4 -- studs a second, from standing to steps
+local SMALLEST_STEP = 0.6 -- the share of a whole step at the slowest walk
 local SMOOTH = 0.07 -- s, for the speed and the way she moves
 local SLIDE_IN, SLIDE_OUT = 0.13, 0.16 -- s
 local SLIDE_DUCK = 0.03 -- s, the way down with something low overhead
@@ -136,9 +137,10 @@ local function steps(state: State, own: boolean, delta: number): Pose
 	local flat = Vector3.new(state.velocity.X, 0, state.velocity.Z)
 	local speed = flat.Magnitude
 	local moving = smooth((speed - STILL) / (MOVING - STILL))
+	local brisk = math.clamp((speed - WALK) / (JOG - WALK), 0, 1)
 	local fast = math.clamp((speed - JOG) / (SPRINT - JOG), 0, 1)
-	-- Slower than a jog the steps are shorter.
-	local size = math.clamp(speed / JOG, SMALLEST_STEP, 1)
+	-- Below a whole walk the steps are shorter.
+	local size = math.clamp(speed / WALK, SMALLEST_STEP, 1)
 
 	-- The hips turn to the way it goes, and backwards the steps run in reverse.
 	local turn = if speed > STILL then math.atan2(-flat.X, -flat.Z) else 0
@@ -151,14 +153,17 @@ local function steps(state: State, own: boolean, delta: number): Pose
 	state.turn = approach(state.turn, math.clamp(turn * HIPS_TURN, -MOST_TURN, MOST_TURN) * moving, TURN_RATE * delta)
 	turn = state.turn
 
-	local loop = (clips.Jog.length + (clips.Sprint.length - clips.Jog.length) * fast) * size
+	local walk, jog, sprint = clips.Walk.length, clips.Jog.length, clips.Sprint.length
+	local loop = (walk + (jog - walk) * brisk + (sprint - jog) * fast) * size
 	state.phase = (state.phase + way * speed * delta / loop) % 1
 
 	local idle = BodyMotion.sample("Idle", state.clock / clips.Idle.length)
 	if moving <= 0 then
 		return idle
 	end
-	local pose = mix(BodyMotion.sample("Jog", state.phase), BodyMotion.sample("Sprint", state.phase), fast)
+	local pose = if fast > 0
+		then mix(BodyMotion.sample("Jog", state.phase), BodyMotion.sample("Sprint", state.phase), fast)
+		else mix(BodyMotion.sample("Walk", state.phase), BodyMotion.sample("Jog", state.phase), brisk)
 	if own then
 		for _, side in { "Left", "Right" } do
 			pose.turns[side .. "UpperArm"] *= OWN_UPPER
@@ -231,6 +236,33 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 		pose = mix(pose, low, smooth(state.slide))
 	end
 	return pose
+end
+
+local ACT_IN, ACT_OUT = 0.05, 0.25 -- s
+local UPPER = {
+	"UpperTorso",
+	"Head",
+	"LeftUpperArm",
+	"LeftLowerArm",
+	"LeftHand",
+	"RightUpperArm",
+	"RightLowerArm",
+	"RightHand",
+}
+
+-- Puts a grab or a throw, this many seconds in, over the chest and arms of a pose. The legs carry on.
+-- Returns false once it is over.
+function BodyMotion.act(pose: Pose, name: string, elapsed: number): boolean
+	local length = clips[name].length
+	if elapsed < 0 or elapsed >= length then
+		return false
+	end
+	local over = BodyMotion.sample(name, elapsed / length)
+	local share = math.min(smooth(elapsed / ACT_IN), smooth((length - elapsed) / ACT_OUT))
+	for _, part in UPPER do
+		pose.turns[part] = pose.turns[part]:Lerp(over.turns[part], share)
+	end
+	return true
 end
 
 return BodyMotion
