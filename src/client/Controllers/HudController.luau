@@ -158,15 +158,16 @@ local function clock(endTime: number): string
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
 end
 
--- The line that says where the round is. The lobby sign shows the same words.
-function HudController.statusText(round: Instance, state: string): string
+-- The line that says where the round is. The lobby sign shows the same words, except in Playing, for
+-- which it passes its own.
+function HudController.statusText(round: Instance, state: string, playing: string?): string
 	local time = clock((round:GetAttribute("EndTime") or 0) :: number)
 	if state == "Intermission" then
 		return fill(HudText.Intermission, "time", time)
 	elseif state == "Preparing" then
 		return fill(HudText.Preparing, "time", time)
 	elseif state == "Playing" then
-		return fill(HudText.Playing, "time", time)
+		return fill(playing or HudText.Playing, "time", time)
 	elseif state == "Results" then
 		return HudText.Results
 	end

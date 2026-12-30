@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local HudController = require(script.Parent.HudController)
+local HudText = require(script.Parent.Parent.HudText)
 
 local LobbySignController = {}
 
@@ -16,7 +17,8 @@ local function run()
 		if #signs == 0 then
 			return
 		end
-		local text = HudController.statusText(round, (round:GetAttribute("State") or "") :: string)
+		local state = (round:GetAttribute("State") or "") :: string
+		local text = HudController.statusText(round, state, HudText.SignPlaying)
 		for _, sign in signs do
 			local label = sign:FindFirstChildWhichIsA("TextLabel", true)
 			if label and label.Text ~= text then

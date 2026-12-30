@@ -11,6 +11,8 @@ return table.freeze({
 	Preparing = "Get ready {time}",
 	Playing = "{time}",
 	Results = "Round over",
+	-- On the lobby sign, for those who wait while others play.
+	SignPlaying = "Round in progress {time}",
 
 	Chaser = "Chaser",
 	Student = "Student",

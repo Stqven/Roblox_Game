@@ -123,8 +123,8 @@ local function cleanupRound(_roundId: number)
 end
 
 -- The last check before Playing. A turn counts from here, so someone who leaves in Preparing is not
--- charged one, and the turn counts need no leave step. A Chaser replaced in the last moments has no character yet, so Playing waits for it,
--- until RoundService says this is the last time it asks.
+-- charged one, and the turn counts need no leave step. A Chaser replaced in the last moments has no
+-- character yet, so Playing waits for it, until RoundService says this is the last time it asks.
 local function beforePlaying(_roundId: number, last: boolean): boolean
 	if not enabled() then
 		return true
