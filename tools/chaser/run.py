@@ -180,7 +180,7 @@ def skirt(t):
             shin = (swing_out(foot, knee, d) + 0.12) * 0.8
             first = max(first, thigh * near(knee))
             second = max(second, shin * near(foot))
-        angles.append((min(first, 1.35), min(second, 1.75)))
+        angles.append((min(first, 1.5), min(second, 1.75)))
     return angles
 
 
