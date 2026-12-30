@@ -1,0 +1,131 @@
+-- Moves every player's body with our own clips, instead of Roblox's standard ones. Each screen works it
+-- out by itself from where the bodies are. Only joint transforms are written, which neither move nor
+-- collide anything, so it can't affect movement, prediction, or what the server checks.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Authority = require(ReplicatedStorage.Shared.Movement.Authority)
+local BodyMotion = require(script.Parent.Parent.BodyMotion)
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+
+local BodyAnimator = {}
+
+local JOINTS: { [string]: string } = {
+	LowerTorso = "Root",
+	UpperTorso = "Waist",
+	Head = "Neck",
+	LeftUpperArm = "LeftShoulder",
+	LeftLowerArm = "LeftElbow",
+	LeftHand = "LeftWrist",
+	RightUpperArm = "RightShoulder",
+	RightLowerArm = "RightElbow",
+	RightHand = "RightWrist",
+	LeftUpperLeg = "LeftHip",
+	LeftLowerLeg = "LeftKnee",
+	LeftFoot = "LeftAnkle",
+	RightUpperLeg = "RightHip",
+	RightLowerLeg = "RightKnee",
+	RightFoot = "RightAnkle",
+}
+local HIP_HEIGHT = 1.8 -- studs, of the body the clips were made on
+local OFF_FLOOR = 0.6 -- studs under the feet that count as in the air
+local MOVED = 90 -- studs a second. Faster than this it was placed there
+
+type Body = {
+	joints: { [string]: any },
+	state: BodyMotion.State,
+	at: Vector3?,
+	time: number,
+	pose: BodyMotion.Pose?,
+}
+local bodies: { [Model]: Body } = setmetatable({}, { __mode = "k" }) :: any
+
+local function findJoints(character: Model): { [string]: any }
+	local joints = {}
+	for partName, name in JOINTS do
+		local part = character:FindFirstChild(partName)
+		if not part then
+			continue
+		end
+		for _, child in part:GetChildren() do
+			-- A body can have both kinds, and then the constraint is the one in use.
+			if child.Name == name and (child:IsA("AnimationConstraint") or child:IsA("Motor6D")) then
+				if child:IsA("AnimationConstraint") or not joints[partName] then
+					joints[partName] = child
+				end
+			end
+		end
+	end
+	return joints
+end
+
+local function isGrounded(character: Model, humanoid: Humanoid, root: BasePart): boolean
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = true
+	local down = root.Size.Y / 2 + humanoid.HipHeight + OFF_FLOOR
+	return Workspace:Raycast(root.Position, Vector3.new(0, -down, 0), params) ~= nil
+end
+
+local function slideTurn(character: Model, root: BasePart): number
+	local yaw = character:GetAttribute("SlideYaw")
+	if type(yaw) ~= "number" or character:GetAttribute("Sliding") ~= true then
+		return 0
+	end
+	-- The legs point the way of the slide, however the body is turned.
+	local right = root.CFrame.RightVector
+	return yaw - math.atan2(-right.Z, right.X)
+end
+
+local function update(player: Player)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not humanoid or not root or not root:IsA("BasePart") then
+		return
+	end
+	if humanoid.RigType ~= Enum.HumanoidRigType.R15 or humanoid.Health <= 0 then
+		return
+	end
+	local now = time()
+	local known = bodies[character]
+	local body: Body = known or { joints = {}, state = BodyMotion.new(), time = now }
+	bodies[character] = body
+	if not body.joints.RightFoot or body.joints.RightFoot.Parent == nil then
+		body.joints = findJoints(character)
+	end
+
+	-- After a correction the same moment runs again. It is posed again, but time doesn't pass twice.
+	local delta = math.min(now - body.time, 0.1)
+	if delta > 0 or not body.pose then
+		local velocity = if body.at and delta > 0 then (root.Position - body.at) / delta else Vector3.zero
+		if velocity.Magnitude > MOVED then
+			velocity = Vector3.zero
+		end
+		body.at, body.time = root.Position, now
+		body.pose = BodyMotion.step(body.state, {
+			velocity = root.CFrame:VectorToObjectSpace(velocity),
+			low = LowBody.isLow(character),
+			slideTurn = slideTurn(character, root),
+			grounded = isGrounded(character, humanoid, root),
+			held = player:GetAttribute("Status") == "Grabbed",
+		}, math.max(delta, 0))
+	end
+	local pose = body.pose :: BodyMotion.Pose
+	for part, joint in body.joints do
+		local turn = pose.turns[part]
+		joint.Transform = if part == "LowerTorso" then turn + pose.hips * (humanoid.HipHeight / HIP_HEIGHT) else turn
+	end
+end
+
+-- For other views of the same steps: from 0 to 1, where the left foot lands at 0 and the right at 0.5.
+function BodyAnimator.phase(character: Model): number
+	local body = bodies[character]
+	return if body then body.state.phase else 0
+end
+
+function BodyAnimator.start()
+	Authority.bindPose(update)
+end
+
+return BodyAnimator

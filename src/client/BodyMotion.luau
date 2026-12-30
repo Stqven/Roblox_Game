@@ -1,0 +1,213 @@
+-- How a body moves: which clips play, how much of each, and how they mix. Only the numbers: it reads and
+-- moves nothing itself. BodyAnimator feeds it and puts the result on a character's joints.
+--
+-- Steps go by the distance covered and not by time, so that the feet don't skate.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Clips = require(ReplicatedStorage.Shared.Movement.BodyClips) :: any
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+
+local BodyMotion = {}
+
+local JOG, SPRINT = GameConfig.Student.WalkSpeed, GameConfig.Student.SprintSpeed
+local STILL, MOVING = 0.5, 6 -- studs a second, from standing to steps
+local SMALLEST_STEP = 0.55 -- the share of a jog's step at the slowest walk
+local SMOOTH = 0.07 -- s, for the speed and the way she moves
+local SLIDE_IN, SLIDE_OUT = 0.08, 0.16 -- s
+local AIR_IN, AIR_OUT = 0.1, 0.1 -- s
+local REAL_JUMP = 0.2 -- s in the air. A shorter one is a kerb and has no landing
+local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
+local MOST_TURN = math.rad(65)
+
+export type Pose = { hips: Vector3, turns: { [string]: CFrame } }
+export type Input = {
+	velocity: Vector3, -- in the body's own space
+	low: boolean,
+	slideTurn: number, -- radians from the way the body faces to the way it slides
+	grounded: boolean,
+	held: boolean,
+}
+export type State = {
+	clock: number,
+	phase: number, -- from 0 to 1. The left foot lands at 0 and the right one at 0.5
+	velocity: Vector3,
+	slide: number,
+	slideFor: number,
+	air: number,
+	airFor: number,
+	rising: boolean,
+	landFor: number,
+	landing: number,
+}
+
+type Clip = { frames: number, length: number, loops: boolean, hips: { Vector3 }, turns: { [string]: { CFrame } } }
+
+local function numbers(text: string): { number }
+	local list = {}
+	for value in string.gmatch(text, "-?%d+") do
+		table.insert(list, (tonumber(value) :: number) / 10000)
+	end
+	return list
+end
+
+local clips: { [string]: Clip } = {}
+for name, data in Clips do
+	local hips, turns = {}, {}
+	local moved = numbers(data.hips)
+	for frame = 0, data.frames - 1 do
+		hips[frame + 1] = Vector3.new(moved[frame * 3 + 1], moved[frame * 3 + 2], moved[frame * 3 + 3])
+	end
+	for part, text in data.turns do
+		local values, list = numbers(text), {}
+		for frame = 0, data.frames - 1 do
+			local at = frame * 4
+			list[frame + 1] = CFrame.new(0, 0, 0, values[at + 1], values[at + 2], values[at + 3], values[at + 4])
+		end
+		turns[part] = list
+	end
+	clips[name] = { frames = data.frames, length = data.length, loops = data.loops, hips = hips, turns = turns }
+end
+
+-- A clip at a moment from 0 to 1.
+function BodyMotion.sample(name: string, at: number): Pose
+	local clip = clips[name]
+	local spot = if clip.loops then (at % 1) * clip.frames else math.clamp(at, 0, 1) * (clip.frames - 1)
+	local frame = math.floor(spot)
+	local share = spot - frame
+	local a = frame % clip.frames + 1
+	local b = if clip.loops then (frame + 1) % clip.frames + 1 else math.min(frame + 2, clip.frames)
+	local turns = {}
+	for part, list in clip.turns do
+		turns[part] = list[a]:Lerp(list[b], share)
+	end
+	return { hips = clip.hips[a]:Lerp(clip.hips[b], share), turns = turns }
+end
+
+local function mix(a: Pose, b: Pose, share: number): Pose
+	if share <= 0 then
+		return a
+	elseif share >= 1 then
+		return b
+	end
+	local turns = {}
+	for part, turn in a.turns do
+		turns[part] = turn:Lerp(b.turns[part], share)
+	end
+	return { hips = a.hips:Lerp(b.hips, share), turns = turns }
+end
+
+local function smooth(share: number): number
+	local t = math.clamp(share, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+local function approach(from: number, to: number, step: number): number
+	return if from < to then math.min(from + step, to) else math.max(from - step, to)
+end
+
+function BodyMotion.new(): State
+	return {
+		clock = 0,
+		phase = 0,
+		velocity = Vector3.zero,
+		slide = 0,
+		slideFor = 0,
+		air = 0,
+		airFor = 0,
+		rising = false,
+		landFor = math.huge,
+		landing = 0,
+	}
+end
+
+-- Steps on the floor, from standing still to a sprint, in any direction.
+local function steps(state: State, delta: number): Pose
+	local flat = Vector3.new(state.velocity.X, 0, state.velocity.Z)
+	local speed = flat.Magnitude
+	local moving = smooth((speed - STILL) / (MOVING - STILL))
+	local fast = math.clamp((speed - JOG) / (SPRINT - JOG), 0, 1)
+	-- Slower than a jog the steps are shorter.
+	local size = math.clamp(speed / JOG, SMALLEST_STEP, 1)
+
+	-- The hips turn to the way it goes, and backwards the steps run in reverse.
+	local turn = if speed > STILL then math.atan2(-flat.X, -flat.Z) else 0
+	local way = 1
+	if math.abs(turn) > math.rad(100) then
+		turn -= math.sign(turn) * math.pi
+		way = -1
+	end
+	turn = math.clamp(turn * HIPS_TURN, -MOST_TURN, MOST_TURN) * moving
+
+	local loop = (clips.Jog.length + (clips.Sprint.length - clips.Jog.length) * fast) * size
+	state.phase = (state.phase + way * speed * delta / loop) % 1
+
+	local idle = BodyMotion.sample("Idle", state.clock / clips.Idle.length)
+	if moving <= 0 then
+		return idle
+	end
+	local pose = mix(BodyMotion.sample("Jog", state.phase), BodyMotion.sample("Sprint", state.phase), fast)
+	pose = mix(idle, pose, moving * (0.35 + 0.65 * (size - SMALLEST_STEP) / (1 - SMALLEST_STEP)))
+	if turn ~= 0 then
+		local turned = CFrame.Angles(0, turn, 0)
+		pose.turns.LowerTorso = turned * pose.turns.LowerTorso
+		-- The chest and the eyes stay on what is ahead.
+		pose.turns.UpperTorso = turned:Inverse() * pose.turns.UpperTorso
+	end
+	return pose
+end
+
+-- Takes what the body does now and returns how to pose it.
+function BodyMotion.step(state: State, input: Input, delta: number): Pose
+	state.clock += delta
+	state.velocity = state.velocity:Lerp(input.velocity, 1 - math.exp(-delta / SMOOTH))
+	local pose = steps(state, delta)
+
+	-- In the air.
+	local flying = not input.grounded and not input.low and not input.held
+	if flying then
+		if state.airFor == 0 then
+			state.rising = input.velocity.Y > 1
+		end
+		state.airFor += delta
+	else
+		if state.airFor > REAL_JUMP and input.grounded and not input.low then
+			state.landFor = 0
+			-- A run carries on through it.
+			state.landing = 1 - 0.55 * math.clamp(input.velocity.Magnitude / SPRINT, 0, 1)
+		end
+		state.airFor = 0
+	end
+	state.air = approach(state.air, if flying then 1 else 0, delta / (if flying then AIR_IN else AIR_OUT))
+	if state.air > 0 then
+		local fall = BodyMotion.sample("Fall", state.clock / clips.Fall.length)
+		local since = state.airFor / clips.Jump.length
+		local flight = if state.rising and flying
+			then mix(BodyMotion.sample("Jump", since), fall, smooth((since - 0.8) / 0.8))
+			else fall
+		pose = mix(pose, flight, smooth(state.air))
+	end
+	if state.landFor < clips.Land.length then
+		local at = state.landFor / clips.Land.length
+		pose = mix(pose, BodyMotion.sample("Land", at), state.landing * smooth(at / 0.2) * smooth((1 - at) / 0.4))
+		state.landFor += delta
+	end
+
+	-- Held: hanging from her hands.
+	if input.held then
+		pose = BodyMotion.sample("Fall", state.clock / clips.Fall.length / 1.5)
+	end
+
+	-- A slide.
+	if input.low then
+		state.slideFor = if state.slide == 0 then 0 else state.slideFor + delta
+	end
+	state.slide = approach(state.slide, if input.low then 1 else 0, delta / (if input.low then SLIDE_IN else SLIDE_OUT))
+	if state.slide > 0 then
+		local low = BodyMotion.sample("Slide", state.slideFor / clips.Slide.length)
+		low.turns.LowerTorso = CFrame.Angles(0, input.slideTurn, 0) * low.turns.LowerTorso
+		pose = mix(pose, low, smooth(state.slide))
+	end
+	return pose
+end
+
+return BodyMotion

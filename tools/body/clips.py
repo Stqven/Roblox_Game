@@ -1,0 +1,302 @@
+"""The movement clips of an R15 body, made from scratch. Each clip gives the turn of every body part in
+its parent's space, and how far the hips move, at a moment from 0 to 1.
+
+Space: X to the body's right, Y up, -Z ahead, in studs, for a body 5.5 studs tall. Angles are in degrees:
++x tips a part back, or swings a limb ahead; +y turns left; +z leans left.
+"""
+
+import math
+
+from mathutils import Euler, Matrix, Quaternion, Vector
+
+# Where each part is joined to its parent, and where its own middle is from there. Measured in the game.
+HIP_Y = 2.18
+HIP = Vector((0.546, 0, 0))
+THIGH, SHIN = 1.047, 0.621
+SOLE = 0.517  # from the ankle down to the floor
+BALL = 0.7  # from the ankle ahead to where the stiff foot rolls
+WAIST = Vector((0, 0.436, 0))
+SHOULDER = Vector((1.0, 1.37, 0))
+UPPER, FORE = 0.63, 0.81
+NECK = Vector((0, 1.747, 0))
+PARENT = {
+    "LowerTorso": None, "UpperTorso": "LowerTorso", "Head": "UpperTorso",
+    "LeftUpperArm": "UpperTorso", "LeftLowerArm": "LeftUpperArm", "LeftHand": "LeftLowerArm",
+    "RightUpperArm": "UpperTorso", "RightLowerArm": "RightUpperArm", "RightHand": "RightLowerArm",
+    "LeftUpperLeg": "LowerTorso", "LeftLowerLeg": "LeftUpperLeg", "LeftFoot": "LeftLowerLeg",
+    "RightUpperLeg": "LowerTorso", "RightLowerLeg": "RightUpperLeg", "RightFoot": "RightLowerLeg",
+}
+SIDES = {"Left": -1, "Right": 1}
+
+
+def turn(x=0.0, y=0.0, z=0.0):
+    """Leaned, then tipped, then turned."""
+    return Euler((math.radians(x), math.radians(y), math.radians(z)), "ZXY").to_quaternion()
+
+
+def ease(t):
+    t = min(max(t, 0), 1)
+    return t * t * (3 - 2 * t)
+
+
+def mix(a, b, t):
+    return a + (b - a) * t
+
+
+def loop_spline(keys, t):
+    """A smooth closed curve through (time, value) keys."""
+    n = len(keys)
+    for i in range(n):
+        t0, v0 = keys[i]
+        t1, v1 = keys[(i + 1) % n]
+        if i == n - 1:
+            t1 += 1
+        u = t if t >= keys[0][0] else t + 1
+        if t0 <= u <= t1:
+            def slope(k):
+                a, b = keys[(k - 1) % n], keys[(k + 1) % n]
+                gap = (b[0] - a[0]) % 1
+                return (b[1] - a[1]) / gap
+            h, s = t1 - t0, (u - t0) / (t1 - t0)
+            m0, m1 = slope(i) * h, slope((i + 1) % n) * h
+            return ((2 * s**3 - 3 * s**2 + 1) * v0 + (s**3 - 2 * s**2 + s) * m0
+                    + (3 * s**2 - 2 * s**3) * v1 + (s**3 - s**2) * m1)
+    raise ValueError(t)
+
+
+class Pose:
+    def __init__(self):
+        self.hips = Vector((0, 0, 0))
+        self.world = {"LowerTorso": Quaternion()}
+        self.at = {}
+
+    def set(self, part, quaternion):
+        self.world[part] = quaternion
+
+    def spot(self, part, offset):
+        """A point given in a part's joint space, in the body's space."""
+        return self.joint(part) + self.world[part] @ offset
+
+    def joint(self, part):
+        if part == "LowerTorso":
+            return Vector((0, HIP_Y, 0)) + self.hips
+        side = -1 if part.startswith("Left") else 1
+        parent, offset = {
+            "UpperTorso": ("LowerTorso", WAIST), "Head": ("UpperTorso", NECK),
+            "UpperArm": ("UpperTorso", Vector((SHOULDER.x * side, SHOULDER.y, 0))),
+            "LowerArm": ("UpperArm", Vector((0, -UPPER, 0))), "Hand": ("LowerArm", Vector((0, -FORE, 0))),
+            "UpperLeg": ("LowerTorso", Vector((HIP.x * side, 0, 0))),
+            "LowerLeg": ("UpperLeg", Vector((0, -THIGH, 0))), "Foot": ("LowerLeg", Vector((0, -SHIN, 0))),
+        }[part.replace("Left", "").replace("Right", "") if part[0] in "LR" and part != "LowerTorso" else part]
+        if parent not in ("LowerTorso", "UpperTorso"):
+            parent = ("Left" if side < 0 else "Right") + parent
+        return self.joint(parent) + self.world[parent] @ offset
+
+    def leg(self, side, ankle, foot_pitch, out=0.0, up=0.0):
+        """Bends a leg so that its ankle is at a point. The knee points ahead, `out` degrees to its side and `up` degrees above level."""
+        s = SIDES[side]
+        hip = self.joint(side + "UpperLeg")
+        way = ankle - hip
+        # The knee never quite locks: a leg that straightens fully snaps.
+        full, soft = THIGH + SHIN, 0.045 * (THIGH + SHIN)
+        reach = max(way.length, 0.55)
+        if reach > full * 0.945:
+            reach = full * 0.945 + soft * (1 - math.exp(-(reach - full * 0.945) / soft))
+        way = way.normalized()
+        bend = math.acos(max(-1, min(1, (THIGH**2 + reach**2 - SHIN**2) / (2 * THIGH * reach))))
+        out_r, up_r = math.radians(out), math.radians(up)
+        pole = Vector((math.sin(out_r) * math.cos(up_r) * s, math.sin(up_r), -math.cos(out_r) * math.cos(up_r)))
+        pole = (pole - way * pole.dot(way)).normalized()
+        thigh = way * math.cos(bend) + pole * math.sin(bend)
+        knee = hip + thigh * THIGH
+        shin = (hip + way * reach - knee).normalized()
+        right = way.cross(pole).normalized()
+        for part, down in (("UpperLeg", thigh), ("LowerLeg", shin)):
+            self.set(side + part, Matrix((right, -down, right.cross(-down))).transposed().to_quaternion())
+        self.set(side + "Foot", turn(foot_pitch, -out * 0.5 * s))
+        return (hip + way * reach - ankle).length
+
+    def arm(self, side, swing, out, elbow, inward=0.0, wrist=0.0):
+        """swing: ahead of straight down. out: to its side. elbow: how far it is bent."""
+        s = SIDES[side]
+        upper = self.world["UpperTorso"] @ turn(swing, 0, out * s)
+        self.set(side + "UpperArm", upper)
+        fore = upper @ turn(0, inward * s, 0) @ turn(elbow)
+        self.set(side + "LowerArm", fore)
+        self.set(side + "Hand", fore @ turn(wrist))
+
+    def local(self):
+        return {p: (self.world[q].inverted() if q else Quaternion()) @ self.world[p] for p, q in PARENT.items()}
+
+
+# A gait's foot, as it goes round: down from 0 to `down`, then through the air.
+def foot(gait, p):
+    """Ankle ahead of the hip and above the floor, and the foot's tip: + is toes up."""
+    down, loop = gait["down"], gait["loop"]
+    strike = gait["strike"]
+
+    def planted(q):
+        ball = strike + BALL - q * loop
+        lift = gait["heel"] * ease((q / down - 0.42) / 0.58) ** 1.3
+        tip = gait["toes"] * (1 - ease(q / down / 0.25)) - lift
+        a = math.radians(max(-tip, 0))
+        # Round the ball once the heel lifts, round the heel as it lands.
+        ahead = ball - BALL * math.cos(a) + SOLE * math.sin(a)
+        up = SOLE * math.cos(a) + BALL * math.sin(a)
+        return ahead, up, tip
+
+    if p <= down:
+        return planted(p)
+    e = 1e-3
+    a, b = planted(down), planted(0)
+    speed_a = [0.36 * (x - y) / e for x, y in zip(a, planted(down - e))]
+    speed_b = [0.6 * (x - y) / e for x, y in zip(planted(e), b)]
+    keys = [(down, a, speed_a)] + [(t, v, None) for t, v in gait["air"]] + [(1, b, speed_b)]
+    for i in range(1, len(keys) - 1):
+        (t0, v0, _), (t1, v1, _), (t2, v2, _) = keys[i - 1:i + 2]
+        keys[i] = (t1, v1, [(y - x) / (t2 - t0) for x, y in zip(v0, v2)])
+    for (t0, v0, m0), (t1, v1, m1) in zip(keys, keys[1:]):
+        if t0 <= p <= t1:
+            h, s = t1 - t0, (p - t0) / (t1 - t0)
+            return tuple(
+                (2 * s**3 - 3 * s**2 + 1) * v0[k] + (s**3 - 2 * s**2 + s) * h * m0[k]
+                + (3 * s**2 - 2 * s**3) * v1[k] + (s**3 - s**2) * h * m1[k] for k in range(3)
+            )
+
+
+JOG = {
+    "loop": 8.4, "down": 0.26, "strike": 0.66, "toes": 3.5, "heel": 32,
+    "air": [(0.45, (-1.05, 1.28, -62)), (0.66, (-0.12, 1.12, -28)), (0.86, (0.92, 0.82, 4))],
+    "hips": -0.33, "bounce": 0.08, "lean": 6, "roll": 3, "yaw": 7, "chest": 11, "arm": (4, 34, 78, 16), "out": 9, "narrow": 0.78,
+}
+SPRINT = {
+    "loop": 12.2, "down": 0.174, "strike": 0.7, "toes": 3.6, "heel": 34,
+    "air": [(0.38, (-1.12, 1.14, -54)), (0.57, (-0.3, 1.13, -34)), (0.76, (0.78, 1.12, -8)), (0.88, (0.98, 0.86, -1))],
+    "hips": -0.35, "bounce": 0.09, "lean": 14, "roll": 4, "yaw": 11, "chest": 17, "arm": (6, 56, 95, 24), "out": 8, "narrow": 0.6,
+}
+
+
+def gait(g, p):
+    pose = Pose()
+    # Lowest just after each landing, highest in the air.
+    low = g["down"] * 0.55
+    pose.hips = Vector((0.05 * math.sin(2 * math.pi * (p - low)) * -1, g["hips"] - g["bounce"] * math.cos(4 * math.pi * (p - low)), 0))
+    ahead = math.cos(2 * math.pi * (p - 0.02))  # 1 as the left foot lands ahead
+    drop = math.sin(2 * math.pi * (p - low) + math.pi / 2)
+    pelvis = turn(-g["lean"] * 0.45, -g["yaw"] * ahead, g["roll"] * drop * -1)
+    pose.set("LowerTorso", pelvis)
+    # The chest follows a little after the hips, the other way.
+    late = math.cos(2 * math.pi * (p - 0.05))
+    nod = 1.6 * math.cos(4 * math.pi * (p - low - 0.04))
+    pose.set("UpperTorso", turn(-g["lean"] - nod, g["chest"] * late, g["roll"] * 0.4 * drop))
+    # Her eyes stay on what is ahead.
+    pose.set("Head", turn(-g["lean"] * 0.25 + nod * 0.3, g["chest"] * 0.12 * late, 0))
+    slack = 0
+    for side, q in (("Left", p), ("Right", (p + 0.5) % 1)):
+        z, y, tip = foot(g, q)
+        short = pose.leg(side, Vector((HIP.x * SIDES[side] * g["narrow"], y, -z)), tip)
+        if q <= g["down"]:
+            slack = max(slack, short)
+        swing = math.cos(2 * math.pi * (q - 0.54))  # against the leg on its side
+        lag = math.cos(2 * math.pi * (q - 0.6))
+        rest, wide, elbow, pump = g["arm"]
+        pose.arm(side, rest + wide * swing + g["lean"], g["out"] - 3 * swing, elbow + pump * lag, 14 + 10 * swing, 6 * lag)
+    return pose, slack
+
+
+def slide(t):
+    """One second: the hips drop first and the chest follows, then it settles slowly."""
+    pose = Pose()
+    # How far down each part is by now.
+    hips, legs, chest, arms = (ease(t / d) for d in (0.15, 0.24, 0.17, 0.24))
+    settle = ease((t - 0.2) / 0.8)
+    push = math.exp(-((t - 0.17) / 0.06) ** 2)  # it lands, and gives a little
+    pose.hips = Vector((0.0, mix(-0.25, -1.66, hips) - 0.05 * push, 0.12 * hips))
+    pose.set("LowerTorso", turn(mix(-6, 26, hips), mix(0, 10, legs), mix(0, 5, hips)))
+    pose.set("UpperTorso", turn(mix(-14, 50, chest) + 5 * push - 3 * settle, mix(0, 17, chest), mix(0, 6, chest)))
+    pose.set("Head", turn(mix(-4, 21, chest) - 2 * settle, mix(0, 3, chest), 0))
+    # The right leg long and ahead, its heel on the floor. The left one folded, its foot by the right knee.
+    lead = Vector((0.36, 1.0, -0.9)).lerp(Vector((0.4, 0.72, -1.6 - 0.04 * settle)), legs)
+    pose.leg("Right", lead + Vector((0, 0, 0.12 * hips)), mix(8, 50, legs), 4, mix(0, 75, legs))
+    fold = Vector((-0.4, 0.7, -0.45)).lerp(Vector((-0.2, 0.8, -0.6)), legs)
+    pose.leg("Left", fold, mix(-4, 12, legs), mix(8, 50, legs), mix(0, 20, legs))
+    # The left hand trails behind, close to the floor. The right one is out ahead for balance.
+    pose.arm("Left", mix(-30, -82, arms) + 3 * settle, mix(10, 30, arms), mix(80, 14, arms), 0, mix(0, -30, arms))
+    pose.arm("Right", mix(50, 22, arms) - 6 * settle, mix(10, 34, arms), mix(90, 48, arms) + 6 * push, 24, 8)
+    return pose, 0
+
+
+def jump(t):
+    """The first 0.35 s in the air. The left knee drives up."""
+    pose = Pose()
+    up = ease(t / 0.6)
+    pose.hips = Vector((0, mix(-0.3, 0, up), 0))
+    pose.set("LowerTorso", turn(-4))
+    pose.set("UpperTorso", turn(mix(-16, -5, up), 6))
+    pose.set("Head", turn(4))
+    pose.leg("Left", Vector((-0.42, mix(0.7, 1.4, up), mix(-0.2, -0.62, up))), mix(-10, -18, up))
+    pose.leg("Right", Vector((0.42, mix(0.52, 0.72, up), mix(0.3, 0.62, up))), mix(-20, -50, up))
+    pose.arm("Left", mix(-20, 12, up), mix(12, 34, up), mix(40, 58, up), 10)
+    pose.arm("Right", mix(-10, 48, up), mix(12, 30, up), mix(50, 72, up), 10)
+    return pose, 0
+
+
+def fall(t):
+    pose = Pose()
+    sway = math.sin(2 * math.pi * t)
+    pose.set("LowerTorso", turn(-3))
+    pose.set("UpperTorso", turn(-9, 3 * sway, 0))
+    pose.set("Head", turn(-6))
+    pose.leg("Left", Vector((-0.5, 0.98, -0.42 + 0.06 * sway)), -14)
+    pose.leg("Right", Vector((0.5, 0.86, 0.3 - 0.06 * sway)), -34)
+    pose.arm("Left", 18 + 5 * sway, 52 + 5 * sway, 40, 0)
+    pose.arm("Right", 26 - 5 * sway, 50 + 5 * sway, 44, 0)
+    return pose, 0
+
+
+def land(t):
+    """0.3 s: the knees give, then push back."""
+    pose = Pose()
+    give = math.sin(math.pi * t**0.75) ** 1.5
+    pose.hips = Vector((0, -0.06 - 0.4 * give, 0.12 * give))
+    pose.set("LowerTorso", turn(-10 * give))
+    pose.set("UpperTorso", turn(-26 * give))
+    pose.set("Head", turn(-6 * give))
+    for side, s in SIDES.items():
+        pose.leg(side, Vector((0.52 * s, SOLE, -0.16 * s * -1 * give)), 0, 8 * give)
+        pose.arm(side, 4 - 20 * give, 9 + 24 * give, 14 + 26 * give, 6)
+    return pose, 0
+
+
+def idle(t):
+    """Four seconds: breathing, with the weight on the right leg."""
+    pose = Pose()
+    breath = math.sin(2 * math.pi * t)
+    late = math.sin(2 * math.pi * (t - 0.08))
+    pose.hips = Vector((0.07, -0.045 - 0.01 * breath, 0))
+    pose.set("LowerTorso", turn(0, 3, -2))
+    pose.set("UpperTorso", turn(-2 + 1.2 * breath, -1, 1.2))
+    pose.set("Head", turn(-1 - 0.6 * late, 0, 0))
+    pose.leg("Left", Vector((-0.6, SOLE, -0.14)), 0, 14)
+    pose.leg("Right", Vector((0.52, SOLE, 0.1)), 0, 6)
+    pose.arm("Left", 3 + 1.5 * late, 7 + 1.2 * breath, 16, 8)
+    pose.arm("Right", 1 + 1.5 * late, 6 + 1.2 * breath, 20, 8)
+    return pose, 0
+
+
+# name: what makes it, frames, seconds or studs for all of it, whether it goes round
+CLIPS = {
+    "Idle": (idle, 24, 4.0, True),
+    "Jog": (lambda p: gait(JOG, p), 30, JOG["loop"], True),
+    "Sprint": (lambda p: gait(SPRINT, p), 30, SPRINT["loop"], True),
+    "Slide": (slide, 40, 1.0, False),
+    "Jump": (jump, 12, 0.35, False),
+    "Fall": (fall, 24, 1.6, True),
+    "Land": (land, 12, 0.3, False),
+}
+
+
+def sample(name):
+    """Every frame of a clip. One that doesn't go round has its last moment too."""
+    make, frames, _, loops = CLIPS[name]
+    return [make(f / frames if loops else f / (frames - 1)) for f in range(frames)]

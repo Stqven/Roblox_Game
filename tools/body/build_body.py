@@ -1,0 +1,255 @@
+"""Makes the movement clips: checks them, animates them on a body in Blender, and writes what the game
+plays to src/shared/Movement/BodyClips.luau. Run it with
+
+    Blender --background --factory-startup --python-exit-code 1 --python tools/body/build_body.py -- build/body
+
+With --video it also films each clip, which takes a few minutes.
+"""
+
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Matrix, Vector
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import clips  # noqa: E402
+
+PARTS = list(clips.PARENT)
+# Size of each part, and its middle from the joint that holds it.
+BOX = {
+    "LowerTorso": ((1.83, 0.69, 1.13), (0, 0.358, 0)), "UpperTorso": ((2.01, 2.08, 1.17), (0, 0.71, 0)),
+    "Head": ((1.26, 1.25, 1.27), (0, 0.509, 0)),
+    "UpperArm": ((1.03, 1.32, 0.83), (0.253, -0.37, 0.08)), "LowerArm": ((0.89, 1.27, 0.99), (0.1, -0.322, 0)),
+    "Hand": ((0.82, 0.97, 0.84), (0, -0.255, -0.13)),
+    "UpperLeg": ((0.85, 1.9, 0.93), (0, -0.476, 0)), "LowerLeg": ((0.79, 1.38, 0.93), (0, -0.31, 0)),
+    "Foot": ((0.79, 0.9, 1.36), (0, -0.067, -0.2)),
+}
+
+
+def kind(part):
+    return part if part in BOX else part.replace("Left", "").replace("Right", "")
+
+
+def corners(pose, part):
+    size, middle = BOX[kind(part)]
+    side = -1 if part.startswith("Left") else 1
+    middle = Vector((middle[0] * side, middle[1], middle[2]))
+    for x in (-0.5, 0.5):
+        for y in (-0.5, 0.5):
+            for z in (-0.5, 0.5):
+                yield pose.spot(part, middle + Vector((size[0] * x, size[1] * y, size[2] * z)))
+
+
+def check():
+    problems = []
+
+    def expect(name, ok, detail):
+        print("CHECK" if ok else "PROBLEM", name, detail)
+        if not ok:
+            problems.append(name)
+
+    for name, (_, frames, length, loops) in clips.CLIPS.items():
+        made = clips.sample(name)
+        poses = [p for p, _ in made]
+        speed = {"Jog": 14, "Sprint": 24}.get(name)
+        seconds = length / speed if speed else length
+        worst, which = 0, ""
+        pairs = zip(poses, poses[1:] + (poses[:1] if loops else []))
+        for n, (a, b) in enumerate(pairs):
+            for part in PARTS:
+                angle = math.degrees(a.local()[part].rotation_difference(b.local()[part]).angle)
+                angle *= frames / seconds / 60
+                if angle > worst:
+                    worst, which = angle, f"{part} at frame {n} of {frames}"
+        expect(f"{name} turns", worst <= 25, f"{worst:.1f} degrees in a 60 fps frame at most, {which}")
+        lowest, part = min((c.y, part) for p in poses for part in PARTS if "Foot" in part or "Torso" in part for c in corners(p, part))
+        if name not in ("Jump", "Fall"):
+            expect(f"{name} floor", lowest > -0.12, f"lowest point {lowest:.2f}, {part}")
+        if speed:
+            expect(f"{name} legs reach", max(s for _, s in made) < 0.06, f"short by {max(s for _, s in made):.3f} studs")
+            g = clips.JOG if name == "Jog" else clips.SPRINT
+            slip, steps, last = 0, 400, None
+            for i in range(steps):
+                p = i / steps
+                pose, _ = clips.gait(g, p)
+                ball = pose.spot("LeftFoot", Vector((0, -clips.SOLE, -clips.BALL)))
+                if p < g["down"]:
+                    if last is not None:
+                        slip = max(slip, abs(-ball.z + last.z - -g["loop"] / steps) / (g["loop"] / steps))
+                    last = ball
+            expect(f"{name} feet", slip < 0.1, f"slip {slip:.3f} of the distance at most")
+        if name == "Slide":
+            top, where = max((c.y, f"{part} at frame {n + 8}") for n, p in enumerate(poses[8:]) for part in PARTS for c in corners(p, part))
+            expect("Slide height", top < 3.4, f"highest point {top:.2f}, {where}")
+    if problems:
+        raise SystemExit("PROBLEMS: " + ", ".join(problems))
+
+
+def write(path):
+    out = [
+        "-- Written by tools/body/build_body.py from the movement clips made in Blender. Don't edit it by hand.",
+        "-- For each part and frame: its turn in its parent's space as a quaternion, x y z w, in",
+        "-- ten-thousandths. hips has how far they move, x y z, in ten-thousandths of a stud, for a body 5.5",
+        "-- studs tall. length is in studs for a clip that goes by distance and in seconds for the others.",
+        "return {",
+    ]
+    for name, (_, frames, length, loops) in clips.CLIPS.items():
+        made = [p for p, _ in clips.sample(name)]
+        out += [f"\t{name} = {{", f"\t\tframes = {frames},", f"\t\tlength = {length:g},", f"\t\tloops = {str(loops).lower()},"]
+        out.append('\t\thips = "' + " ".join(str(round(v * 10000)) for p in made for v in p.hips) + '",')
+        out.append("\t\tturns = {")
+        for part in PARTS:
+            last, row = None, []
+            for p in made:
+                q = p.local()[part]
+                if last is not None and last.dot(q) < 0:
+                    q = -q
+                last = q
+                row += [q.x, q.y, q.z, q.w]
+            out.append(f'\t\t\t{part} = "' + " ".join(str(round(v * 10000)) for v in row) + '",')
+        out += ["\t\t},", "\t},"]
+    with open(path, "w") as f:
+        f.write("\n".join(out + ["}", ""]))
+    print("WROTE", path)
+
+
+# The body's space to Blender's: Z up, facing -Y.
+AXES = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))
+
+
+def rig():
+    """A jointed body. Each part is its own object, as in the game."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    colours = {"Torso": (0.10, 0.17, 0.28), "Arm": (0.10, 0.17, 0.28), "Leg": (0.05, 0.055, 0.07), "Foot": (0.02, 0.02, 0.02)}
+    made = {}
+    for part in PARTS:
+        size, middle = BOX[kind(part)]
+        side = -1 if part.startswith("Left") else 1
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        cube = bpy.context.object
+        cube.name = part
+        slim = 0.78 if "Arm" in part or "Hand" in part else 0.92
+        for v in cube.data.vertices:
+            spot = Vector((v.co.x * size[0] * slim, v.co.y * size[1], v.co.z * size[2] * slim))
+            v.co = AXES @ (spot + Vector((middle[0] * side, middle[1], middle[2])))
+        bevel = cube.modifiers.new("Round", "BEVEL")
+        bevel.width, bevel.segments = 0.16, 4
+        for face in cube.data.polygons:
+            face.use_smooth = True
+        paint = bpy.data.materials.new(part)
+        paint.use_nodes = True
+        tint = next((c for k, c in colours.items() if k in part), (0.62, 0.42, 0.31))
+        paint.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*tint, 1)
+        paint.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.7
+        cube.data.materials.append(paint)
+        cube.rotation_mode = "QUATERNION"
+        made[part] = cube
+    return made
+
+
+def animate(made, poses, start):
+    for f, pose in enumerate(poses):
+        for part, cube in made.items():
+            q = pose.world[part].to_matrix()
+            cube.location = AXES @ pose.joint(part)
+            cube.rotation_quaternion = (AXES @ q @ AXES.transposed()).to_quaternion()
+            cube.keyframe_insert("location", frame=start + f)
+            cube.keyframe_insert("rotation_quaternion", frame=start + f)
+
+
+def film(folder):
+    fps = 30
+    made = rig()
+    scene = bpy.context.scene
+    floor_paint = bpy.data.materials.new("Floor")
+    floor_paint.use_nodes = True
+    nodes, links = floor_paint.node_tree.nodes, floor_paint.node_tree.links
+    checker, where = nodes.new("ShaderNodeTexChecker"), nodes.new("ShaderNodeTexCoord")
+    checker.inputs["Scale"].default_value = 0.5
+    checker.inputs["Color1"].default_value = (0.19, 0.18, 0.165, 1)
+    checker.inputs["Color2"].default_value = (0.13, 0.125, 0.12, 1)
+    links.new(where.outputs["Object"], checker.inputs["Vector"])
+    links.new(checker.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+    bpy.ops.mesh.primitive_plane_add(size=400)
+    ground = bpy.context.object
+    ground.data.materials.append(floor_paint)
+
+    # Jog, build up to a sprint, slide, back to the sprint: what a Student does in a chase.
+    poses, travelled, reel = [], 0.0, []
+    jog, sprint = 0.0, 0.0
+    phase, clock, speed = 0.0, 0.0, 14.0
+    total = 5.6
+    while clock < total:
+        slide_t = clock - 3.4
+        gain = min(max((clock - 0.9) / 1.5, 0), 1)
+        speed = 14 + 10 * gain
+        if 0 <= slide_t < 1:
+            speed = 28 - 4 * slide_t
+        loop = clips.mix(clips.JOG["loop"], clips.SPRINT["loop"], gain)
+        phase = (phase + speed / fps / loop) % 1
+        travelled += speed / fps
+        a, _ = clips.gait(clips.JOG, phase)
+        b, _ = clips.gait(clips.SPRINT, phase)
+        pose = blend(a, b, clips.ease(gain))
+        weight = min(clips.ease(slide_t / 0.12), clips.ease((1.14 - slide_t) / 0.16)) if slide_t > 0 else 0
+        if weight > 0:
+            low, _ = clips.slide(min(slide_t, 1))
+            pose = blend(pose, low, weight)
+        poses.append(pose)
+        reel.append(travelled)
+        clock += 1 / fps
+    animate(made, poses, 1)
+    camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    camera.data.lens = 42
+    camera.location = (-11.5, -4.2, 3.4)
+    look = Vector((0, 0, 2.3)) - camera.location
+    camera.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
+    for f, d in enumerate(reel):
+        # The body stays and the floor passes under it.
+        ground.location.y = d % 4
+        ground.keyframe_insert("location", frame=f + 1)
+    for curve in ground.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+        for key in curve.keyframe_points:
+            key.interpolation = "CONSTANT"
+    for at, power, size, tint in (((-6, -6, 9), 900, 5, (1, 0.9, 0.75)), ((7, 5, 6), 500, 4, (0.55, 0.7, 1))):
+        lamp = bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "AREA"))
+        lamp.data.energy, lamp.data.size, lamp.data.color = power, size, tint
+        lamp.location = at
+        lamp.rotation_euler = (Vector((0, 0, 2)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(lamp)
+    world = bpy.data.worlds.new("World")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.055, 0.065, 1)
+    scene.world = world
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.eevee.taa_render_samples = 16
+    scene.render.fps = fps
+    scene.frame_start, scene.frame_end = 1, len(poses)
+    scene.render.resolution_x, scene.render.resolution_y = 960, 540
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "body.blend"), compress=True)
+    scene.render.filepath = os.path.join(folder, "frames", "f")
+    bpy.ops.render.render(animation=True)
+
+
+def blend(a, b, t):
+    out = clips.Pose()
+    out.hips = a.hips.lerp(b.hips, t)
+    la, lb = a.local(), b.local()
+    for part, parent in clips.PARENT.items():
+        turn = la[part].slerp(lb[part], t)
+        out.set(part, (out.world[parent] @ turn) if parent else turn)
+    return out
+
+
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1:]
+    folder = os.path.abspath(args[0])
+    os.makedirs(folder, exist_ok=True)
+    check()
+    write(os.path.join(os.path.dirname(__file__), "..", "..", "src", "shared", "Movement", "BodyClips.luau"))
+    if "--video" in args:
+        film(folder)
