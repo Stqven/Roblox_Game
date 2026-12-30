@@ -494,7 +494,16 @@ local function stamina(player: Player)
 		local during = if sprinting then nil else { sprint = false }
 		local result = run(player, jumpRoute(JUMP_Z, false, during))
 		found = runs(result.log)
-		local left = if found[1] then found[1].last.stamina else -1
+		-- The lowest in the run, as recovery begins a second after the cost and the run is longer.
+		local left = -1
+		if found[1] then
+			left = math.huge
+			for _, entry in result.log do
+				if entry.running then
+					left = math.min(left, entry.stamina)
+				end
+			end
+		end
 		local wanted = if sprinting then 100 - WALL.RunCost - 24 else 100 - WALL.RunCost
 		check(
 			`with sprint {if sprinting then "held it drains in the run" else "let go it does not"}`,
@@ -553,7 +562,10 @@ local function rules(player: Player)
 		phase({ running = true, most = 1 }),
 		phase({ time = 1.5 }),
 	}
+	-- Kept full between the runs, as the sprint and the first run use nearly all of it.
+	player:SetAttribute("WallTestStamina", 100)
 	result = run(player, route)
+	player:SetAttribute("WallTestStamina", nil)
 	found = runs(result.log)
 	check("after landing the same wall may be run again", #found == 2 and found[2].first.used == 1, `{#found} runs`)
 	clear()
