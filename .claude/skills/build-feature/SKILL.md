@@ -57,6 +57,16 @@ reword any. If there are none, or one is too vague to pass or fail, ask the user
 
 ## 3. Plan
 
+First decide whether the ticket is a small fix. It is one only when all of these are true:
+
+- it corrects or tunes something already in the game, and adds no new feature
+- it needs about 3 game files or fewer
+- it doesn't touch saved data, currency, purchases, rewards, remotes or how the server checks players
+- it doesn't change the shared movement step or how a hit or grab is judged
+
+For a small fix, write a short plan yourself instead of starting the planner, and check it the same way.
+Record in the progress file that it is one, and why. If it stops meeting the list, follow the full path.
+
 Start the `feature-planner` subagent with the ticket's requirements and the numbered criteria.
 Then check the plan yourself against the ticket and the code. It passes only when all of these are true:
 
@@ -97,9 +107,16 @@ Start a new `acceptance-auditor` subagent. Give it only the ticket key, the word
 the branch name, the base branch (`origin/develop`) and the absolute path to `build/<KEY>.rbxl`.
 Don't pass on the implementer's claims.
 
+If the feature changes movement, combat or anything else the client predicts, tell the auditor that the
+delay test is required.
+
 If any criterion FAILS, send the auditor's evidence to the implementer, rebuild, and audit again
-with a fresh auditor that checks every criterion, not only the failed ones. After 3 failed rounds,
-stop and show the user what is still failing.
+with a fresh auditor. After 3 failed rounds, stop and show the user what is still failing.
+
+The new audit checks every criterion, unless the change since the last audit meets the small fix list
+in step 3. Then it checks only the criteria that failed and those the change could affect: work out
+which from the diff, and include any you are unsure of. Give the auditor only those, and say that
+the others passed earlier. Record which audit each result comes from.
 
 NOT VERIFIED is not a pass. Carry it to the pull request for a person to check.
 
@@ -117,7 +134,8 @@ NOT VERIFIED is not a pass. Carry it to the pull request for a person to check.
 
 The results in the pull request must describe the code in it. If the game's code or
 `default.project.json` changed after the last audit, by a merge or a fix, repeat step 5 and update
-the table.
+the table. For a change that meets the small fix list, step 5 checks only the affected criteria. In
+the table, say which results come from an earlier audit.
 
 The repo is public. Leave out anything from the ticket that isn't needed to review the change, such
 as comments, names and internal links.
@@ -126,7 +144,8 @@ as comments, names and internal links.
 
 Merge without asking again only when all of these are true:
 
-- no criterion is FAIL in an audit of the exact code in the pull request
+- no criterion is FAIL, and every result comes from an audit of the exact code in the pull request, or
+  from an earlier audit that step 5 lets stand
 - the Check workflow passed on the latest commit
 - the pull request changes only the game, not `.github/`, `.claude/`, `.mcp.json` or `scripts/`
 
