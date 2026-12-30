@@ -519,6 +519,18 @@ local function lost(name: string, lose: (Player) -> (), kicked: boolean, mustBeR
 	local old: Player? = nil
 	cards = {}
 	outInTime = true
+	if broken then
+		-- Otherwise a load for the lobby, still running from the last round, uses up one of the two breaks.
+		waitState("Waiting")
+		waitFor("every lobby character", 30, function()
+			for _, player in players() do
+				if not rootOf(player) then
+					return false
+				end
+			end
+			return true
+		end)
+	end
 	breakChaser = broken == true
 	local id = begin(function(round)
 		old = withRole("Chaser")[1]
