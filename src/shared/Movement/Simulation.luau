@@ -7,12 +7,14 @@
 -- GrabStartedAt and GrabReadyTime, on the clock of time(), are the Chaser's last swing and when the
 -- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
 -- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
+-- SlideState adds the slide, and while it lasts, the speed and direction are its own.
 -- Stamina adds its own attributes, and a tired character can't run.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Actions = require(script.Parent.Actions)
 local Authority = require(script.Parent.Authority)
+local SlideState = require(script.Parent.SlideState)
 local Speed = require(script.Parent.Speed)
 local SprintState = require(script.Parent.SprintState)
 local Stamina = require(script.Parent.Stamina)
@@ -167,7 +169,11 @@ local function step(player: Player, delta: number)
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
-	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+	if humanoid and humanoid.Health <= 0 then
+		SlideState.drop(character, time())
+		return
+	end
+	if not humanoid or not root or not root:IsA("BasePart") then
 		return
 	end
 
@@ -239,19 +245,40 @@ local function step(player: Player, delta: number)
 	set(character, "GrabStartedAt", grabStartedAt)
 	set(character, "GrabReadyTime", grabReadyTime)
 
+	-- Before the sprint, which it holds, and for a held Student too, so that a grab ends a slide.
+	local sliding, low, slideSpeed = SlideState.step(character, humanoid, root, {
+		role = role,
+		status = status,
+		allowed = allowed,
+		held = held,
+		holding = holding,
+		rooted = rooted,
+		pressed = Actions.has(state.pressed, "Slide"),
+		move = move,
+		now = now,
+	})
+
 	local speed, spending = SprintState.step(player, character, humanoid, root, {
 		role = role,
 		allowed = allowed,
 		running = running,
 		tired = tired,
 		quiet = Actions.has(state.held, "Quiet"),
+		sliding = sliding,
+		low = low,
+		sprintHeld = Actions.has(state.held, "Sprint"),
 		move = move,
 		look = look,
 	})
 	-- Outside a round walking stays on, but jumping doesn't.
-	humanoid.WalkSpeed = if held or rooted then 0 else speed
+	humanoid.WalkSpeed = if held or rooted then 0 elseif sliding then slideSpeed else speed
 	Stamina.step(character, role, spending, now, Authority.STEP)
-	humanoid.JumpHeight = if allowed and not holding and not rooted then GameConfig.Movement.JumpHeight else 0
+	humanoid.JumpHeight = if allowed
+			and not holding
+			and not rooted
+			and not low
+		then GameConfig.Movement.JumpHeight
+		else 0
 end
 
 -- Call once on the server and once on each client.

@@ -23,6 +23,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `roles.project.json` | The role test place, with `tests/roles`: run it as a multiplayer test with 3 players, and again with 1. Never published |
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
+| `slide.project.json` | The slide test place, with `tests/slide`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
@@ -67,7 +68,7 @@ Each time you work:
 | Key | Student | Chaser |
 |---|---|---|
 | Left Ctrl or C, while moving forward | Sprint | Sprint |
-| Left Shift | Slide (not built yet) | Slide while sprinting, otherwise quiet walk |
+| Left Shift | Slide while sprinting | Slide while sprinting, otherwise quiet walk |
 | E | Interact (not built yet) | |
 | Left mouse | | Grab |
 | Right mouse | | Throw the Student she is holding |
@@ -76,6 +77,11 @@ Each time you work:
 
 Sprinting uses stamina, shown by the bar at the bottom of the screen. When it runs out, you can sprint
 again once some of it has come back.
+
+A slide starts only on the ground at 22 studs a second or more, costs 15 stamina and lasts a second,
+whether or not Shift stays held. The view drops, the body fits under a gap 3.5 studs high, and it can
+be steered a little. A ring round the centre dot empties as it runs out. Where there is no room to
+stand at the end, the body stays low until there is.
 
 They work only for a player who is Alive in a round with a role. Each round one player is the Chaser
 and the rest are Students, and everyone takes a turn.
@@ -156,6 +162,20 @@ few minutes). The delay check is skipped unless the inbound and outbound minimum
 
 ```
 .tools/rojo build stamina.project.json --output build/stamina.rbxl
+```
+
+## Slide test
+
+It drives one character itself and prints `PASS` and `FAIL` lines. Press Play (1 player, several
+minutes), or use a multiplayer test with 2 players to slide into another player and check what their
+screen draws. Run it again with the
+inbound and outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. To run some
+sections only, set the `SlideTestOnly` attribute on Workspace to their names before Play, as printed
+after `---`. Whether a tester can tell that a slide is about to end with sound off is for people to
+judge.
+
+```
+.tools/rojo build slide.project.json --output build/slide.rbxl
 ```
 
 ## Grab test

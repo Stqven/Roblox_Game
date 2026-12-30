@@ -13,6 +13,7 @@ local PlayerState = require(script.Parent.PlayerState)
 local RoundState = require(script.Parent.RoundState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Authority = require(ReplicatedStorage.Shared.Movement.Authority)
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 local Swing = require(ReplicatedStorage.Shared.Movement.Swing)
 
 local GrabService = {}
@@ -60,6 +61,17 @@ function GrabService.isClear(from: Vector3, to: Vector3): boolean
 	return Workspace:Raycast(from, to - from, params) == nil
 end
 
+-- Where the clear-line test meets a body that lies low, or nil for one that doesn't.
+local function lowSight(player: Player, root: BasePart): Vector3?
+	local character = player.Character :: Model
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or not LowBody.isLow(character) then
+		return nil
+	end
+	local height = LowBody.floorHeight(humanoid, root) + GameConfig.View.SlideEyeHeight
+	return Vector3.new(root.Position.X, height, root.Position.Z)
+end
+
 local function findTarget(chaser: Player, root: BasePart, now: number): Player?
 	local candidates: { GrabRules.Candidate } = {}
 	local byId: { [number]: Player } = {}
@@ -74,13 +86,15 @@ local function findTarget(chaser: Player, root: BasePart, now: number): Player?
 		local other = livingRoot(player)
 		if other then
 			byId[player.UserId] = player
-			table.insert(candidates, { id = player.UserId, position = other.Position })
+			local sight = lowSight(player, other)
+			table.insert(candidates, { id = player.UserId, position = other.Position, sight = sight })
 		end
 	end
 	-- The swing's own aim: the body lags behind it.
 	local aim = (chaser.Character :: Model):GetAttribute("GrabAim") :: any
 	local look = Vector3.new(-math.sin(aim), 0, -math.cos(aim))
-	local chosen = GrabRules.choose(root.Position, look, candidates, GrabService.isClear)
+	local sight = lowSight(chaser, root)
+	local chosen = GrabRules.choose(root.Position, look, candidates, GrabService.isClear, sight)
 	return if chosen then byId[chosen.id] else nil
 end
 
