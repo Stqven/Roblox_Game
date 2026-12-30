@@ -237,6 +237,16 @@ To record lag cases, set the inbound and outbound minimum delay in Studio's `Net
 75 ms each, play, and note each time a Student felt hidden but was seen. Set them back to 0
 afterwards.
 
+## Chase test
+
+A spotted Student gives the Chaser `Full` vision and lets her run, until 3 seconds after she loses the last
+one. Without a chase, holding sprint does nothing for her. The test moves the players and presses her keys
+itself, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 players. It takes about 2 minutes.
+
+```
+.tools/rojo build chase.project.json --output build/chase.rbxl
+```
+
 ## Mask test
 
 The living Chaser's screen is dark at the sides. In `Tunnel` the opening is wider than the cone she can

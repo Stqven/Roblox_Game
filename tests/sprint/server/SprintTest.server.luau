@@ -441,13 +441,12 @@ local function rules(player: Player)
 	)
 
 	become(player, "Chaser", "Alive")
+	local chaser = player.Character :: Model
+	chaser:SetAttribute("SpottedChase", true)
 	local chaseLog, chaseResult = run(player, walkThenSprint(4))
+	chaser:SetAttribute("SpottedChase", false)
 	local seconds = buildUp(chaseLog, GameConfig.Chaser.ChaseSpeed)
-	if GameConfig.Debug.FreeChaserSprint then
-		check("Chaser builds up to 27", seconds >= 1.4 and seconds <= 1.6, string.format("%.3f s", seconds))
-	else
-		check("Chaser stays at walk speed", seconds < 0, "no free sprint")
-	end
+	check("Chaser builds up to 27 in a chase", seconds >= 1.4 and seconds <= 1.6, string.format("%.3f s", seconds))
 	check(
 		"Chaser view never widens",
 		chaseResult.fovMin == GameConfig.View.FieldOfView and chaseResult.fovMax == GameConfig.View.FieldOfView,

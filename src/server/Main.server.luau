@@ -8,6 +8,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 ConfigCheck.run(GameConfig)
 
 local BodyService = require(script.Parent.Services.BodyService)
+local ChaseService = require(script.Parent.Services.ChaseService)
 local DataService = require(script.Parent.Services.DataService)
 local GrabService = require(script.Parent.Services.GrabService)
 local HoldService = require(script.Parent.Services.HoldService)
@@ -37,6 +38,7 @@ GrabService.start()
 -- Before TaskService, so that a leaver's hold ends before their task is freed.
 HoldService.start()
 VisionService.start()
+ChaseService.start()
 -- Round systems start in the order they register. Roles come first and are set without yielding, so
 -- that SpawnService reads them.
 RoleService.start()

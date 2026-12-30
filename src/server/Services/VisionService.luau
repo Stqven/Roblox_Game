@@ -327,6 +327,11 @@ function VisionService.onLostSight(callback: Callback)
 	table.insert(lostCallbacks, callback)
 end
 
+-- Studio only: whether ForceVision decides what this player sees.
+function VisionService.isForced(player: Player): boolean
+	return forced[player] == true
+end
+
 function VisionService.isSpotted(student: Player): boolean
 	local record = records[student]
 	return record ~= nil and record.spotter ~= nil
