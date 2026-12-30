@@ -129,6 +129,20 @@ person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
 To change it, edit `tools/kit/build_hallway.py` and run it again. Don't edit `tests/school-kit/map` by
 hand.
 
+## The principal's model
+
+`tools/chaser` builds the Chaser's model, rig and chase run in [Blender](https://www.blender.org) 5.3.
+On a Mac:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python-exit-code 1 --python tools/chaser/build_chaser.py -- build/chaser
+```
+
+It writes `principal.fbx` for Roblox, `principal.blend` to look at, and the textures, and it stops if she
+is too heavy or her feet slide. Change the numbers in `model.py` (her look) or `run.py` (her run)
+instead of the files it writes. She isn't in the game yet.
+
 ## Body, coin and controls tests
 
 Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:
