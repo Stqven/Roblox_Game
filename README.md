@@ -177,7 +177,7 @@ instead of the files it writes. Then write the game's copy of her, from the fini
   plays it by the distance she covers, so a changed run needs no upload.
 
 `ChaserLook` draws her over the Chaser's hidden avatar for everyone else, and `PrincipalFigure` poses her.
-In her own view the Chaser sees only a skirt, forearms and shoes made of simple parts.
+In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of simple parts.
 
 ## Movement clips
 
