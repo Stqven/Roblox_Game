@@ -10,3 +10,4 @@ sourcemap.json
 build/
 .claude/settings.local.json
 CLAUDE.local.md
+__pycache__/

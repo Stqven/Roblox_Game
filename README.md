@@ -151,6 +151,45 @@ person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
 To change it, edit `tools/kit/build_hallway.py` and run it again. Don't edit `tests/school-kit/map` by
 hand.
 
+## The principal's model
+
+`tools/chaser` builds the Chaser's model, rig and chase run in [Blender](https://www.blender.org) 5.3.
+On a Mac:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python-exit-code 1 --python tools/chaser/build_chaser.py -- build/chaser
+```
+
+It writes `principal.fbx` for Roblox, `principal.blend` to look at, and the textures, and it stops if she
+is too heavy or her feet slide. Change the numbers in `model.py` (her look) or `run.py` (her run)
+instead of the files it writes. Then write the game's copy of her, from the finished build:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background build/chaser/principal.blend \
+  --python-exit-code 1 --python tools/chaser/roblox_model.py -- src/client
+```
+
+- `src/client/Principal.model.json` is her bones and meshes. The meshes and pictures are on Roblox, from
+  model `102448165565371`. If her shape or textures change, upload the new FBX and copy the new ids, sizes
+  and offsets into `MESHES` in `roblox_model.py`.
+- `src/client/ChaseRunFrames.luau` is the pose of every bone in each frame of the chase run. The game
+  plays it by the distance she covers, so a changed run needs no upload.
+
+`ChaserLook` draws her over the Chaser's hidden avatar for everyone else, and `PrincipalFigure` poses her.
+In her own view the Chaser sees only a skirt, forearms and shoes made of simple parts.
+
+## Chase run test
+
+It checks the wild run: when it starts and ends, that her feet stay put on the floor, and that no part of
+her goes through a wall. Press Play to check the figure on its own, in about 30 seconds. For the rest, run
+a multiplayer test with 2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it
+back to 0 afterwards.
+
+```
+.tools/rojo build run.project.json --output build/run.rbxl
+```
+
 ## Body, coin and controls tests
 
 Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:
