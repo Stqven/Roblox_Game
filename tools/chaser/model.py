@@ -46,7 +46,7 @@ DRESS = [
 # Colour, roughness and how much the colour is broken up.
 MATERIALS = {
     "Skin": ((0.40, 0.355, 0.31), 0.62, 0.16),
-    "Hair": ((0.47, 0.43, 0.33), 0.95, 0.5),
+    "Hair": ((0.84, 0.84, 0.81), 0.7, 0.16),
     "Dress": ((0.012, 0.011, 0.014), 0.85, 0.5),
     "Cardigan": ((0.115, 0.03, 0.05), 0.95, 0.35),
     "Collar": ((0.42, 0.37, 0.27), 0.9, 0.35),
@@ -610,12 +610,12 @@ def hair_weights(p, a):
 
 
 def hair(rng):
-    """Long, thin, dead hair: straight clumps from an uneven parting, with bare scalp between them."""
+    """Long, white, thinning hair: fine strands from an uneven parting, with a slight wave at the ends."""
     m = Mesh("PrincipalHair")
 
     # A close cap of flattened hair, so that no gap shows skin all the way through.
     cols, rows, grid = 32, 9, []
-    top = m.point(HEAD + Vector((0.05, 0.03, 0.815)), "Head", 0.6)
+    top = m.point(HEAD + Vector((0.05, 0.03, 0.815)), "Head", 0.7)
     for r in range(1, rows + 1):
         line = []
         for c in range(cols):
@@ -624,7 +624,7 @@ def hair(rng):
             e = (2.0 - (1.5 + 0.12 * math.sin(c * 2.4)) * front) * r / rows
             k = 1.035 + 0.02 * (c % 2) - 0.09 * (r == rows)
             p = Vector((math.sin(a) * math.sin(e) * 0.57, -math.cos(a) * math.sin(e) * 0.61, math.cos(e) * 0.785))
-            line.append(m.point(HEAD + p * k, "Head", 0.62 if c % 2 else 0.4))
+            line.append(m.point(HEAD + p * k, "Head", 0.74 if c % 2 else 0.62))
         grid.append(line)
     for c in range(cols):
         n = (c + 1) % cols
@@ -632,10 +632,10 @@ def hair(rng):
         for a, b in zip(grid, grid[1:]):
             m.face((a[c], b[c], b[n], a[n]), "Hair")
 
-    def lock(a, root, end, wide, lift, shade):
-        """One flat clump: over the skull from the parting, then straight down, thinning to a wisp."""
-        steps, path = 13, []
-        bend, turn = rng.uniform(-0.05, 0.05), rng.uniform(0, 6.28)
+    def lock(a, root, end, wide, lift, shade, puff=0.0):
+        """One strand: over the skull from the parting, then down, thinning to a wisp. puff lifts it off."""
+        steps, path = 14, []
+        bend, turn, flick = rng.uniform(-0.05, 0.05), rng.uniform(0, 6.28), rng.uniform(-0.03, 0.13)
         d = Vector((math.sin(a), -math.cos(a), 0))
         full = lift
         for k in range(steps + 1):
@@ -648,8 +648,9 @@ def hair(rng):
                 u = (t - 0.36) / 0.64
                 p = Vector((d.x * 0.6, d.y * 0.64, -0.04 - (HEAD.z - 0.04 - end) * u)) * 1.0
                 p.x, p.y = p.x * lift, p.y * lift
-                sway = u * (bend + 0.025 * math.sin(turn + u * 5))
-                p += Vector((-d.y, d.x, 0)) * sway
+                sway = u * (bend + 0.055 * math.sin(turn + u * 7))
+                p += Vector((-d.y, d.x, 0)) * sway + d * (0.03 * u * math.cos(turn + u * 7) + flick * smooth(0.7, 1, u))
+            p += (d * 0.6 + Vector((0, 0, 0.8))) * puff * math.sin(math.pi * min(1, t / 0.7))
             path.append(drape(HEAD + p + Vector((0, 0.03, 0))))
         rings = []
         for k, p in enumerate(path):
@@ -659,27 +660,27 @@ def hair(rng):
             out = (out if out.length > 0.05 else Vector((0, 0, 1))).normalized()
             side = along.cross(out)
             w = wide * (0.55 + 0.45 * smooth(0, 0.3, t)) * (1 - 0.93 * smooth(0.55, 1, t))
-            tone = shade * (0.75 + 0.25 * smooth(0, 0.4, t)) * (1 - 0.35 * smooth(0.75, 1, t))
-            ids = [m.point(q, hair_weights(p, a), tone) for q in (p + side * w, p + out * w * 0.42, p - side * w, p - out * 0.012)]
+            tone = shade * (0.85 + 0.15 * smooth(0, 0.4, t))
+            ids = [m.point(q, hair_weights(p, a), tone) for q in (p + side * w, p + out * w * 0.6, p - side * w)]
             rings.append(ids)
         for x, y in zip(rings, rings[1:]):
-            for q in range(4):
-                n = (q + 1) % 4
+            for q in range(3):
+                n = (q + 1) % 3
                 m.face((x[q], y[q], y[n], x[n]), "Hair")
         m.face(rings[0], "Hair")
         m.face(reversed(rings[-1]), "Hair")
 
-    count = 104
+    count = 158
     for k in range(count):
         a = 0.62 + (2 * math.pi - 1.24) * (k + rng.uniform(0.1, 0.9)) / count
         ahead = smooth(0.0, 0.75, math.cos(a))
         end = 4.75 + 0.75 * ahead + rng.uniform(-0.35, 0.55)  # shorter in front, ragged everywhere
-        lock(a, rng.uniform(0.08, 0.5), end, rng.uniform(0.028, 0.075), rng.uniform(1.06, 1.17), rng.uniform(0.5, 1))
-    for k in range(26):  # single strands that have come away
+        lock(a, rng.uniform(0.08, 0.5), end, rng.uniform(0.012, 0.036), rng.uniform(1.05, 1.2), rng.uniform(0.72, 1))
+    for k in range(48):  # flyaway strands that catch the light around her head
         a = 0.5 + (2 * math.pi - 1.0) * rng.random()
-        lock(a, rng.uniform(0.1, 0.6), rng.uniform(4.5, 5.9), rng.uniform(0.008, 0.014), rng.uniform(1.18, 1.3), 0.95)
-    for a, end, wide in ((0.34, 5.95, 0.022), (0.46, 5.6, 0.035), (-0.42, 6.15, 0.02), (-0.55, 5.7, 0.03)):  # across her face
-        lock(a, 0.35, end, wide, 1.2, 0.85)
+        lock(a, rng.uniform(0.1, 0.6), rng.uniform(4.5, 5.9), rng.uniform(0.005, 0.009), rng.uniform(1.15, 1.4), 1.0, rng.uniform(0.02, 0.2))
+    for a, end, wide in ((0.34, 5.95, 0.01), (0.46, 5.6, 0.018), (-0.3, 6.1, 0.008), (-0.42, 6.15, 0.012), (-0.55, 5.7, 0.018)):  # across her face
+        lock(a, 0.35, end, wide, 1.2, 0.95)
     return m
 
 
