@@ -120,9 +120,9 @@ local function waitForTime()
 end
 
 -- The only way a round ends. Returns false if this round is not being played, so only the first
--- request counts. It must never yield.
+-- request counts. Id 0 names no round. It must never yield.
 function RoundService.endRound(roundId: number, reason: string): boolean
-	if RoundState.getState() ~= "Playing" or roundId ~= RoundState.getId() then
+	if RoundState.getState() ~= "Playing" or roundId == 0 or roundId ~= RoundState.getId() then
 		return false
 	end
 	local done, total = RoundState.getTasks()
@@ -149,7 +149,7 @@ end
 -- Ends the round if it is decided. Called after whatever may decide it, and on each frame of Playing
 -- for what nothing announces. The first match below wins. It must never yield.
 function RoundService.checkRound(roundId: number)
-	if RoundState.getState() ~= "Playing" or roundId ~= RoundState.getId() then
+	if RoundState.getState() ~= "Playing" or roundId == 0 or roundId ~= RoundState.getId() then
 		return
 	end
 	local students = look()

@@ -2,7 +2,6 @@
 -- services, checks the stored result and what each client shows, and prints PASS, FAIL or SKIPPED
 -- lines. Run it as a multiplayer test with 3 clients. The last checks kick players and add new ones.
 --   StudioTestService:ExecuteMultiplayerTestAsync(3, { name = "WinnerTest", players = 3 })
-local HttpService = game:GetService("HttpService")
 local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +11,7 @@ local StudioTestService = game:GetService("StudioTestService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local RoundResult = require(ReplicatedStorage.Shared.RoundResult)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScript) :: any
@@ -116,7 +116,12 @@ local function watchRounds(round: Instance)
 		if type(text) ~= "string" or text == "" then
 			return
 		end
-		local id = (HttpService:JSONDecode(text) :: any).roundId
+		local result = RoundResult.decode(text)
+		if not result then
+			check("result can be read", false, `"{text}"`)
+			return
+		end
+		local id = result.roundId
 		published[id] = published[id] or {}
 		published[id][text] = true
 	end)
@@ -170,13 +175,19 @@ end
 -- Several test windows on one computer can lag by many seconds. Each must answer and draw 5 frames
 -- within a second, three times running.
 local function keepUp(player: Player)
-	local quick = 0
-	waitFor(`{player.Name} to keep up`, 180, function()
+	local quick, asks, fastest = 0, 0, math.huge
+	local deadline = os.clock() + 180
+	while quick < 3 do
 		local asked = os.clock()
 		ask:InvokeClient(player, "frames")
-		quick = if os.clock() - asked < 1 then quick + 1 else 0
-		return quick >= 3
-	end)
+		local took = os.clock() - asked
+		quick = if took < 1 then quick + 1 else 0
+		asks, fastest = asks + 1, math.min(fastest, took)
+		if quick < 3 and os.clock() > deadline then
+			error(`{player.Name} did not keep up: {asks} asks, fastest {string.format("%.2f", fastest)} s`)
+		end
+		RunService.Heartbeat:Wait()
+	end
 end
 
 -- Stands a character beside a part, held still, and lets it replicate.
@@ -585,6 +596,7 @@ local function joinInResults()
 end
 
 -- Last, as they kick players. Each case needs three, so new clients take the places of those gone.
+-- Studio allows only so many, so the case that kicks two comes last.
 local function leavers()
 	local cases: { { any } } = {
 		{
@@ -605,14 +617,6 @@ local function leavers()
 			end,
 		},
 		{
-			"every Student leaves",
-			function(id: number)
-				leave(one)
-				leave(two)
-				expect("every Student leaves", id, "Cancelled", "", CANCELLED, 0, 4, 0)
-			end,
-		},
-		{
 			"the caught Student leaves",
 			function(id: number)
 				catch(one)
@@ -628,6 +632,14 @@ local function leavers()
 				catch(one)
 				leave(chaser)
 				expect("the Chaser leaves", id, "Cancelled", "", CANCELLED, 0, 4, 1)
+			end,
+		},
+		{
+			"every Student leaves",
+			function(id: number)
+				leave(one)
+				leave(two)
+				expect("every Student leaves", id, "Cancelled", "", CANCELLED, 0, 4, 0)
 			end,
 		},
 	}

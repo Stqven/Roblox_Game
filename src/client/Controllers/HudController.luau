@@ -25,6 +25,8 @@ local MIN_TEXT, MAX_TEXT = 14, 32
 local LINE_HEIGHT = 1.5
 -- How many times its text size the longest row text is wide.
 local ROW_TEXT_LENGTH = 20
+-- The same for the result and counts rows, which hold longer lines.
+local RESULT_TEXT_LENGTH = 24
 local ROWS = 4
 local CHAT_GAP = 8 -- px
 
@@ -130,15 +132,23 @@ local function placeTop(gui: ScreenGui, top: Frame, rows: { TextLabel }, chat: n
 	local room = math.max(area.X - start, 0)
 	local textSize = HudController.textSize(area.Y, room, ROW_TEXT_LENGTH)
 	local height = HudController.lineHeight(textSize)
-	local width = math.min(textSize * ROW_TEXT_LENGTH, room)
-	local x = math.max((area.X - width) / 2, start)
+	-- The panel is as wide as its widest row that shows. The others are centred in it.
+	local panel = 0
+	for _, row in rows do
+		local long = row.Name == "Result" or row.Name == "Counts"
+		local length = if long then RESULT_TEXT_LENGTH else ROW_TEXT_LENGTH
+		local size = if long then HudController.textSize(area.Y, room, length) else textSize
+		local width = math.floor(math.min(size * length, room))
+		row.TextSize = size
+		row.Size = UDim2.fromOffset(width, height)
+		if row.Visible then
+			panel = math.max(panel, width)
+		end
+	end
+	local x = math.max((area.X - panel) / 2, start)
 
 	top.Position = UDim2.fromOffset(math.ceil(x), math.floor(area.Y * 0.01))
-	top.Size = UDim2.fromOffset(math.floor(width), height * ROWS)
-	for _, row in rows do
-		row.TextSize = textSize
-		row.Size = UDim2.new(1, 0, 0, height)
-	end
+	top.Size = UDim2.fromOffset(panel, height * ROWS)
 end
 
 local function clock(endTime: number): string
@@ -196,6 +206,7 @@ local function run()
 	local top = newFrame("Top", gui, Vector2.zero, UDim2.new(), UDim2.new())
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.Parent = top
 	local status, setStatus = newRow("Status", 1, top)
 	local roleRow, setRole = newRow("Role", 2, top)

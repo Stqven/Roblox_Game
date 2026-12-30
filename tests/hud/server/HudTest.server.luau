@@ -14,12 +14,15 @@ local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Servic
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScript) :: any
 local RoundState = require(Services:WaitForChild("RoundState") :: ModuleScript) :: any
+local RoundResult = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RoundResult") :: ModuleScript) :: any
 
 local HELD = 100 -- a minimum no test reaches, so no round starts
 local CLOCK = "^%d+:%d%d$"
 -- This place has no task types.
 local NONE_CAUGHT = "Tasks: 0 / 0    Students caught: 0"
 local ONE_CAUGHT = "Tasks: 0 / 0    Students caught: 1"
+-- The longest result a full round can give: two tasks for each of five Students.
+local WIDEST_COUNTS = "Tasks: 10 / 10    Students caught: 5"
 
 local lines: { string } = {}
 local passed, failed, skipped = 0, 0, 0
@@ -249,6 +252,37 @@ local function otherEndings(player: Player)
 	become(player, "None", "Lobby")
 end
 
+-- Every result line, each with the widest counts line. A round here has no tasks and one Student, so
+-- the string is written in place of the server's own, with Results held open.
+local function widestLines(player: Player)
+	startPlaying(1)
+	local id = RoundState.getId()
+	RoundService.endRound(id, "Unheard")
+	local round = ReplicatedStorage:WaitForChild("RoundState")
+	round:SetAttribute("EndTime", Workspace:GetServerTimeNow() + 600)
+	local cases = {
+		{ "TasksDone", "Students win: every task is done" },
+		{ "AllCaught", "Chaser wins: every Student was caught" },
+		{ "TimeUp", "Chaser wins: time ran out" },
+		{ "Cancelled", "No winner: too few players to go on" },
+		{ "Other", "The round ended" },
+	}
+	for _, case in cases do
+		local text = RoundResult.encode({
+			roundId = id,
+			reason = case[1],
+			winner = "",
+			tasksDone = 10,
+			tasksTotal = 10,
+			caught = 5,
+		})
+		round:SetAttribute("Result", text)
+		expect(`widest {case[1]}`, player, { result = case[2], counts = WIDEST_COUNTS })
+		layoutCheck(`widest {case[1]}`, player)
+	end
+	round:SetAttribute("EndTime", Workspace:GetServerTimeNow())
+end
+
 local function respawns(player: Player)
 	for number = 1, 3 do
 		local old = player.Character
@@ -409,6 +443,7 @@ local function run()
 	waiting(player)
 	firstRound(player)
 	otherEndings(player)
+	widestLines(player)
 	barChecks(player)
 	respawns(player)
 	twoClients(player)

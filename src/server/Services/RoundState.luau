@@ -86,11 +86,15 @@ function RoundState.closeRound(result: RoundResult.Result): boolean
 	if results[result.roundId] then
 		return false
 	end
-	local stored = table.freeze(table.clone(result)) :: any
+	-- Encoded before anything changes, so a failure can't leave a round half closed.
+	local copy = table.clone(result)
+	copy.reason = RoundResult.reason(copy.reason)
+	local text = RoundResult.encode(copy)
+	local stored = table.freeze(copy) :: any
 	results[stored.roundId] = stored
 	-- First, so messages for this round are refused from here on.
 	folder:SetAttribute("RoundId", 0)
-	folder:SetAttribute("Result", RoundResult.encode(stored))
+	folder:SetAttribute("Result", text)
 	return true
 end
 
