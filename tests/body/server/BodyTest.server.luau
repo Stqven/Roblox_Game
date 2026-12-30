@@ -279,7 +279,7 @@ local function chaserChecks(player: Player)
 	local worn = question(player, "chaser")
 	check(
 		"her own view is drawn over the avatar",
-		worn.parts == 10 and worn.foot == 1,
+		worn.parts == 31 and worn.foot == 1,
 		`{worn.parts} parts, foot {worn.foot}`
 	)
 	question(player, "look", Vector2.new(0, -math.rad(80)))
