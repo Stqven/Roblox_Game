@@ -77,6 +77,7 @@ local function ensureChaser()
 	if chaserIsIn() then
 		return
 	end
+	local left = chaser ~= nil and chaser.Parent ~= Players
 	local players = {}
 	for _, player in Players:GetPlayers() do
 		if PlayerState.getRole(player) == "Student" and PlayerState.getStatus(player) == "Alive" then
@@ -92,7 +93,7 @@ local function ensureChaser()
 	end
 	chaser = new
 	PlayerState.setRole(new, "Chaser")
-	SpawnService.respawn(new)
+	SpawnService.respawn(new, left)
 end
 
 local function startRound(roundId: number)
@@ -122,7 +123,7 @@ local function cleanupRound(_roundId: number)
 end
 
 -- The last check before Playing. A turn counts from here, so someone who leaves in Preparing is not
--- charged one. A Chaser replaced in the last moments has no character yet, so Playing waits for it,
+-- charged one, and the turn counts need no leave step. A Chaser replaced in the last moments has no character yet, so Playing waits for it,
 -- until RoundService says this is the last time it asks.
 local function beforePlaying(_roundId: number, last: boolean): boolean
 	if not enabled() then
