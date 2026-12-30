@@ -75,6 +75,7 @@ return table.freeze({
 		SinkSpeed = 2, -- studs/s
 		DetectRange = 2.5, -- studs
 		MaxLean = 15, -- degrees
+		LeaveAngle = 30, -- degrees, TEMPORARY. Steering further from the wall than this leaves it
 		JumpGrace = 0.15, -- s
 		JumpUp = 50, -- studs/s
 		JumpAway = 28, -- studs/s
@@ -131,6 +132,7 @@ return table.freeze({
 		GroundEyeHeight = 1.5, -- studs above the floor
 		EyeMoveTime = 0.1, -- s
 		WallTilt = 6, -- degrees
+		WallTiltTime = 0.15, -- s
 		BobHeight = 0.1, -- studs
 		ShakeMax = 0.1, -- studs
 		FaceTurnTime = 0.3, -- s, TEMPORARY

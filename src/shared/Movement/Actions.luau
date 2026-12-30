@@ -14,11 +14,13 @@ Actions.contexts = table.freeze({
 	StudentContext = {
 		Sprint = { Enum.KeyCode.LeftControl, Enum.KeyCode.C },
 		Slide = { Enum.KeyCode.LeftShift },
+		Jump = { Enum.KeyCode.Space },
 		Interact = { Enum.KeyCode.E },
 	},
 	ChaserContext = {
 		Sprint = { Enum.KeyCode.LeftControl, Enum.KeyCode.C },
 		Slide = { Enum.KeyCode.LeftShift },
+		Jump = { Enum.KeyCode.Space },
 		Grab = { Enum.KeyCode.MouseLeftButton },
 	},
 	HoldContext = {
@@ -40,6 +42,7 @@ local BITS: { [string]: number } = {
 	Grab = 16,
 	Throw = 32,
 	LetGo = 64,
+	Jump = 128,
 }
 
 export type State = {
@@ -81,6 +84,7 @@ local function downOf(inputs: { [string]: boolean }): number
 	down = with(down, "Grab", inputs.Grab == true)
 	down = with(down, "Throw", inputs.Throw == true)
 	down = with(down, "LetGo", inputs.LetGo == true)
+	down = with(down, "Jump", inputs.Jump == true)
 	return down
 end
 
@@ -146,10 +150,11 @@ function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Si
 	held = with(held, "Grab", clickOwner == "Grab")
 	held = with(held, "Throw", canFinish and inputs.Throw == true)
 	held = with(held, "LetGo", canFinish and inputs.LetGo == true)
+	held = with(held, "Jump", allowed and inputs.Jump == true)
 
 	-- A key that was already down, in the lobby for example, is not a new press.
 	local pressed = bit32.band(held, bit32.bnot(old.held))
-	for _, name in { "Sprint", "Slide", "Interact", "Throw", "LetGo" } do
+	for _, name in { "Sprint", "Slide", "Interact", "Throw", "LetGo", "Jump" } do
 		if Actions.has(old.down, name) then
 			pressed = bit32.band(pressed, bit32.bnot(BITS[name]))
 		end
