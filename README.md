@@ -179,6 +179,33 @@ instead of the files it writes. Then write the game's copy of her, from the fini
 `ChaserLook` draws her over the Chaser's hidden avatar for everyone else, and `PrincipalFigure` poses her.
 In her own view the Chaser sees only a skirt, forearms and shoes made of simple parts.
 
+## Movement clips
+
+Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a jog, a
+sprint, a slide, a jump, a fall and a landing. They are written as numbers in `tools/body/clips.py`:
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python-exit-code 1 --python tools/body/build_body.py -- build/body
+```
+
+This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
+fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
+fails, and nothing has to be uploaded. Add `--video` for a film and a Blender file in `build/body`.
+
+- `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
+- `src/client/Controllers/BodyAnimator.luau` puts them on each body. Every screen does this by itself,
+  and it only turns joints, so speed, reach, sight and collisions stay the same.
+
+## Motion test
+
+```sh
+.tools/rojo build motion.project.json -o build/motion.rbxl
+```
+
+Open it and press Play. It plays a made-up chase through the clips and checks that no limb jumps, then
+that the joints of the real body follow. The result is in the output as `[MotionTest] DONE`.
+
 ## Chase run test
 
 It checks the wild run: when it starts and ends, that her feet stay put on the floor, and that no part of

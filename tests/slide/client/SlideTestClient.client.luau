@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local LowBody = require(Shared:WaitForChild("Movement").LowBody)
 local Sprint = require(Shared:WaitForChild("Movement").Sprint)
 local SprintBot = require(ReplicatedStorage:WaitForChild("SprintTestShared").SprintBot)
 local SlideBot = require(ReplicatedStorage:WaitForChild("SlideTestShared").SlideBot)
@@ -26,6 +27,7 @@ local TIMEOUT = 20 -- s
 local facing: number? = nil
 local onFrame: ((delta: number) -> ())? = nil
 local holdSlow = false
+local lowAt: number? = nil
 local rollbacks = 0
 
 SprintBot.start()
@@ -123,6 +125,12 @@ local function sample(): { [string]: any }
 	if character and root and root:IsA("BasePart") then
 		result.root = root.Position
 		result.top = bodyTop(character)
+		-- In the open the body takes 0.2 s to come down. Under anything it has to be down at once.
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		lowAt = if result.low then lowAt or time() else nil
+		result.down = lowAt ~= nil
+			and humanoid ~= nil
+			and (time() - lowAt >= 0.2 or not LowBody.canStand(humanoid, root))
 		result.chaserTop = chaserTop(character)
 		local steps = root:FindFirstChild("Running") :: any
 		if steps and (steps:IsA("Sound") or steps:IsA("AudioPlayer")) then
@@ -217,7 +225,7 @@ end
 local function watch(userId: number, seconds: number): any
 	local result = { frames = 0, top = -math.huge, ahead = math.huge, chaserTop = -math.huge }
 	local other = Players:GetPlayerByUserId(userId)
-	local elapsed, low = 0, 0
+	local elapsed, low, lowSince = 0, 0, 0
 	while elapsed < seconds do
 		elapsed += RunService.RenderStepped:Wait()
 		local character = other and other.Character
@@ -227,9 +235,14 @@ local function watch(userId: number, seconds: number): any
 		if not character or not humanoid or not root or not root:IsA("BasePart") then
 			continue
 		end
-		-- The first frames may be drawn before the pose.
+		-- The first frames may be drawn before the pose. In the open the body takes 0.2 s to come down.
+		-- Under anything it has to be down at once.
 		low = if character:GetAttribute("SlideLow") == true then low + 1 else 0
-		if low < 3 or not foot or not foot:IsA("BasePart") then
+		if low == 1 then
+			lowSince = time()
+		end
+		local early = low < 3 or (time() - lowSince < 0.2 and LowBody.canStand(humanoid, root))
+		if early or not foot or not foot:IsA("BasePart") then
 			continue
 		end
 		local floor = root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight
