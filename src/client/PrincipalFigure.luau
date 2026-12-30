@@ -24,6 +24,8 @@ local LOW = CFrame.new(0, 0.9, -3) * CFrame.Angles(math.rad(82), 0, 0)
 -- An arm drawn in, beside a wall.
 local TUCKED = Vector3.new(0.1, -1, -0.06).Unit
 
+-- Where an arm points, and how much of the way there it goes, from 0 to 1.
+export type Aimed = { UpperArm: Vector3, LowerArm: Vector3, Hand: Vector3, amount: number }
 export type Pose = {
 	run: number, -- 0 copies the avatar, 1 is the chase run
 	distance: number, -- studs run so far
@@ -33,7 +35,8 @@ export type Pose = {
 	turn: CFrame, -- the avatar's head
 	hips: CFrame?, -- how far her hips turn and move, for a throw
 	limbs: { [string]: Vector3 }, -- by bone, the way the avatar's limb points
-	reach: { [string]: { direction: Vector3, amount: number } }, -- by side
+	reach: { [string]: Aimed }, -- by side
+	hang: { [string]: Aimed }, -- the same, but a wall still draws the arm in
 	tuck: { [string]: number }, -- by side, from 0 to 1
 	-- How much of the run is left out, from 0 to 1, by chain: see chainOf.
 	ease: { [string]: number },
@@ -235,12 +238,14 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 
 	for _, side in { "Left", "Right" } do
 		local reach, tuck = pose.reach[side], pose.tuck[side] or 0
+		local aimed = reach or pose.hang[side]
 		local sign = if side == "Left" then -1 else 1
 		for _, limb in { "UpperArm", "LowerArm", "Hand" } do
 			local name = side .. limb
-			if reach then
-				aim(name, reach.direction, reach.amount)
-			elseif tuck > 0 then
+			if aimed then
+				aim(name, (aimed :: any)[limb], aimed.amount)
+			end
+			if not reach and tuck > 0 then
 				aim(name, TUCKED * Vector3.new(sign, 1, 1), tuck)
 			end
 		end

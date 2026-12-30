@@ -167,6 +167,7 @@ local function figureChecks(): { Result }
 			turn = CFrame.new(),
 			limbs = {},
 			reach = {},
+			hang = {},
 			tuck = {},
 			ease = {},
 		})

@@ -40,10 +40,21 @@ local KNEE = Vector3.new(0.42, 1.75, -0.45) -- inside the skirt
 local LOW_HIP = Vector3.new(0.35, 0.75, -0.5) -- the same, lying low
 local ANKLE = Vector3.new(0, 0.12, 0.3) -- from the middle of the shoe
 local REACH_DOWN = 0.12 -- so that the hands are in view while they reach
--- Down and in to the front of a held Student's shirt, for each stud ahead: in her own view, and on her
--- model, which has longer arms and higher shoulders.
+-- Down and in to the front of a held Student's shirt, for each stud ahead, in her own view.
 local HOLD_DOWN, HOLD_IN, HOLD_NEARER = 0.2, 0.24, 0.45 -- the last is studs her own shoulder comes forward
-local MODEL_HOLD_DOWN, MODEL_HOLD_IN = 0.66, 0.09
+-- The same on her model, in her own space. Her arms are longer, so the elbow bends, and the hand lies flat
+-- on the shirt at Finisher.HoldGap instead of going into it.
+local MODEL_HOLD = {
+	UpperArm = Vector3.new(0.12, -1.39, -1.2).Unit,
+	LowerArm = Vector3.new(-0.44, -0.69, -1.65).Unit,
+	Hand = Vector3.new(-0.1, -0.9, -0.3).Unit,
+}
+-- Her free arm in a hold, clear of the wide skirt. For the right arm, and the left is mirrored.
+local HANG = {
+	UpperArm = Vector3.new(0.34, -1, -0.06).Unit,
+	LowerArm = Vector3.new(0.2, -1, -0.12).Unit,
+	Hand = Vector3.new(0.1, -1, -0.1).Unit,
+}
 local THROW_TAKES = 0.12 -- s for the throw to take over the arm
 local GRIP = 0.4 -- studs from her wrist to the middle of her palm
 local ARM_OUT = 0.1 -- keeps her arms clear of the dress
@@ -105,6 +116,7 @@ type Look = {
 	speed: number,
 	mouth: number,
 	tuck: { [string]: number },
+	hang: number,
 	ease: { [string]: number },
 	dim: number,
 }
@@ -184,6 +196,7 @@ local function build(character: Model, own: boolean): Look
 		speed = 0,
 		mouth = 0,
 		tuck = { Left = 0, Right = 0 },
+		hang = 0,
 		ease = {},
 		dim = 0,
 	}
@@ -259,7 +272,7 @@ end
 -- How far her free arm hangs down, from 0 to 1: only in a hold, and not in the throw.
 local function hangs(character: Model): number
 	local reach = reaches[character]
-	return if reach and reach.holding and BodyAnimator.acting(character) ~= "Throw" then reach.amount * 0.9 else 0
+	return if reach and reach.holding and BodyAnimator.acting(character) ~= "Throw" then reach.amount else 0
 end
 
 -- A frame halfway along a limb, with its Y axis running back up it and its X axis to her right.
@@ -300,9 +313,10 @@ local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, 
 		end
 		local ahead, amount = reachOf(character, base, prefix, REACH_DOWN, HOLD_DOWN, HOLD_IN)
 		if prefix == "Left" then
-			local side = (-Vector3.yAxis - base.RightVector * ARM_OUT).Unit
 			local share = hangs(character)
-			upper, fore = upper:Lerp(side, share).Unit, fore:Lerp(side, share).Unit
+			local mirror = Vector3.new(-1, 1, 1)
+			upper = upper:Lerp(base:VectorToWorldSpace(HANG.UpperArm * mirror), share).Unit
+			fore = fore:Lerp(base:VectorToWorldSpace(HANG.LowerArm * mirror), share).Unit
 		end
 		if ahead then
 			if reaches[character].holding then
@@ -469,6 +483,7 @@ local function poseFigure(
 		turn = CFrame.identity,
 		limbs = {},
 		reach = {},
+		hang = {},
 		tuck = { Left = 0.4, Right = 0.4 },
 		ease = look.ease,
 	}
@@ -499,13 +514,26 @@ local function poseFigure(
 		limbs[side .. "LowerArm"] = base:VectorToObjectSpace(fore)
 		limbs[side .. "UpperLeg"] = base:VectorToObjectSpace(direction(character, `{side}UpperLeg`, `{side}LowerLeg`))
 		limbs[side .. "LowerLeg"] = base:VectorToObjectSpace(direction(character, `{side}LowerLeg`, `{side}Foot`))
-		local ahead, amount = reachOf(character, base, side, 0.45, MODEL_HOLD_DOWN, MODEL_HOLD_IN)
+		local ahead, amount = reachOf(character, base, side, 0.45, 0, 0)
 		if ahead then
-			pose.reach[side] = { direction = base:VectorToObjectSpace(ahead), amount = amount }
+			local straight = base:VectorToObjectSpace(ahead)
+			local aims = if reaches[character].holding
+				then MODEL_HOLD
+				else { UpperArm = straight, LowerArm = straight, Hand = straight }
+			pose.reach[side] = { UpperArm = aims.UpperArm, LowerArm = aims.LowerArm, Hand = aims.Hand, amount = amount }
 		end
-		-- While she holds someone, her free arm hangs at her side.
-		local hanging = if side == "Left" then hangs(character) else 0
-		look.tuck[side] = approach(look.tuck[side], hanging, LET_OUT * delta)
+		look.tuck[side] = approach(look.tuck[side], 0, LET_OUT * delta)
+	end
+	-- While she holds someone, her free arm hangs at her side.
+	look.hang = approach(look.hang, hangs(character), LET_OUT * delta)
+	if look.hang > 0 then
+		local mirror = Vector3.new(-1, 1, 1)
+		pose.hang.Left = {
+			UpperArm = HANG.UpperArm * mirror,
+			LowerArm = HANG.LowerArm * mirror,
+			Hand = HANG.Hand * mirror,
+			amount = look.hang,
+		}
 	end
 	for chain, share in look.ease do
 		look.ease[chain] = approach(share, 0, LET_OUT * delta)

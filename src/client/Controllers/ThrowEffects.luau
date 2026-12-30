@@ -31,11 +31,13 @@ local THUD_VOLUME = 0.6
 -- it: the legs swing out ahead as she draws back, and trail as she throws.
 local GRIPPED = Vector3.new(-0.3, 3.6, -0.4) -- in the Student's space, on the floor under them
 local TAKEN = 0.14 -- s until the Student is all the way in her hand
+local LEAVES = 0.02 -- s before she lets go, when the Student starts to leave her hand for the shared place
 local DRAWN, WHIP = 0.34, 0.44 -- s, all the way back, and when it comes forward
 local DRAWN_TILT = -52 -- degrees. Less than 0 tips the head towards her
 local OUT_TILT: { [Throw.Surface]: number } = { Wall = 10, Floor = 24 }
--- Where it lets go, from the floor under her: the same on every screen, though her hand may not be.
-local OUT_AHEAD, OUT_UP, OUT_SIDE = 3.4, 5.6, 0.35 -- studs
+-- Where it lets go, from the floor under her: the same on every screen. Her model's palm is there, and her
+-- own view's is near it. Measure it again if the clip changes.
+local OUT_AHEAD, OUT_UP, OUT_SIDE = 4.45, 8.1, 1.2 -- studs, where her palm is at THROW_RELEASE
 local HIT_HEIGHT = 4.2 -- studs up a wall that the grip meets it
 local STRIDE_ROOM, NO_STRIDE = 5, 2.5 -- studs to the wall for her whole step, and for none
 local LAND_TIMEOUT = 1.2 -- s of flight, after which it counts as landed
@@ -237,7 +239,7 @@ local function release(show: Show)
 		local speed = random:NextNumber(46, 52)
 		local flight = math.max(if hit then hit.Distance else GameConfig.Finisher.WallRange, 1) / speed
 		local rise = (level.Y - grip.Y) / flight + Workspace.Gravity / 2 * flight
-		velocity = ahead * speed + Vector3.new(0, math.clamp(rise, -16, 26), 0)
+		velocity = ahead * speed + Vector3.new(0, math.clamp(rise, -30, 26), 0)
 		spin = Vector3.new(0, random:NextNumber(-1.2, 1.2), 0) + ahead * random:NextNumber(-1, 1)
 	else
 		-- Long, low and hard, with one tumble, head going over away from her.
@@ -388,7 +390,7 @@ local function advance(show: Show)
 		local held = inHand(show, palm or show.her * Vector3.new(OUT_SIDE, OUT_UP, -OUT_AHEAD), tilt)
 		held = show.stand:Lerp(held, smooth(elapsed / TAKEN))
 		-- Every screen lets go from the same place.
-		Ragdoll.pose(show.ragdoll, held:Lerp(outFrame(show), smooth((elapsed - WHIP) / (out - WHIP)) ^ 2))
+		Ragdoll.pose(show.ragdoll, held:Lerp(outFrame(show), smooth((elapsed - out + LEAVES) / LEAVES)))
 		return
 	end
 	local landedAt = show.landedAt
