@@ -1,0 +1,2264 @@
+{
+ "ClassName": "Model",
+ "Attributes": {
+  "Rojo_Target_PrimaryPart": "root"
+ },
+ "Children": [
+  {
+   "Name": "RootPart",
+   "ClassName": "Part",
+   "Id": "root",
+   "Properties": {
+    "Size": [
+     2,
+     2,
+     1
+    ],
+    "Anchored": true,
+    "Transparency": 1,
+    "CastShadow": false,
+    "CanCollide": false,
+    "CanTouch": false,
+    "CanQuery": false,
+    "Massless": true
+   },
+   "Children": [
+    {
+     "Name": "Root",
+     "ClassName": "Bone",
+     "Properties": {
+      "CFrame": {
+       "CFrame": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "orientation": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      }
+     },
+     "Children": [
+      {
+       "Name": "LowerTorso",
+       "ClassName": "Bone",
+       "Properties": {
+        "CFrame": {
+         "CFrame": {
+          "position": [
+           0.0,
+           3.7,
+           0.0
+          ],
+          "orientation": [
+           [
+            1.0,
+            0.0,
+            0.0
+           ],
+           [
+            0.0,
+            1.0,
+            0.0
+           ],
+           [
+            0.0,
+            0.0,
+            1.0
+           ]
+          ]
+         }
+        }
+       },
+       "Children": [
+        {
+         "Name": "UpperTorso",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             0.0,
+             0.9,
+             0.0
+            ],
+            "orientation": [
+             [
+              1.0,
+              0.0,
+              0.0
+             ],
+             [
+              0.0,
+              1.0,
+              0.0
+             ],
+             [
+              0.0,
+              0.0,
+              1.0
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Head",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.52,
+               0.0
+              ],
+              "orientation": [
+               [
+                1.0,
+                0.0,
+                0.0
+               ],
+               [
+                0.0,
+                1.0,
+                0.0
+               ],
+               [
+                0.0,
+                0.0,
+                1.0
+               ]
+              ]
+             }
+            }
+           },
+           "Children": [
+            {
+             "Name": "Jaw",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.0,
+                 0.66,
+                 0.1
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  -0.54272,
+                  0.83992
+                 ],
+                 [
+                  0.0,
+                  -0.83992,
+                  -0.54272
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": []
+            },
+            {
+             "Name": "Hair0A",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 -0.44589,
+                 0.6,
+                 -0.44824
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  -1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  -1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "Hair0B",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   0.67,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    0.91123,
+                    -0.26415,
+                    0.31603
+                   ],
+                   [
+                    0.31603,
+                    0.94046,
+                    -0.12516
+                   ],
+                   [
+                    -0.26415,
+                    0.21392,
+                    0.94046
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": [
+                {
+                 "Name": "Hair0C",
+                 "ClassName": "Bone",
+                 "Properties": {
+                  "CFrame": {
+                   "CFrame": {
+                    "position": [
+                     0.0,
+                     0.74432,
+                     0.0
+                    ],
+                    "orientation": [
+                     [
+                      0.99853,
+                      -0.0239,
+                      0.04875
+                     ],
+                     [
+                      0.02051,
+                      0.99742,
+                      0.06881
+                     ],
+                     [
+                      -0.05027,
+                      -0.06771,
+                      0.99644
+                     ]
+                    ]
+                   }
+                  }
+                 },
+                 "Children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "Name": "Hair1A",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 -0.59088,
+                 0.6,
+                 0.09113
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  -1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  -1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "Hair1B",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   0.67,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    0.89596,
+                    -0.33862,
+                    0.28737
+                   ],
+                   [
+                    0.28737,
+                    0.93536,
+                    0.2062
+                   ],
+                   [
+                    -0.33862,
+                    -0.10217,
+                    0.93536
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": [
+                {
+                 "Name": "Hair1C",
+                 "ClassName": "Bone",
+                 "Properties": {
+                  "CFrame": {
+                   "CFrame": {
+                    "position": [
+                     0.0,
+                     0.74838,
+                     0.0
+                    ],
+                    "orientation": [
+                     [
+                      0.9795,
+                      0.14909,
+                      -0.13547
+                     ],
+                     [
+                      -0.15184,
+                      0.98835,
+                      -0.01012
+                     ],
+                     [
+                      0.13239,
+                      0.03048,
+                      0.99073
+                     ]
+                    ]
+                   }
+                  }
+                 },
+                 "Children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "Name": "Hair2A",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 -0.25357,
+                 0.6,
+                 0.56004
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  -1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  -1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "Hair2B",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   0.67,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    0.99894,
+                    -0.03386,
+                    0.03103
+                   ],
+                   [
+                    0.03103,
+                    0.99568,
+                    0.08748
+                   ],
+                   [
+                    -0.03386,
+                    -0.08642,
+                    0.99568
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": [
+                {
+                 "Name": "Hair2C",
+                 "ClassName": "Bone",
+                 "Properties": {
+                  "CFrame": {
+                   "CFrame": {
+                    "position": [
+                     0.0,
+                     0.70303,
+                     0.0
+                    ],
+                    "orientation": [
+                     [
+                      0.99935,
+                      -0.02626,
+                      0.02477
+                     ],
+                     [
+                      0.02352,
+                      0.99418,
+                      0.10512
+                     ],
+                     [
+                      -0.02739,
+                      -0.10446,
+                      0.99415
+                     ]
+                    ]
+                   }
+                  }
+                 },
+                 "Children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "Name": "Hair3A",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.25357,
+                 0.6,
+                 0.56004
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  -1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  -1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "Hair3B",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   0.67,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    0.99894,
+                    0.03386,
+                    -0.03103
+                   ],
+                   [
+                    -0.03103,
+                    0.99568,
+                    0.08748
+                   ],
+                   [
+                    0.03386,
+                    -0.08642,
+                    0.99568
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": [
+                {
+                 "Name": "Hair3C",
+                 "ClassName": "Bone",
+                 "Properties": {
+                  "CFrame": {
+                   "CFrame": {
+                    "position": [
+                     0.0,
+                     0.70304,
+                     0.0
+                    ],
+                    "orientation": [
+                     [
+                      0.99935,
+                      0.02626,
+                      -0.02477
+                     ],
+                     [
+                      -0.02352,
+                      0.99418,
+                      0.10512
+                     ],
+                     [
+                      0.02739,
+                      -0.10446,
+                      0.99415
+                     ]
+                    ]
+                   }
+                  }
+                 },
+                 "Children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "Name": "Hair4A",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.59088,
+                 0.6,
+                 0.09113
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  -1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  -1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "Hair4B",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   0.67,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    0.89596,
+                    0.33862,
+                    -0.28738
+                   ],
+                   [
+                    -0.28737,
+                    0.93536,
+                    0.2062
+                   ],
+                   [
+                    0.33862,
+                    -0.10217,
+                    0.93536
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": [
+                {
+                 "Name": "Hair4C",
+                 "ClassName": "Bone",
+                 "Properties": {
+                  "CFrame": {
+                   "CFrame": {
+                    "position": [
+                     0.0,
+                     0.74838,
+                     0.0
+                    ],
+                    "orientation": [
+                     [
+                      0.9795,
+                      -0.14909,
+                      0.13547
+                     ],
+                     [
+                      0.15184,
+                      0.98835,
+                      -0.01012
+                     ],
+                     [
+                      -0.13239,
+                      0.03048,
+                      0.99073
+                     ]
+                    ]
+                   }
+                  }
+                 },
+                 "Children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "Name": "Hair5A",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.44589,
+                 0.6,
+                 -0.44824
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  -1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  -1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "Hair5B",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   0.67,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    0.91123,
+                    0.26415,
+                    -0.31603
+                   ],
+                   [
+                    -0.31603,
+                    0.94046,
+                    -0.12516
+                   ],
+                   [
+                    0.26415,
+                    0.21392,
+                    0.94046
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": [
+                {
+                 "Name": "Hair5C",
+                 "ClassName": "Bone",
+                 "Properties": {
+                  "CFrame": {
+                   "CFrame": {
+                    "position": [
+                     0.0,
+                     0.74432,
+                     0.0
+                    ],
+                    "orientation": [
+                     [
+                      0.99853,
+                      0.0239,
+                      -0.04875
+                     ],
+                     [
+                      -0.02051,
+                      0.99742,
+                      0.06881
+                     ],
+                     [
+                      0.05027,
+                      -0.06771,
+                      0.99644
+                     ]
+                    ]
+                   }
+                  }
+                 },
+                 "Children": []
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "Name": "LeftUpperArm",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               -0.6,
+               1.18,
+               0.02
+              ],
+              "orientation": [
+               [
+                0.84733,
+                -0.39073,
+                0.35967
+               ],
+               [
+                -0.35967,
+                -0.9205,
+                -0.15267
+               ],
+               [
+                0.39073,
+                0.0,
+                -0.92051
+               ]
+              ]
+             }
+            }
+           },
+           "Children": [
+            {
+             "Name": "LeftLowerArm",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.0,
+                 1.85,
+                 0.0
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "LeftHand",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   1.85,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    1.0,
+                    0.0,
+                    0.0
+                   ],
+                   [
+                    0.0,
+                    1.0,
+                    0.0
+                   ],
+                   [
+                    0.0,
+                    0.0,
+                    1.0
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": []
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "Name": "RightUpperArm",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.6,
+               1.18,
+               0.02
+              ],
+              "orientation": [
+               [
+                0.84733,
+                0.39073,
+                -0.35967
+               ],
+               [
+                0.35967,
+                -0.9205,
+                -0.15267
+               ],
+               [
+                -0.39073,
+                0.0,
+                -0.92051
+               ]
+              ]
+             }
+            }
+           },
+           "Children": [
+            {
+             "Name": "RightLowerArm",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.0,
+                 1.85,
+                 0.0
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  1.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.0,
+                  1.0
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": [
+              {
+               "Name": "RightHand",
+               "ClassName": "Bone",
+               "Properties": {
+                "CFrame": {
+                 "CFrame": {
+                  "position": [
+                   0.0,
+                   1.85,
+                   0.0
+                  ],
+                  "orientation": [
+                   [
+                    1.0,
+                    0.0,
+                    0.0
+                   ],
+                   [
+                    0.0,
+                    1.0,
+                    0.0
+                   ],
+                   [
+                    0.0,
+                    0.0,
+                    1.0
+                   ]
+                  ]
+                 }
+                }
+               },
+               "Children": []
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "Name": "LeftUpperLeg",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             -0.42,
+             -0.1,
+             0.0
+            ],
+            "orientation": [
+             [
+              1.0,
+              0.0,
+              0.0
+             ],
+             [
+              0.0,
+              -1.0,
+              0.0
+             ],
+             [
+              0.0,
+              0.0,
+              -1.0
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "LeftLowerLeg",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.65,
+               0.0
+              ],
+              "orientation": [
+               [
+                1.0,
+                0.0,
+                0.0
+               ],
+               [
+                0.0,
+                1.0,
+                0.0
+               ],
+               [
+                0.0,
+                0.0,
+                1.0
+               ]
+              ]
+             }
+            }
+           },
+           "Children": [
+            {
+             "Name": "LeftFoot",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.0,
+                 1.6,
+                 0.0
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.27472,
+                  -0.96152
+                 ],
+                 [
+                  0.0,
+                  0.96152,
+                  0.27472
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "Name": "RightUpperLeg",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             0.42,
+             -0.1,
+             0.0
+            ],
+            "orientation": [
+             [
+              1.0,
+              0.0,
+              0.0
+             ],
+             [
+              0.0,
+              -1.0,
+              0.0
+             ],
+             [
+              0.0,
+              0.0,
+              -1.0
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "RightLowerLeg",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.65,
+               0.0
+              ],
+              "orientation": [
+               [
+                1.0,
+                0.0,
+                0.0
+               ],
+               [
+                0.0,
+                1.0,
+                0.0
+               ],
+               [
+                0.0,
+                0.0,
+                1.0
+               ]
+              ]
+             }
+            }
+           },
+           "Children": [
+            {
+             "Name": "RightFoot",
+             "ClassName": "Bone",
+             "Properties": {
+              "CFrame": {
+               "CFrame": {
+                "position": [
+                 0.0,
+                 1.6,
+                 0.0
+                ],
+                "orientation": [
+                 [
+                  1.0,
+                  0.0,
+                  0.0
+                 ],
+                 [
+                  0.0,
+                  0.27472,
+                  -0.96152
+                 ],
+                 [
+                  0.0,
+                  0.96152,
+                  0.27472
+                 ]
+                ]
+               }
+              }
+             },
+             "Children": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "Name": "Skirt0A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             0.0,
+             -0.35,
+             -1.085
+            ],
+            "orientation": [
+             [
+              1.0,
+              0.0,
+              0.0
+             ],
+             [
+              0.0,
+              -0.99997,
+              -0.00714
+             ],
+             [
+              0.0,
+              0.00714,
+              -0.99997
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt0B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40004,
+               0.0
+              ],
+              "orientation": [
+               [
+                1.0,
+                0.0,
+                0.0
+               ],
+               [
+                0.0,
+                0.99376,
+                -0.11153
+               ],
+               [
+                0.0,
+                0.11153,
+                0.99376
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt1A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             -0.70358,
+             -0.35,
+             -0.88886
+            ],
+            "orientation": [
+             [
+              0.99958,
+              -0.02057,
+              0.02028
+             ],
+             [
+              -0.02028,
+              -0.99969,
+              -0.0141
+             ],
+             [
+              0.02057,
+              0.01369,
+              -0.99969
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt1B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40043,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99694,
+                -0.05398,
+                0.05655
+               ],
+               [
+                0.05914,
+                0.99383,
+                -0.09388
+               ],
+               [
+                -0.05114,
+                0.09694,
+                0.99398
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt2A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             -1.13841,
+             -0.35,
+             -0.37536
+            ],
+            "orientation": [
+             [
+              0.99893,
+              -0.03325,
+              0.03223
+             ],
+             [
+              -0.03223,
+              -0.99897,
+              -0.03187
+             ],
+             [
+              0.03325,
+              0.0308,
+              -0.99897
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt2B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40144,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99255,
+                -0.08602,
+                0.08634
+               ],
+               [
+                0.09076,
+                0.99448,
+                -0.0526
+               ],
+               [
+                -0.08134,
+                0.06004,
+                0.99488
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt3A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             -1.13841,
+             -0.35,
+             0.25936
+            ],
+            "orientation": [
+             [
+              0.99895,
+              -0.03322,
+              0.03153
+             ],
+             [
+              -0.03152,
+              -0.9981,
+              -0.05297
+             ],
+             [
+              0.03323,
+              0.05192,
+              -0.9981
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt3B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40267,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99313,
+                -0.08458,
+                0.0809
+               ],
+               [
+                0.08565,
+                0.99628,
+                -0.00988
+               ],
+               [
+                -0.07977,
+                0.01675,
+                0.99667
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt4A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             -0.70358,
+             -0.35,
+             0.77286
+            ],
+            "orientation": [
+             [
+              0.99961,
+              -0.02052,
+              0.01915
+             ],
+             [
+              -0.01915,
+              -0.99741,
+              -0.06938
+             ],
+             [
+              0.02052,
+              0.06899,
+              -0.99741
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt4B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40364,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99753,
+                -0.05165,
+                0.04767
+               ],
+               [
+                0.05078,
+                0.99853,
+                0.01911
+               ],
+               [
+                -0.04859,
+                -0.01664,
+                0.99868
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt5A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             0.0,
+             -0.35,
+             0.969
+            ],
+            "orientation": [
+             [
+              1.0,
+              0.0,
+              0.0
+             ],
+             [
+              0.0,
+              -0.99715,
+              -0.0755
+             ],
+             [
+              0.0,
+              0.0755,
+              -0.99715
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt5B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40401,
+               0.0
+              ],
+              "orientation": [
+               [
+                1.0,
+                0.0,
+                0.0
+               ],
+               [
+                0.0,
+                0.99958,
+                0.02904
+               ],
+               [
+                0.0,
+                -0.02904,
+                0.99958
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt6A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             0.70358,
+             -0.35,
+             0.77286
+            ],
+            "orientation": [
+             [
+              0.99961,
+              0.02052,
+              -0.01915
+             ],
+             [
+              0.01915,
+              -0.99741,
+              -0.06938
+             ],
+             [
+              -0.02052,
+              0.06899,
+              -0.99741
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt6B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40364,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99753,
+                0.05165,
+                -0.04767
+               ],
+               [
+                -0.05078,
+                0.99853,
+                0.01911
+               ],
+               [
+                0.04859,
+                -0.01664,
+                0.99868
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt7A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             1.13841,
+             -0.35,
+             0.25936
+            ],
+            "orientation": [
+             [
+              0.99895,
+              0.03322,
+              -0.03153
+             ],
+             [
+              0.03152,
+              -0.9981,
+              -0.05297
+             ],
+             [
+              -0.03323,
+              0.05192,
+              -0.9981
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt7B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40267,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99313,
+                0.08458,
+                -0.0809
+               ],
+               [
+                -0.08565,
+                0.99628,
+                -0.00988
+               ],
+               [
+                0.07977,
+                0.01675,
+                0.99667
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt8A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             1.13841,
+             -0.35,
+             -0.37536
+            ],
+            "orientation": [
+             [
+              0.99893,
+              0.03325,
+              -0.03223
+             ],
+             [
+              0.03223,
+              -0.99897,
+              -0.03187
+             ],
+             [
+              -0.03325,
+              0.0308,
+              -0.99897
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt8B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40144,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99255,
+                0.08602,
+                -0.08634
+               ],
+               [
+                -0.09076,
+                0.99448,
+                -0.0526
+               ],
+               [
+                0.08134,
+                0.06004,
+                0.99488
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        },
+        {
+         "Name": "Skirt9A",
+         "ClassName": "Bone",
+         "Properties": {
+          "CFrame": {
+           "CFrame": {
+            "position": [
+             0.70358,
+             -0.35,
+             -0.88886
+            ],
+            "orientation": [
+             [
+              0.99958,
+              0.02057,
+              -0.02028
+             ],
+             [
+              0.02028,
+              -0.99969,
+              -0.0141
+             ],
+             [
+              -0.02057,
+              0.01369,
+              -0.99969
+             ]
+            ]
+           }
+          }
+         },
+         "Children": [
+          {
+           "Name": "Skirt9B",
+           "ClassName": "Bone",
+           "Properties": {
+            "CFrame": {
+             "CFrame": {
+              "position": [
+               0.0,
+               1.40043,
+               0.0
+              ],
+              "orientation": [
+               [
+                0.99694,
+                0.05398,
+                -0.05655
+               ],
+               [
+                -0.05914,
+                0.99383,
+                -0.09388
+               ],
+               [
+                0.05114,
+                0.09694,
+                0.99398
+               ]
+              ]
+             }
+            }
+           },
+           "Children": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "Name": "PrincipalBody",
+   "ClassName": "MeshPart",
+   "Id": "PrincipalBody",
+   "Properties": {
+    "MeshId": "rbxassetid://97105842057105",
+    "Size": [
+     4.682926,
+     6.548959,
+     2.442207
+    ],
+    "InitialSize": {
+     "Vector3": [
+      4.682926,
+      6.548959,
+      2.442207
+     ]
+    },
+    "CFrame": {
+     "CFrame": {
+      "position": [
+       0,
+       3.24786,
+       0.00588
+      ],
+      "orientation": [
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ],
+       [
+        0,
+        0,
+        1
+       ]
+      ]
+     }
+    },
+    "DoubleSided": true,
+    "TextureID": "rbxassetid://136595460320121",
+    "CanCollide": false,
+    "CanTouch": false,
+    "CanQuery": false,
+    "Massless": true
+   },
+   "Children": [
+    {
+     "Name": "Joint",
+     "ClassName": "Motor6D",
+     "Properties": {
+      "C0": {
+       "CFrame": {
+        "position": [
+         0,
+         3.24786,
+         0.00588
+        ],
+        "orientation": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      }
+     },
+     "Attributes": {
+      "Rojo_Target_Part0": "root",
+      "Rojo_Target_Part1": "PrincipalBody"
+     }
+    },
+    {
+     "Name": "Surface",
+     "ClassName": "SurfaceAppearance",
+     "Properties": {
+      "ColorMap": "rbxassetid://136595460320121"
+     }
+    }
+   ]
+  },
+  {
+   "Name": "PrincipalHead",
+   "ClassName": "MeshPart",
+   "Id": "PrincipalHead",
+   "Properties": {
+    "MeshId": "rbxassetid://112459489402423",
+    "Size": [
+     1.236084,
+     1.565,
+     1.544507
+    ],
+    "InitialSize": {
+     "Vector3": [
+      1.236084,
+      1.565,
+      1.544507
+     ]
+    },
+    "CFrame": {
+     "CFrame": {
+      "position": [
+       0,
+       6.8725,
+       -0.23227
+      ],
+      "orientation": [
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ],
+       [
+        0,
+        0,
+        1
+       ]
+      ]
+     }
+    },
+    "DoubleSided": true,
+    "TextureID": "rbxassetid://107607325256900",
+    "CanCollide": false,
+    "CanTouch": false,
+    "CanQuery": false,
+    "Massless": true
+   },
+   "Children": [
+    {
+     "Name": "Joint",
+     "ClassName": "Motor6D",
+     "Properties": {
+      "C0": {
+       "CFrame": {
+        "position": [
+         0,
+         6.8725,
+         -0.23227
+        ],
+        "orientation": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      }
+     },
+     "Attributes": {
+      "Rojo_Target_Part0": "root",
+      "Rojo_Target_Part1": "PrincipalHead"
+     }
+    },
+    {
+     "Name": "Surface",
+     "ClassName": "SurfaceAppearance",
+     "Properties": {
+      "ColorMap": "rbxassetid://107607325256900"
+     }
+    }
+   ]
+  },
+  {
+   "Name": "PrincipalHair",
+   "ClassName": "MeshPart",
+   "Id": "PrincipalHair",
+   "Properties": {
+    "MeshId": "rbxassetid://100783552026457",
+    "Size": [
+     2.137949,
+     3.329344,
+     1.891301
+    ],
+    "InitialSize": {
+     "Vector3": [
+      2.137949,
+      3.329344,
+      1.891301
+     ]
+    },
+    "CFrame": {
+     "CFrame": {
+      "position": [
+       -0.0006,
+       6.08191,
+       -0.02696
+      ],
+      "orientation": [
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ],
+       [
+        0,
+        0,
+        1
+       ]
+      ]
+     }
+    },
+    "DoubleSided": false,
+    "TextureID": "rbxassetid://133675357114928",
+    "CanCollide": false,
+    "CanTouch": false,
+    "CanQuery": false,
+    "Massless": true
+   },
+   "Children": [
+    {
+     "Name": "Joint",
+     "ClassName": "Motor6D",
+     "Properties": {
+      "C0": {
+       "CFrame": {
+        "position": [
+         -0.0006,
+         6.08191,
+         -0.02696
+        ],
+        "orientation": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      }
+     },
+     "Attributes": {
+      "Rojo_Target_Part0": "root",
+      "Rojo_Target_Part1": "PrincipalHair"
+     }
+    },
+    {
+     "Name": "Surface",
+     "ClassName": "SurfaceAppearance",
+     "Properties": {
+      "ColorMap": "rbxassetid://133675357114928"
+     }
+    }
+   ]
+  },
+  {
+   "Name": "PrincipalGlow",
+   "ClassName": "MeshPart",
+   "Id": "PrincipalGlow",
+   "Properties": {
+    "MeshId": "rbxassetid://134795474935969",
+    "Size": [
+     0.457357,
+     0.054,
+     0.02663
+    ],
+    "InitialSize": {
+     "Vector3": [
+      0.457357,
+      0.054,
+      0.02663
+     ]
+    },
+    "CFrame": {
+     "CFrame": {
+      "position": [
+       0,
+       6.975,
+       -0.554
+      ],
+      "orientation": [
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ],
+       [
+        0,
+        0,
+        1
+       ]
+      ]
+     }
+    },
+    "DoubleSided": false,
+    "Material": "Neon",
+    "Color": [
+     1,
+     0.376,
+     0.039
+    ],
+    "CanCollide": false,
+    "CanTouch": false,
+    "CanQuery": false,
+    "Massless": true
+   },
+   "Children": [
+    {
+     "Name": "Joint",
+     "ClassName": "Motor6D",
+     "Properties": {
+      "C0": {
+       "CFrame": {
+        "position": [
+         0,
+         6.975,
+         -0.554
+        ],
+        "orientation": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      }
+     },
+     "Attributes": {
+      "Rojo_Target_Part0": "root",
+      "Rojo_Target_Part1": "PrincipalGlow"
+     }
+    }
+   ]
+  }
+ ]
+}
