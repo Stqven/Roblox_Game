@@ -149,14 +149,15 @@ local function answer(question: string, value: any): any
 		local label = (player:WaitForChild("PlayerGui") :: any):FindFirstChild("Hold", true)
 		local other = Players:GetPlayerByUserId(value or 0)
 		local look = other and Workspace:FindFirstChild(`ChaserLook_{other.Name}`)
-		local head = look and look:FindFirstChild("Head")
+		local head = look and look:FindFirstChild("PrincipalHead", true)
+		local surface = head and head:FindFirstChildOfClass("SurfaceAppearance")
 		return {
 			type = camera.CameraType.Name,
 			frame = camera.CFrame,
 			copies = copies(),
 			hint = label ~= nil and label.Visible,
 			hintText = label and label.Text,
-			head = if head then (head :: BasePart).Color else nil,
+			head = if surface then surface.Color else nil,
 		}
 	elseif question == "gap" then
 		-- How far apart two bodies are on this screen, over a second.

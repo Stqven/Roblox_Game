@@ -44,10 +44,11 @@ local RUN_IN, RUN_OUT = 0.15, 0.3 -- s
 local MOUTH_TIME = 0.3 -- s
 local MOVING = 5 -- studs a second. Slower, as against a wall, she stands.
 local TURN_UP = 120 -- studs a second. Faster than this she was moved, and didn't run.
--- Beside a wall her arms are drawn in at once, and let out slowly.
-local TUCK_STEP, TUCK_OUT = 0.25, 3 -- a share, and shares a second
-local HAND = 0.75 -- studs from her wrist to her fingertips
+-- Beside a wall, what would go through it is drawn in at once, and let out slowly.
+local DRAW_STEP, LET_OUT = 0.25, 3 -- a share, and shares a second
 local WALL_ROOM = 0.2 -- studs
+-- The end of each thing that can reach a wall: its last bone, and how far past it the tip is.
+local HAND, HEM, LOCK, TOE = 0.75, 1.05, 0.9, 0.75 -- studs
 
 type Arm = { side: number, prefix: string, fore: BasePart, hand: BasePart, shoe: BasePart }
 type Own = { slices: { BasePart }, limbs: { Arm } }
@@ -66,6 +67,7 @@ type Look = {
 	speed: number,
 	mouth: number,
 	tuck: { [string]: number },
+	ease: { [string]: number },
 	dim: number,
 }
 
@@ -134,6 +136,7 @@ local function build(character: Model, own: boolean): Look
 		speed = 0,
 		mouth = 0,
 		tuck = { Left = 0, Right = 0 },
+		ease = {},
 		dim = 0,
 	}
 	folder.Parent = Workspace
@@ -289,21 +292,62 @@ local function follow(character: Model, look: Look, root: BasePart, low: boolean
 	look.mouth = approach(look.mouth, if chasing and not holding then 1 else 0, delta / MOUTH_TIME)
 end
 
--- Whether an arm, as last posed, goes through the map: from the middle of her body out to a point.
-local function meetsWall(figure: PrincipalFigure.Figure, base: CFrame, side: string, params: RaycastParams): boolean
+type End = { chain: string, bone: string, tip: number }
+local ends: { End } = {}
+for column = 0, 9 do
+	table.insert(ends, { chain = `Skirt{column}`, bone = `Skirt{column}B`, tip = HEM })
+end
+for lock = 0, 5 do
+	table.insert(ends, { chain = `Hair{lock}`, bone = `Hair{lock}C`, tip = LOCK })
+end
+for _, side in { "Left", "Right" } do
+	table.insert(ends, { chain = `{side}Leg`, bone = `{side}Foot`, tip = TOE })
+end
+
+-- Whether there is a wall between the middle of her body and a point in her own space.
+local function meetsWall(base: CFrame, spot: Vector3, params: RaycastParams): boolean
+	local from = Vector3.new(0, spot.Y, 0)
+	local way = spot - from
+	if way.Magnitude < 0.1 then
+		return false
+	end
+	return Workspace:Raycast(base * from, base.Rotation * (way + way.Unit * WALL_ROOM), params) ~= nil
+end
+
+-- Draws in, by one step, each arm, lock, leg and part of the skirt that would go through a wall as last
+-- posed. Returns whether anything changed. An arm that reaches for a grab is left as it is.
+local function drawIn(
+	look: Look,
+	figure: PrincipalFigure.Figure,
+	pose: PrincipalFigure.Pose,
+	base: CFrame,
+	params: RaycastParams
+): boolean
 	local index, world = figure.index, figure.world
-	local wrist = world[index[side .. "Hand"]]
-	for _, spot in { world[index[side .. "LowerArm"]].Position, wrist.Position, wrist * Vector3.new(0, HAND, 0) } do
-		local from = Vector3.new(0, spot.Y, 0)
-		local way = spot - from
-		if way.Magnitude > 0.1 then
-			local ray = base.Rotation * (way + way.Unit * WALL_ROOM)
-			if Workspace:Raycast(base * from, ray, params) then
-				return true
+	local changed = false
+	for _, side in { "Left", "Right" } do
+		if not pose.reach[side] and look.tuck[side] < 1 then
+			local elbow, wrist = world[index[side .. "LowerArm"]], world[index[side .. "Hand"]]
+			if
+				meetsWall(base, elbow.Position, params)
+				or meetsWall(base, wrist.Position, params)
+				or meetsWall(base, wrist * Vector3.new(0, HAND, 0), params)
+			then
+				look.tuck[side] = math.min(1, look.tuck[side] + DRAW_STEP)
+				changed = true
 			end
 		end
 	end
-	return false
+	if pose.run > 0 then
+		for _, last in ends do
+			local eased = look.ease[last.chain] or 0
+			if eased < 1 and meetsWall(base, world[index[last.bone]] * Vector3.new(0, last.tip, 0), params) then
+				look.ease[last.chain] = math.min(1, eased + DRAW_STEP)
+				changed = true
+			end
+		end
+	end
+	return changed
 end
 
 local function poseFigure(
@@ -329,7 +373,8 @@ local function poseFigure(
 		turn = CFrame.identity,
 		limbs = {},
 		reach = {},
-		tuck = { Left = 1, Right = 1 },
+		tuck = { Left = 0.4, Right = 0.4 },
+		ease = look.ease,
 	}
 	-- Lying low, the whole figure is tipped, so her avatar's posed body isn't followed as well.
 	if low then
@@ -341,7 +386,8 @@ local function poseFigure(
 	pose.lean, pose.turn = turnOf("UpperTorso"), turnOf("Head")
 	local map = Workspace:FindFirstChild("Map")
 	local params = RaycastParams.new()
-	params.IncludeInstances = { map :: Instance }
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = if map then { map } else {}
 	for _, side in { "Left", "Right" } do
 		local upper, fore = armDirections(character, base, side)
 		local limbs = pose.limbs
@@ -353,23 +399,15 @@ local function poseFigure(
 		if ahead then
 			pose.reach[side] = { direction = base:VectorToObjectSpace(ahead), amount = amount }
 		end
-		look.tuck[side] = approach(look.tuck[side], 0, TUCK_OUT * delta)
+		look.tuck[side] = approach(look.tuck[side], 0, LET_OUT * delta)
+	end
+	for chain, share in look.ease do
+		look.ease[chain] = approach(share, 0, LET_OUT * delta)
 	end
 	pose.tuck = look.tuck
 	PrincipalFigure.pose(figure, base, pose)
 
-	-- Arms that would go through a wall are drawn in until they don't. A reach is left as it is.
-	while map do
-		local again = false
-		for _, side in { "Left", "Right" } do
-			if not pose.reach[side] and look.tuck[side] < 1 and meetsWall(figure, base, side, params) then
-				look.tuck[side] = math.min(1, look.tuck[side] + TUCK_STEP)
-				again = true
-			end
-		end
-		if not again then
-			break
-		end
+	while map and drawIn(look, figure, pose, base, params) do
 		PrincipalFigure.pose(figure, base, pose)
 	end
 end

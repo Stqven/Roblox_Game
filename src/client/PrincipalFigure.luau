@@ -13,8 +13,9 @@ PrincipalFigure.LOOP = RUN_SPEED * Frames.seconds -- studs that one loop covers
 
 local DOWN = -Vector3.yAxis
 local ANKLE = 0.35 -- studs above the floor
-local LEG_ROOM = 0.3 -- from the middle of her leg to the cloth
-local LEG_WIDE = 0.95 -- how far to its side a leg pushes the cloth
+local LEG_ROOM = 0.42 -- from the middle of her leg to the cloth
+-- How far to its side a leg pushes the cloth: fully, and then less and less.
+local LEG_WIDE, LEG_FADE = 0.55, 0.7
 local COLUMNS = 10 -- chains of bones round the skirt
 -- Lying low: tipped back round her feet, raised so that her back is on the floor.
 local LOW = CFrame.new(0, 0.9, -3) * CFrame.Angles(math.rad(82), 0, 0)
@@ -31,9 +32,11 @@ export type Pose = {
 	limbs: { [string]: Vector3 }, -- by bone, the way the avatar's limb points
 	reach: { [string]: { direction: Vector3, amount: number } }, -- by side
 	tuck: { [string]: number }, -- by side, from 0 to 1
+	-- How much of the run is left out, from 0 to 1, by chain: see chainOf.
+	ease: { [string]: number },
 }
 
-type Joint = { bone: Bone, up: number, rest: CFrame, turns: { CFrame } }
+type Joint = { bone: Bone, up: number, rest: CFrame, turns: { CFrame }, chain: string }
 export type Figure = {
 	model: Model,
 	root: BasePart,
@@ -73,6 +76,13 @@ for name, text in Frames.turns :: { [string]: string } do
 	runTurns[name] = list
 end
 
+-- What a bone belongs to: Skirt0 to Skirt9, Hair0 to Hair5, LeftLeg, RightLeg, or nothing.
+local function chainOf(name: string): string
+	local side = string.match(name, "^(%a+)UpperLeg$") or string.match(name, "^(%a+)LowerLeg$")
+	side = side or string.match(name, "^(%a+)Foot$")
+	return if side then `{side}Leg` else string.match(name, "^%a+%d") or ""
+end
+
 function PrincipalFigure.new(parent: Instance): Figure
 	local model = TEMPLATE:Clone()
 	local root = model:FindFirstChild("RootPart") :: BasePart
@@ -80,7 +90,8 @@ function PrincipalFigure.new(parent: Instance): Figure
 	local index: { [string]: number } = {}
 	local function add(bone: Bone, up: number)
 		local at = #joints + 1
-		joints[at] = { bone = bone, up = up, rest = bone.CFrame, turns = runTurns[bone.Name] }
+		joints[at] =
+			{ bone = bone, up = up, rest = bone.CFrame, turns = runTurns[bone.Name], chain = chainOf(bone.Name) }
 		index[bone.Name] = at
 		for _, child in bone:GetChildren() do
 			if child:IsA("Bone") then
@@ -93,6 +104,16 @@ function PrincipalFigure.new(parent: Instance): Figure
 	for column = 0, COLUMNS - 1 do
 		local top = joints[index[`Skirt{column}A`]].rest.Position
 		skirt[column + 1] = (top * Vector3.new(1, 0, 1)).Unit
+	end
+	-- The meshes follow her bones only while they are joined to the part that holds them.
+	for _, mesh in model:GetChildren() do
+		if mesh:IsA("MeshPart") then
+			local joint = Instance.new("Motor6D")
+			joint.C0 = root.CFrame:ToObjectSpace(mesh.CFrame)
+			joint.Part0 = root
+			joint.Part1 = mesh
+			joint.Parent = mesh
+		end
 	end
 	model.Parent = parent
 	return { model = model, root = root, joints = joints, index = index, world = {}, skirt = skirt }
@@ -174,7 +195,7 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 	if pose.run > 0 then
 		for at, joint in joints do
 			local running = runTurn(joint, pose.distance)
-			turns[at] = turns[at]:Lerp(running, pose.run)
+			turns[at] = turns[at]:Lerp(running, pose.run * (1 - (pose.ease[joint.chain] or 0)))
 		end
 		placeAll()
 	end
@@ -193,7 +214,7 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 				for _, side in { "Left", "Right" } do
 					local joint = world[index[side .. half[2]]].Position
 					local offset = joint - top.Position
-					local aside = (joint * Vector3.new(1, 0, 1)):Dot(across) / LEG_WIDE
+					local aside = math.max(0, math.abs(joint:Dot(across)) - LEG_WIDE) / LEG_FADE
 					local needed = math.atan2(offset:Dot(out) + LEG_ROOM, math.max(-offset.Y, 0.3))
 					if needed > angle then
 						wanted = math.max(wanted, angle + (needed - angle) * math.exp(-aside * aside))

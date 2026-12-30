@@ -1,13 +1,9 @@
 {
  "ClassName": "Model",
- "Attributes": {
-  "Rojo_Target_PrimaryPart": "root"
- },
  "Children": [
   {
    "Name": "RootPart",
    "ClassName": "Part",
-   "Id": "root",
    "Properties": {
     "Size": [
      2,
@@ -1877,7 +1873,6 @@
   {
    "Name": "PrincipalBody",
    "ClassName": "MeshPart",
-   "Id": "PrincipalBody",
    "Properties": {
     "MeshId": "rbxassetid://97105842057105",
     "Size": [
@@ -1892,6 +1887,7 @@
       2.442207
      ]
     },
+    "HasSkinnedMesh": true,
     "CFrame": {
      "CFrame": {
       "position": [
@@ -1927,42 +1923,6 @@
    },
    "Children": [
     {
-     "Name": "Joint",
-     "ClassName": "Motor6D",
-     "Properties": {
-      "C0": {
-       "CFrame": {
-        "position": [
-         0,
-         3.24786,
-         0.00588
-        ],
-        "orientation": [
-         [
-          1,
-          0,
-          0
-         ],
-         [
-          0,
-          1,
-          0
-         ],
-         [
-          0,
-          0,
-          1
-         ]
-        ]
-       }
-      }
-     },
-     "Attributes": {
-      "Rojo_Target_Part0": "root",
-      "Rojo_Target_Part1": "PrincipalBody"
-     }
-    },
-    {
      "Name": "Surface",
      "ClassName": "SurfaceAppearance",
      "Properties": {
@@ -1974,7 +1934,6 @@
   {
    "Name": "PrincipalHead",
    "ClassName": "MeshPart",
-   "Id": "PrincipalHead",
    "Properties": {
     "MeshId": "rbxassetid://112459489402423",
     "Size": [
@@ -1989,6 +1948,7 @@
       1.544507
      ]
     },
+    "HasSkinnedMesh": true,
     "CFrame": {
      "CFrame": {
       "position": [
@@ -2024,42 +1984,6 @@
    },
    "Children": [
     {
-     "Name": "Joint",
-     "ClassName": "Motor6D",
-     "Properties": {
-      "C0": {
-       "CFrame": {
-        "position": [
-         0,
-         6.8725,
-         -0.23227
-        ],
-        "orientation": [
-         [
-          1,
-          0,
-          0
-         ],
-         [
-          0,
-          1,
-          0
-         ],
-         [
-          0,
-          0,
-          1
-         ]
-        ]
-       }
-      }
-     },
-     "Attributes": {
-      "Rojo_Target_Part0": "root",
-      "Rojo_Target_Part1": "PrincipalHead"
-     }
-    },
-    {
      "Name": "Surface",
      "ClassName": "SurfaceAppearance",
      "Properties": {
@@ -2071,7 +1995,6 @@
   {
    "Name": "PrincipalHair",
    "ClassName": "MeshPart",
-   "Id": "PrincipalHair",
    "Properties": {
     "MeshId": "rbxassetid://100783552026457",
     "Size": [
@@ -2086,6 +2009,7 @@
       1.891301
      ]
     },
+    "HasSkinnedMesh": true,
     "CFrame": {
      "CFrame": {
       "position": [
@@ -2121,42 +2045,6 @@
    },
    "Children": [
     {
-     "Name": "Joint",
-     "ClassName": "Motor6D",
-     "Properties": {
-      "C0": {
-       "CFrame": {
-        "position": [
-         -0.0006,
-         6.08191,
-         -0.02696
-        ],
-        "orientation": [
-         [
-          1,
-          0,
-          0
-         ],
-         [
-          0,
-          1,
-          0
-         ],
-         [
-          0,
-          0,
-          1
-         ]
-        ]
-       }
-      }
-     },
-     "Attributes": {
-      "Rojo_Target_Part0": "root",
-      "Rojo_Target_Part1": "PrincipalHair"
-     }
-    },
-    {
      "Name": "Surface",
      "ClassName": "SurfaceAppearance",
      "Properties": {
@@ -2168,7 +2056,6 @@
   {
    "Name": "PrincipalGlow",
    "ClassName": "MeshPart",
-   "Id": "PrincipalGlow",
    "Properties": {
     "MeshId": "rbxassetid://134795474935969",
     "Size": [
@@ -2183,6 +2070,7 @@
       0.02663
      ]
     },
+    "HasSkinnedMesh": true,
     "CFrame": {
      "CFrame": {
       "position": [
@@ -2221,44 +2109,7 @@
     "CanQuery": false,
     "Massless": true
    },
-   "Children": [
-    {
-     "Name": "Joint",
-     "ClassName": "Motor6D",
-     "Properties": {
-      "C0": {
-       "CFrame": {
-        "position": [
-         0,
-         6.975,
-         -0.554
-        ],
-        "orientation": [
-         [
-          1,
-          0,
-          0
-         ],
-         [
-          0,
-          1,
-          0
-         ],
-         [
-          0,
-          0,
-          1
-         ]
-        ]
-       }
-      }
-     },
-     "Attributes": {
-      "Rojo_Target_Part0": "root",
-      "Rojo_Target_Part1": "PrincipalGlow"
-     }
-    }
-   ]
+   "Children": []
   }
  ]
 }

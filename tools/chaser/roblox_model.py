@@ -1,5 +1,6 @@
 """Writes the two files that put her in the game: src/client/Principal.model.json, her bones and
-meshes, and src/client/ChaseRunFrames.luau, the pose of every bone in each frame of the chase run.
+meshes, which PrincipalFigure joins together, and src/client/ChaseRunFrames.luau, the pose of every
+bone in each frame of the chase run.
 
 Run it on a finished build. It takes a few seconds:
 
@@ -51,7 +52,6 @@ def model(armature):
     root = {
         "Name": "RootPart",
         "ClassName": "Part",
-        "Id": "root",
         "Properties": {"Size": [2, 2, 1], "Anchored": True, "Transparency": 1, "CastShadow": False, **STILL},
         "Children": [bone(b) for b in armature.data.bones if b.parent is None],
     }
@@ -59,14 +59,7 @@ def model(armature):
     for name, (mesh, texture, size, at) in MESHES.items():
         where = [*at, 1, 0, 0, 0, 1, 0, 0, 0, 1]
         look = {"DoubleSided": name in SEE_THROUGH}
-        children = [
-            {
-                "Name": "Joint",
-                "ClassName": "Motor6D",
-                "Properties": {"C0": frame(where)},
-                "Attributes": {"Rojo_Target_Part0": "root", "Rojo_Target_Part1": name},
-            }
-        ]
+        children = []
         if texture:
             picture = f"rbxassetid://{texture}"
             look["TextureID"] = picture
@@ -76,18 +69,18 @@ def model(armature):
         parts.append({
             "Name": name,
             "ClassName": "MeshPart",
-            "Id": name,
             "Properties": {
                 "MeshId": f"rbxassetid://{mesh}",
                 "Size": size,
                 "InitialSize": {"Vector3": size},
+                "HasSkinnedMesh": True,  # without it the mesh ignores the bones
                 "CFrame": frame(where),
                 **look,
                 **STILL,
             },
             "Children": children,
         })
-    return {"ClassName": "Model", "Attributes": {"Rojo_Target_PrimaryPart": "root"}, "Children": parts}
+    return {"ClassName": "Model", "Children": parts}
 
 
 def run(armature):
