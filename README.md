@@ -146,10 +146,14 @@ instead of the files it writes. She isn't in the game yet.
 She is on Roblox as model `102448165565371`. Roblox leaves some things out of the import, so whatever
 puts her in the game has to:
 
-- play `ChaseRun.rbxmx` and `MouthOpen.rbxmx`, which the build writes, because the animations are dropped
+- play her animations from their own assets, because the import drops them: `ChaseRun` is
+  `97110091772111` and `MouthOpen` is `76245140782128`, which also works on top of the run
 - set `DoubleSided` on `PrincipalHead` and `PrincipalBody`, or you can see through her open mouth
 - make `PrincipalGlow` Neon, coloured `255, 96, 10`, for her eyes
 - put the middle of her `RootPart` at floor height, because that is where her feet are
+
+The build writes both animations as `.rbxmx`. To upload a changed one, convert it to `.rbxm` with
+`rojo build` first, because Roblox refuses `.rbxmx` animations.
 
 ## Body, coin and controls tests
 
