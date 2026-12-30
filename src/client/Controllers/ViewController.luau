@@ -237,6 +237,10 @@ function ViewController.start()
 		if camera.CameraType == Enum.CameraType.Custom and camera.CameraSubject == humanoid then
 			local phase = BodyAnimator.phase(character)
 			local bob, roll = SprintFeel.step(feel, player:GetAttribute("Role"), camera, humanoid, root, phase, delta)
+			local act, elapsed = BodyAnimator.acting(character)
+			if act == "Throw" then
+				bob, roll = SprintFeel.throw(elapsed)
+			end
 			eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
 			moveCamera(camera, humanoid, root, glide, bob, roll, eyeHeight, delta)
 		else

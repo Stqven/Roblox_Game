@@ -11,6 +11,14 @@ local SprintFeel = {}
 
 local LOWEST = 0.04 -- of a loop of two steps after a foot lands, where the view is lowest
 local LAND_DIP, LAND_TIME, LAND_AFTER = 0.08, 0.15, 0.2 -- studs, s, and s in the air before it counts
+-- The throw: s, studs to the right, studs up, and degrees of roll.
+local THROW_VIEW = {
+	{ 0, 0, 0, 0 },
+	{ 0.34, 0.15, -0.12, -2.5 },
+	{ 0.58, -0.08, -0.3, 2 },
+	{ 0.78, -0.12, -0.45, 3 },
+	{ 1.3, 0, 0, 0 },
+}
 local SETTLE = 0.1 -- s, for the swing to come and go
 
 export type Feel = {
@@ -123,6 +131,26 @@ function SprintFeel.step(
 	-- Downwards only, so the view never rises above eye height, and never further than one bob.
 	return Vector2.new(view.SwayWidth * swing * side, -math.min(down, view.BobHeight)),
 		-math.rad(view.SwayRoll) * swing * side
+end
+
+-- What the Chaser feels of her own throw: the view sinks back with the draw, drops through with the
+-- step, and comes up again. How far to move it and to roll it, as step does, this many seconds in.
+function SprintFeel.throw(elapsed: number): (Vector2, number)
+	if reducedMotion then
+		return Vector2.zero, 0
+	end
+	local last = THROW_VIEW[1]
+	for _, key in THROW_VIEW do
+		if elapsed < key[1] then
+			local u = math.clamp((elapsed - last[1]) / (key[1] - last[1]), 0, 1)
+			u = u * u * (3 - 2 * u)
+			local side, up, roll =
+				last[2] + (key[2] - last[2]) * u, last[3] + (key[3] - last[3]) * u, last[4] + (key[4] - last[4]) * u
+			return Vector2.new(side, up), math.rad(roll)
+		end
+		last = key
+	end
+	return Vector2.zero, 0
 end
 
 return SprintFeel

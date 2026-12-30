@@ -54,7 +54,7 @@ type Hold = {
 	rootPriority: number,
 }
 
--- By Chaser. She has only two hands.
+-- By Chaser. She holds one Student at a time.
 local holds: { [Player]: Hold } = {}
 -- By Chaser, the Student she let go and whose head start she may still be giving.
 local letGo: { [Player]: Player } = {}

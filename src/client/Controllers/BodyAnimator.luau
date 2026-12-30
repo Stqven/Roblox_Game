@@ -41,6 +41,7 @@ type Body = {
 	time: number,
 	act: string?, -- a grab or a throw
 	actAt: number,
+	stride: number,
 	pose: BodyMotion.Pose?,
 }
 local bodies: { [Model]: Body } = setmetatable({}, { __mode = "k" }) :: any
@@ -125,7 +126,7 @@ local function update(player: Player)
 	end
 	local now = time()
 	local known = bodies[character]
-	local body: Body = known or { joints = {}, state = BodyMotion.new(), time = now, actAt = 0 }
+	local body: Body = known or { joints = {}, state = BodyMotion.new(), time = now, actAt = 0, stride = 1 }
 	bodies[character] = body
 	if not isWhole(body.joints) then
 		body.joints = findJoints(character)
@@ -149,7 +150,7 @@ local function update(player: Player)
 			held = player:GetAttribute("Status") == "Grabbed",
 			own = player == Players.LocalPlayer,
 		}, math.max(delta, 0))
-		if body.act and not BodyMotion.act(made, body.act, os.clock() - body.actAt) then
+		if body.act and not BodyMotion.act(made, body.act, os.clock() - body.actAt, body.stride) then
 			body.act = nil
 		end
 		body.pose = made
@@ -167,18 +168,22 @@ function BodyAnimator.phase(character: Model): number
 	return if body then body.state.phase else 0
 end
 
--- Starts a grab or a throw on a body, this many seconds in, or stops it with nil.
-function BodyAnimator.act(character: Model, name: string?, elapsed: number?)
+-- Starts a grab or a throw on a body, or stops it with nil. stride, from 0 to 1, is how much room a
+-- throw has for its step.
+function BodyAnimator.act(character: Model, name: string?, stride: number?)
 	local body = bodies[character]
 	if body then
-		body.act, body.actAt = name, os.clock() - (elapsed or 0)
+		body.act, body.actAt, body.stride = name, os.clock(), stride or 1
 	end
 end
 
--- The grab or throw a body is in the middle of.
-function BodyAnimator.acting(character: Model): string?
+-- The grab or throw a body is in the middle of, and for how many seconds.
+function BodyAnimator.acting(character: Model): (string?, number)
 	local body = bodies[character]
-	return body and body.act
+	if body and body.act then
+		return body.act, os.clock() - body.actAt
+	end
+	return nil, 0
 end
 
 function BodyAnimator.start()
