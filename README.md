@@ -143,6 +143,14 @@ It writes `principal.fbx` for Roblox, `principal.blend` to look at, and the text
 is too heavy or her feet slide. Change the numbers in `model.py` (her look) or `run.py` (her run)
 instead of the files it writes. She isn't in the game yet.
 
+She is on Roblox as model `102448165565371`. Roblox leaves some things out of the import, so whatever
+puts her in the game has to:
+
+- play `ChaseRun.rbxmx` and `MouthOpen.rbxmx`, which the build writes, because the animations are dropped
+- set `DoubleSided` on `PrincipalHead` and `PrincipalBody`, or you can see through her open mouth
+- make `PrincipalGlow` Neon, coloured `255, 96, 10`, for her eyes
+- put the middle of her `RootPart` at floor height, because that is where her feet are
+
 ## Body, coin and controls tests
 
 Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:

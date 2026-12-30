@@ -3,7 +3,8 @@
     Blender --background --factory-startup --python-exit-code 1 --python tools/chaser/build_chaser.py -- <folder>
 
 Writes principal.blend, principal.fbx (skinned meshes, rig and the ChaseRun animation) and one
-colour texture for each mesh. Checks the budgets and the run first, and stops if one fails.
+colour texture for each mesh, and her animations for Roblox (see roblox_animation.py). Checks the
+budgets and the run first, and stops if one fails.
 """
 
 import os
@@ -15,6 +16,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import model  # noqa: E402
+import roblox_animation  # noqa: E402
 import run  # noqa: E402
 
 MAX_TRIANGLES = 20000  # Roblox's limit for one mesh
@@ -135,6 +137,7 @@ def main():
         axis_forward="-Z", axis_up="Y", apply_scale_options="FBX_SCALE_ALL",
     )
     hide_folder(os.path.join(folder, "principal.fbx"), folder)
+    roblox_animation.save(armature, folder)
     print("WROTE", folder)
 
 
