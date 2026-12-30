@@ -622,16 +622,24 @@ local function fallInLobby(name: string, player: Player)
 	)
 end
 
--- What the sign says, against the HUD's line and the state.
+-- What the sign says, against the HUD's line and the state. In Playing the HUD shows only the timer,
+-- and the sign says what it is.
 local function sign(player: Player, state: string)
-	local seen: any
+	local seen: any = {}
+	local function matches(): boolean
+		local hud = seen.hud
+		if state == "Playing" and hud then
+			hud = `Round in progress {hud}`
+		end
+		return seen.sign ~= nil and seen.sign == hud and RoundState.getState() == state
+	end
 	within(5, function()
 		seen = ask:InvokeClient(player, "sign")
-		return seen.sign ~= nil and seen.sign == seen.hud
+		return matches()
 	end)
 	check(
 		`lobby sign in {state}`,
-		seen.sign ~= nil and seen.sign == seen.hud and seen.sign ~= "LOBBY" and RoundState.getState() == state,
+		matches(),
 		`sign "{seen.sign}", HUD "{seen.hud}"`
 	)
 end
