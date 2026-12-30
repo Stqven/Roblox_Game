@@ -150,7 +150,7 @@ end
 -- From a walk or from standing, at the start of the strip, with the Student ahead of her.
 local function trial(chaser: Player, student: Player, watcher: Player, walking: boolean, seen: boolean)
 	press(chaser, nil, false)
-	move(student, if seen then START + 20 else START - 40, TRACK + 3)
+	move(student, if seen then START + 34 else START - 40, TRACK + 3)
 	move(chaser, START, TRACK)
 	waitFor(5, function()
 		return VisionService.isSpotted(student) == seen
@@ -208,7 +208,7 @@ local function chase(chaser: Player, student: Player, watcher: Player)
 				worst,
 				least,
 				early,
-				chaser:GetNetworkPing() * 2000
+				chaser:GetNetworkPing() * 1000
 			)
 		)
 		check("AC3 her speed is 27", math.abs(slow - GameConfig.Chaser.ChaseSpeed) < 0.3, string.format("%.2f", slow))
@@ -252,7 +252,7 @@ local function run()
 	local wanted = if type(expected) == "number" then expected else 1
 	local players: { Player } = {}
 	if
-		not waitFor(180, function()
+		not waitFor(80, function()
 			table.clear(players)
 			for player in readyPlayers do
 				table.insert(players, player)
@@ -267,7 +267,7 @@ local function run()
 	for _, player in players do
 		local quick = 0
 		if
-			not waitFor(180, function()
+			not waitFor(80, function()
 				local asked = os.clock()
 				question(player, "frames")
 				quick = if os.clock() - asked < 1 then quick + 1 else 0
