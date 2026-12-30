@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local client = script.Parent.Parent:WaitForChild("Client")
+local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
 local BodyMotion = require(client:WaitForChild("BodyMotion") :: ModuleScript) :: any
 
 local STEP = 1 / 60
@@ -83,6 +84,78 @@ local function story()
 	check("a jog takes 3 to 4 steps a second", steps > 3 and steps < 4, string.format("%.1f", steps))
 end
 
+-- The view of a Student at full speed, from the numbers SprintFeel gives for each moment.
+local function view()
+	local body = Instance.new("Model")
+	body:SetAttribute("SprintGain", 1)
+	local flying = false
+	local humanoid = {
+		Parent = body,
+		GetState = function()
+			return if flying then Enum.HumanoidStateType.Freefall else Enum.HumanoidStateType.Running
+		end,
+	}
+	local root, camera = Instance.new("Part"), Instance.new("Camera")
+	local feel = SprintFeel.new()
+	local loop = 12.2 / 24 -- s for two steps
+	local clock = 0
+	local function step(): (Vector2, number)
+		clock += STEP
+		return SprintFeel.step(feel, "Student", camera, humanoid, root, clock / loop % 1, STEP)
+	end
+	for _ = 1, 120 do
+		step()
+	end
+	local down, side, tilt, wrong, lowestAt = 0, 0, 0, 0, 0
+	for _ = 1, 60 do
+		local move, roll = step()
+		if -move.Y > down then
+			down, lowestAt = -move.Y, clock / loop % 0.5 * loop
+		end
+		side, tilt = math.max(side, math.abs(move.X)), math.max(tilt, math.deg(math.abs(roll)))
+		for pitch = -80, 80, 5 do
+			local turned = CFrame.Angles(math.rad(pitch), 0, 0)
+			local fade = math.max(0, 1 - 2 * math.abs(turned.LookVector.Y))
+			local right = (turned * CFrame.Angles(0, 0, roll * fade)).RightVector
+			wrong = math.max(wrong, math.deg(math.abs(math.atan2(-right.Z, right.X))))
+		end
+	end
+	check(
+		"the view swings",
+		down > 0.09 and down <= 0.1 and side > 0.05 and side < 0.07 and tilt < 0.7,
+		string.format("down %.3f, side %.3f studs, roll %.2f degrees", down, side, tilt)
+	)
+	check(
+		"the view is lowest as a foot lands",
+		math.min(lowestAt, loop / 2 - lowestAt) < 0.05,
+		string.format("%.3f s after", lowestAt)
+	)
+	check("the roll doesn't turn the player", wrong < 0.5, string.format("%.3f degrees at most", wrong))
+
+	body:SetAttribute("SprintGain", 0)
+	flying = true
+	for _ = 1, 60 do
+		step()
+	end
+	flying = false
+	local dip = 0
+	for _ = 1, 30 do
+		dip = math.max(dip, -step().Y)
+	end
+	check("a landing dips the view", dip > 0.06 and dip <= 0.1 and step().Y > -0.01, string.format("%.3f studs", dip))
+
+	SprintFeel.setReducedMotion(true)
+	body:SetAttribute("SprintGain", 1)
+	local most = 0
+	for index = 1, 120 do
+		flying = index < 60
+		local move, roll = step()
+		most = math.max(most, move.Magnitude, math.abs(roll))
+	end
+	SprintFeel.setReducedMotion(false)
+	check("reduced motion keeps the view still", most == 0 and camera.FieldOfView < 70.5, string.format("%.3f", most))
+end
+
 local function own()
 	-- The round gives everyone a new body now and then, so find one that has settled.
 	local character: any = nil
@@ -116,5 +189,6 @@ local function own()
 end
 
 story()
+view()
 own()
 say(`DONE: {passed} passed, {failed} failed`)
