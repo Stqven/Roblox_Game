@@ -106,6 +106,7 @@ def main():
     os.makedirs(folder, exist_ok=True)
     armature, meshes = model.build()
     solid = [m for m in meshes if m.name != "PrincipalGlow"]
+    run.spot(armature)
     check(armature, meshes, run.animate(armature))
     armature.data.pose_position = "REST"
     bake(solid, folder)

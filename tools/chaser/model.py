@@ -18,7 +18,11 @@ SHOULDER = Vector((0.6, 0.02, 5.78))  # narrow collarbones
 ARM_OUT = math.radians(23)  # her arms are modelled held clear of the dress
 ARM = 1.85  # upper arm and forearm each, so her fingertips hang at her knees
 HEAD = Vector((0, -0.06, 6.88))  # middle of the head
-MOUTH_Z, MOUTH_HALF = -0.36, 0.3
+MOUTH_Z, MOUTH_HALF = -0.37, 0.24
+
+# Chains of bones in her hair: how far round from her face each hangs, and the heights of its joints.
+LOCKS = [math.radians(a) for a in (48, 100, 155, 205, 260, 312)]
+LOCK_JOINTS = (6.72, 6.05, 5.35, 4.55)
 
 # Height, half width, half depth and how far forward the middle is. Narrow on top, heavy below.
 DRESS = [
@@ -42,7 +46,7 @@ DRESS = [
 # Colour, roughness and how much the colour is broken up.
 MATERIALS = {
     "Skin": ((0.40, 0.355, 0.31), 0.62, 0.16),
-    "Hair": ((0.60, 0.53, 0.37), 0.75, 0.42),
+    "Hair": ((0.47, 0.43, 0.33), 0.95, 0.5),
     "Dress": ((0.012, 0.011, 0.014), 0.85, 0.5),
     "Cardigan": ((0.115, 0.03, 0.05), 0.95, 0.35),
     "Collar": ((0.42, 0.37, 0.27), 0.9, 0.35),
@@ -95,7 +99,30 @@ def bones():
     for i in range(COLUMNS):
         a, b, c = (skirt_point(i, z) for z in (SKIRT_TOP, SKIRT_KNEE, SKIRT_HEM))
         out += [(f"Skirt{i}A", "LowerTorso", a, b), (f"Skirt{i}B", f"Skirt{i}A", b, c)]
+    for i in range(len(LOCKS)):
+        points = [lock_point(i, z) for z in LOCK_JOINTS]
+        for k in range(3):
+            out.append((f"Hair{i}{'ABC'[k]}", f"Hair{i}{'ABC'[k - 1]}" if k else "Head", points[k], points[k + 1]))
     return [(n, p, Vector(h), Vector(t)) for n, p, h, t in out]
+
+
+def drape(p):
+    """Moves a point of hair out to the surface of her shoulders if it is inside them."""
+    if p.z > 6.12:
+        return p
+    w, d, f = ring(p.z)
+    w, d = w + 0.13, d + 0.13
+    y = p.y + f
+    far = math.hypot(p.x / w, y / d)
+    ease = smooth(6.12, 5.85, p.z)
+    if far >= 1 or far < 0.01:
+        return p
+    return Vector((p.x + (p.x / far - p.x) * ease, p.y + (y / far - y) * ease, p.z))
+
+
+def lock_point(i, z):
+    a = LOCKS[i]
+    return drape(HEAD * 1 + Vector((math.sin(a) * 0.6, -math.cos(a) * 0.64 + 0.04, z - HEAD.z)))
 
 
 def ring(z):
@@ -396,24 +423,25 @@ def face_shape(x, z):
     def pair(x0, z0, sx, sz, amount):
         return amount * math.exp(-(((a - x0) / sx) ** 2) - ((z - z0) / sz) ** 2)
 
-    out = bump(0, 0.27, 0.3, 0.07, 0.055)  # brow ridge
-    out += pair(0.16, 0.235 + 0.25 * (a - 0.16), 0.13, 0.045, 0.06)  # angry brows, low in the middle
-    out += pair(0.22, 0.09, 0.125, 0.105, -0.17)  # sunken eyes
-    out += pair(0.2, -0.045, 0.11, 0.022, 0.03) + pair(0.21, -0.085, 0.12, 0.018, -0.025)  # eye bags
-    out += bump(0, 0.08, 0.06, 0.13, 0.12) + bump(0, -0.1, 0.075, 0.085, 0.27)  # long nose
-    out += bump(0, -0.16, 0.05, 0.04, 0.05) + pair(0.09, -0.15, 0.045, 0.045, 0.09)  # its tip and sides
-    out += pair(0.34, -0.03, 0.12, 0.08, 0.075)  # cheekbones
-    out += pair(0.33, -0.24, 0.08, 0.12, -0.085)  # hollow cheeks
-    fold = 0.13 + 0.55 * max(0, -0.12 - z)
-    out += -0.05 * smooth(-0.42, -0.34, z) * smooth(-0.08, -0.16, z) * math.exp(-(((a - fold) / 0.036) ** 2))  # nose to mouth
-    out += pair(0.33, -0.48, 0.11, 0.12, 0.14)  # jowls
-    out += pair(0.055, 0.27, 0.014, 0.07, -0.05)  # frown lines
+    out = bump(0, 0.25, 0.26, 0.05, 0.06)  # brow ridge
+    out += pair(0.17, 0.215 + 0.42 * (a - 0.17), 0.13, 0.034, 0.085)  # sharp brows, low in the middle
+    out += pair(0.2, 0.09, 0.12, 0.1, -0.19)  # sunken eyes
+    out += pair(0.2, -0.08, 0.12, 0.018, -0.03)  # tired eyes
+    out += bump(0, 0.08, 0.042, 0.14, 0.16) + bump(0, -0.07, 0.05, 0.085, 0.3)  # a thin, hooked nose
+    out += bump(0, -0.165, 0.04, 0.045, 0.17) + pair(0.065, -0.14, 0.03, 0.035, 0.09)  # its tip and sides
+    out += pair(0.34, 0.0 + 0.3 * (a - 0.34), 0.1, 0.05, 0.13)  # high, sharp cheekbones
+    out += pair(0.3, -0.21, 0.085, 0.13, -0.17)  # deep hollows under them
+    out += pair(0.42, 0.26, 0.08, 0.13, -0.07)  # hollow temples
+    fold = 0.1 + 0.5 * max(0, -0.12 - z)
+    out += -0.045 * smooth(-0.44, -0.36, z) * smooth(-0.08, -0.16, z) * math.exp(-(((a - fold) / 0.03) ** 2))
+    out += pair(0.045, 0.27, 0.013, 0.07, -0.055)  # frown lines
     for k in range(3):  # crow's feet
-        out += pair(0.4, 0.13 - 0.05 * k + (k - 1) * -0.3 * (a - 0.4), 0.06, 0.011, -0.03)
-    out += bump(0, -0.61, 0.13, 0.08, 0.13)  # chin
-    out += bump(0, -0.35, 0.24, 0.1, 0.045)  # lips stand out a little
+        out += pair(0.38, 0.13 - 0.05 * k + (k - 1) * -0.3 * (a - 0.38), 0.06, 0.011, -0.03)
+    out += bump(0, -0.65, 0.085, 0.09, 0.24)  # a long, pointed chin
+    out += bump(0, -0.5, 0.12, 0.05, -0.04)  # pinched in above it
+    out += bump(0, -0.37, 0.18, 0.08, 0.035)  # thin lips
     for k in range(4):  # lines across the forehead
-        out += bump(0, 0.36 + 0.055 * k + 0.02 * math.cos(9 * x), 0.3, 0.014, -0.035)
+        out += bump(0, 0.36 + 0.055 * k + 0.02 * math.cos(9 * x), 0.28, 0.012, -0.03)
     return out
 
 
@@ -437,8 +465,9 @@ def head(rng):
         # More columns at the front than at the back.
         t = col / cols * 2 - 1
         a = math.pi * (0.55 * t + 0.45 * t ** 3)
-        flat = math.sqrt(max(0, 1 - (z / 0.77) ** 2)) ** 0.8
-        jaw = 1 - 0.1 * smooth(-0.1, -0.7, z) - 0.05 * smooth(0.1, 0.6, z)
+        flat = math.sqrt(max(0, 1 - (z / 0.77) ** 2)) ** 0.85
+        # A long wedge: widest at the cheekbones, then straight in to the chin.
+        jaw = 0.9 - 0.4 * smooth(0.0, -0.68, z) + 0.09 * math.exp(-(((z - 0.01) / 0.09) ** 2))
         p = Vector((math.sin(a) * 0.57 * flat * jaw, -math.cos(a) * 0.6 * flat, z))
         front = smooth(0.1, 0.65, math.cos(a))
         p.y -= face_shape(p.x, z) * front
@@ -451,7 +480,7 @@ def head(rng):
         # The lower lip and chin follow the jaw, less and less towards the corners and the ears.
         side = 1 - smooth(MOUTH_HALF * 0.35, MOUTH_HALF * 1.0, abs(p.x)) ** 1.5
         deep = smooth(MOUTH_Z - 0.38, MOUTH_Z - 0.1, p.z)
-        wide = 1 - smooth(0.32, 0.58, abs(p.x))
+        wide = 1 - smooth(0.24, 0.5, abs(p.x))
         ahead = smooth(0.1, -0.25, p.y)
         return max(side * deep, (1 - deep) * wide, side) * ahead
 
@@ -465,9 +494,9 @@ def head(rng):
             return 1.0
         a = abs(p.x)
         eye = math.exp(-(((a - 0.21) / 0.15) ** 2) - ((p.z - 0.07) / 0.13) ** 2)
-        cheek = math.exp(-(((a - 0.36) / 0.1) ** 2) - ((p.z + 0.26) / 0.16) ** 2)
-        lips = math.exp(-((p.x / 0.33) ** 2) - ((p.z - MOUTH_Z + 0.02) / 0.09) ** 2)
-        return max(0.12, 1 - 0.88 * eye - 0.4 * cheek - 0.5 * lips)
+        cheek = math.exp(-(((a - 0.31) / 0.1) ** 2) - ((p.z + 0.22) / 0.16) ** 2)
+        lips = math.exp(-((p.x / 0.27) ** 2) - ((p.z - MOUTH_Z + 0.02) / 0.09) ** 2)
+        return max(0.12, 1 - 0.88 * eye - 0.6 * cheek - 0.5 * lips)
 
     top = m.point(HEAD + Vector((0, 0, 0.775)), "Head")
     grid, lips = [], None
@@ -491,21 +520,22 @@ def head(rng):
     slit = [c for c in range(cols) if lips[c] != grid[mouth][c]]
     slit = [slit[0] - 1] + slit + [slit[-1] + 1]
     for ids, up in (([grid[mouth][c] for c in slit], 1), ([lips[c] for c in slit], -1)):
-        path = [m.points[i] + Vector((0, 0, up * 0.022 * math.sin(math.pi * k / (len(ids) - 1)))) for k, i in enumerate(ids)]
+        path = [m.points[i] + Vector((0, 0, up * 0.012 * math.sin(math.pi * k / (len(ids) - 1)))) for k, i in enumerate(ids)]
         share = [m.weights[i] for i in ids]
-        size = [0.012 + 0.02 * math.sin(math.pi * k / (len(path) - 1)) for k in range(len(path))]
+        size = [0.007 + 0.011 * math.sin(math.pi * k / (len(path) - 1)) for k in range(len(path))]
         before = len(m.points)
         m.tube(path, size, 6, "Lips", lambda p: "Head")
         for k, w in enumerate(share):
             for s in range(6):
                 m.weights[before + k * 6 + s] = w
     layers = []
-    for depth, narrow in ((0.012, 1.0), (0.12, 0.98), (0.38, 0.7)):
+    # The lower half is shallower, so that the open jaw hangs in front of her collar, not through it.
+    for depth, low, narrow in ((0.012, 0.012, 1.0), (0.12, 0.1, 0.98), (0.38, 0.17, 0.7)):
         upper, lower = [], []
         for c in slit:
-            for ids, out, lift in ((grid[mouth], upper, 1), (lips, lower, -1)):
+            for ids, out, back in ((grid[mouth], upper, depth), (lips, lower, low)):
                 p = m.points[ids[c]] - HEAD
-                q = Vector((p.x * narrow, p.y + depth, p.z + lift * 0.0))
+                q = Vector((p.x * narrow, p.y + back, p.z))
                 out.append(m.point(HEAD + q, m.weights[ids[c]]))
         layers.append((upper, lower))
     for (u, l), (u2, l2) in zip(layers, layers[1:]):
@@ -521,7 +551,7 @@ def head(rng):
         count = 11 if upper else 9
         for k in range(count):
             t = (k + 0.5) / count * 2 - 1
-            x = t * MOUTH_HALF * 0.78
+            x = t * MOUTH_HALF * (0.78 if upper else 0.55)
             near = min(slit, key=lambda c: abs(m.points[grid[mouth][c]].x - x))
             lip = m.points[grid[mouth][near]]
             w = {"Head": 1} if upper else m.weights[lips[near]]
@@ -532,9 +562,9 @@ def head(rng):
 
     for x in (-1, 1):
         eye = HEAD + Vector((0.215 * x, -0.4, 0.095))
-        m.ball(eye, (0.115, 0.1, 0.09), "Eye", "Head", 8, 12)
+        m.ball(eye, (0.112, 0.1, 0.08), "Eye", "Head", 8, 12)
         # Heavy lids that slope down to the nose.
-        lid = [eye + Vector((k * 0.125 * x, -0.075 - 0.04 * (1 - k * k), 0.04 + 0.045 * k + 0.018 * (1 - k * k))) for k in (-1, -0.5, 0, 0.5, 1)]
+        lid = [eye + Vector((k * 0.13 * x, -0.075 - 0.04 * (1 - k * k), 0.036 + 0.062 * k + 0.014 * (1 - k * k))) for k in (-1, -0.5, 0, 0.5, 1)]
         m.tube(lid, [0.018, 0.032, 0.036, 0.032, 0.018], 6, "Skin", lambda p: "Head", shade=0.35)
         bag = [eye + Vector((k * 0.12 * x, -0.06 - 0.035 * (1 - k * k), -0.05 - 0.035 * (1 - k * k))) for k in (-1, -0.5, 0, 0.5, 1)]
         m.tube(bag, [0.014, 0.024, 0.028, 0.024, 0.014], 6, "Skin", lambda p: "Head", shade=0.45)
@@ -542,7 +572,9 @@ def head(rng):
         m.ball(ear, (0.06, 0.1, 0.16), "Skin", "Head", 7, 8)
         m.ball(ear + Vector((0.03 * x, -0.02, -0.19)), (0.04, 0.04, 0.04), "Collar", "Head", 5, 8)
 
-    m.ball(HEAD + Vector((-0.075, -0.83, -0.075)), (0.042, 0.042, 0.042), "Wart", "Head", 6, 8)
+    x, z = -0.075, -0.1  # a wart on the side of her nose
+    nose = -0.6 * math.sqrt(1 - (z / 0.77) ** 2) ** 0.85 - face_shape(x, z)
+    m.ball(HEAD + Vector((x, nose, z)), (0.028, 0.028, 0.028), "Wart", "Head", 6, 8)
     return m
 
 
@@ -554,22 +586,45 @@ def glow(_rng):
     return m
 
 
+def hair_weights(p, a):
+    """The two nearest chains, and the two nearest bones of each. a is how far round the lock hangs."""
+    if p.z >= LOCK_JOINTS[0]:
+        return {"Head": 1.0}
+    count = len(LOCKS)
+    a %= 2 * math.pi
+    near = next((k for k in range(count) if LOCKS[k] > a), 0)
+    before = (near - 1) % count
+    width = (LOCKS[near] - LOCKS[before]) % (2 * math.pi)
+    share = ((a - LOCKS[before]) % (2 * math.pi)) / width
+    hold = smooth(LOCK_JOINTS[0], LOCK_JOINTS[0] - 0.25, p.z)
+    middle = [(LOCK_JOINTS[k] + LOCK_JOINTS[k + 1]) / 2 for k in range(3)]
+    if p.z > middle[1]:
+        bones_of, t = "AB", smooth(middle[0], middle[1], p.z)
+    else:
+        bones_of, t = "BC", smooth(middle[1], middle[2], p.z)
+    out = {"Head": 1 - hold} if hold < 1 else {}
+    for chain, amount in ((before, 1 - share), (near, share)):
+        out[f"Hair{chain}{bones_of[0]}"] = amount * (1 - t) * hold
+        out[f"Hair{chain}{bones_of[1]}"] = amount * t * hold
+    return out
+
+
 def hair(rng):
+    """Long, thin, dead hair: straight clumps from an uneven parting, with bare scalp between them."""
     m = Mesh("PrincipalHair")
-    cols, rows = 36, 14
-    grid = []
-    top = m.point(HEAD + Vector((0, 0.05, 0.9)), "Head")
+
+    # A close cap of flattened hair, so that no gap shows skin all the way through.
+    cols, rows, grid = 32, 9, []
+    top = m.point(HEAD + Vector((0.05, 0.03, 0.815)), "Head", 0.6)
     for r in range(1, rows + 1):
         line = []
         for c in range(cols):
             a = 2 * math.pi * c / cols
-            front = smooth(0.05, 0.75, math.cos(a))
-            end = 2.15 - 1.15 * front  # the hairline: high in front, down to the nape behind
-            e = end * r / rows
-            lump = 1.05 + 0.05 * math.sin(a * 9 + r * 1.1) + 0.035 * math.sin(a * 17 - r * 2) + rng.uniform(-0.012, 0.012)
-            lump += 0.04 - 0.09 * smooth(rows - 3, rows, r) * (1 - front)
-            p = Vector((math.sin(a) * math.sin(e) * 0.6, -math.cos(a) * math.sin(e) * 0.64 + 0.04, math.cos(e) * 0.8))
-            line.append(m.point(HEAD + p * lump, "Head"))
+            front = smooth(0.15, 0.85, math.cos(a))
+            e = (2.0 - (1.5 + 0.12 * math.sin(c * 2.4)) * front) * r / rows
+            k = 1.035 + 0.02 * (c % 2) - 0.09 * (r == rows)
+            p = Vector((math.sin(a) * math.sin(e) * 0.57, -math.cos(a) * math.sin(e) * 0.61, math.cos(e) * 0.785))
+            line.append(m.point(HEAD + p * k, "Head", 0.62 if c % 2 else 0.4))
         grid.append(line)
     for c in range(cols):
         n = (c + 1) % cols
@@ -577,66 +632,54 @@ def hair(rng):
         for a, b in zip(grid, grid[1:]):
             m.face((a[c], b[c], b[n], a[n]), "Hair")
 
-    # A bun coming undone: one thick coil and what has slipped out of it.
-    centre = HEAD + Vector((0.05, 0.3, 0.88))
-    m.ball(centre, (0.3, 0.28, 0.24), "Hair", "Head", 8, 14)
-    coil = []
-    for k in range(34):
-        a = k * 0.42
-        r = 0.31 - 0.006 * k
-        coil.append(centre + Vector((math.cos(a) * r, math.sin(a) * r, -0.13 + 0.011 * k)))
-    m.tube(coil, [0.075] * len(coil), 6, "Hair", lambda p: "Head")
-
-    def curl(start, out, long, loose, thick):
-        side = out.cross(Vector((0, 0, 1))).normalized()
-        phase, turn = rng.uniform(0, 6.28), rng.uniform(3, 6)
-        path, steps = [], 9
+    def lock(a, root, end, wide, lift, shade):
+        """One flat clump: over the skull from the parting, then straight down, thinning to a wisp."""
+        steps, path = 13, []
+        bend, turn = rng.uniform(-0.05, 0.05), rng.uniform(0, 6.28)
+        d = Vector((math.sin(a), -math.cos(a), 0))
+        full = lift
         for k in range(steps + 1):
             t = k / steps
-            q = start + (out * 0.32 * math.sin(t * 1.9) + Vector((0, 0, -1)) * 0.9 * t ** 1.4) * long
-            q += (side * math.cos(phase + turn * t) + Vector((0, 0, 1)) * math.sin(phase + turn * t)) * loose * t
-            path.append(q)
-        m.tube(path, [thick * (1 - 0.85 * (k / steps) ** 2) for k in range(steps + 1)], 4, "Hair", lambda p: "Head")
+            lift = 1.05 + (full - 1.05) * smooth(0, 0.36, t)  # close to the scalp at the root
+            if t < 0.36:  # lying on the skull
+                e = root + (1.62 - root) * (t / 0.36)
+                p = Vector((d.x * math.sin(e) * 0.6, d.y * math.sin(e) * 0.64, math.cos(e) * 0.82)) * lift
+            else:  # hanging
+                u = (t - 0.36) / 0.64
+                p = Vector((d.x * 0.6, d.y * 0.64, -0.04 - (HEAD.z - 0.04 - end) * u)) * 1.0
+                p.x, p.y = p.x * lift, p.y * lift
+                sway = u * (bend + 0.025 * math.sin(turn + u * 5))
+                p += Vector((-d.y, d.x, 0)) * sway
+            path.append(drape(HEAD + p + Vector((0, 0.03, 0))))
+        rings = []
+        for k, p in enumerate(path):
+            t = k / steps
+            along = (path[min(k + 1, steps)] - path[max(k - 1, 0)]).normalized()
+            out = d - along * d.dot(along)
+            out = (out if out.length > 0.05 else Vector((0, 0, 1))).normalized()
+            side = along.cross(out)
+            w = wide * (0.55 + 0.45 * smooth(0, 0.3, t)) * (1 - 0.93 * smooth(0.55, 1, t))
+            tone = shade * (0.75 + 0.25 * smooth(0, 0.4, t)) * (1 - 0.35 * smooth(0.75, 1, t))
+            ids = [m.point(q, hair_weights(p, a), tone) for q in (p + side * w, p + out * w * 0.42, p - side * w, p - out * 0.012)]
+            rings.append(ids)
+        for x, y in zip(rings, rings[1:]):
+            for q in range(4):
+                n = (q + 1) % 4
+                m.face((x[q], y[q], y[n], x[n]), "Hair")
+        m.face(rings[0], "Hair")
+        m.face(reversed(rings[-1]), "Hair")
 
-    def swirl(d, size, thick):
-        # A set curl lying on the scalp: a flat spiral that lifts in the middle.
-        at = HEAD + Vector((d.x * 0.63, d.y * 0.67 + 0.04, d.z * 0.84))
-        u = d.cross(Vector((0.1, 0.2, 1))).normalized()
-        v = d.cross(u)
-        start, way = rng.uniform(0, 6.28), rng.choice((-1, 1))
-        path = []
-        for k in range(10):
-            t = k / 9
-            a, r = start + way * t * 8.2, size * (1 - 0.95 * t)
-            path.append(at + (u * math.cos(a) + v * math.sin(a)) * r + d * (0.03 + 0.09 * t))
-        m.tube(path, [thick * (0.45 + 0.55 * math.sin(math.pi * min(1, 0.2 + 0.8 * k / 9))) for k in range(10)], 4,
-               "Hair", lambda p: "Head")
-
-    count = 92
+    count = 104
     for k in range(count):
-        # Spread evenly over the scalp, and none on her face.
-        z = 1 - 1.45 * (k + 0.5) / count
-        a = k * 2.39996 + rng.uniform(-0.12, 0.12)
-        flat = math.sqrt(1 - z * z)
-        d = Vector((math.sin(a) * flat, -math.cos(a) * flat, z))
-        if d.y < -0.35 and z < 0.62 or d.y < -0.05 and z < 0.1:
-            continue
-        swirl(d, rng.uniform(0.12, 0.17), rng.uniform(0.06, 0.08))
-    for c in range(-13, 14):  # smaller curls along the hairline, over the edge
-        p = m.points[grid[-1][c % cols]] - HEAD
-        swirl(Vector((p.x / 0.66, (p.y - 0.04) / 0.7, p.z / 0.88)), rng.uniform(0.08, 0.12), rng.uniform(0.045, 0.06))
-    for k in range(46):  # flyaway wisps
-        a = rng.uniform(0.75, 2 * math.pi - 0.75)
-        e = rng.uniform(0.3, 1.7)
-        d = Vector((math.sin(a) * math.sin(e), -math.cos(a) * math.sin(e), math.cos(e)))
-        start = HEAD + Vector((d.x * 0.64, d.y * 0.68 + 0.04, d.z * 0.85))
-        curl(start, d, rng.uniform(0.2, 0.45), rng.uniform(0.02, 0.05), rng.uniform(0.007, 0.013))
-    for x, long in ((-0.42, 0.7), (0.45, 0.55), (-0.36, 0.5)):  # strands across her temples
-        curl(HEAD + Vector((x, -0.4, 0.42)), Vector((x, -0.25, 0.0)).normalized(), long, 0.04, 0.011)
-    for k in range(10):
-        a = rng.uniform(0, 6.28)
-        d = Vector((math.cos(a), math.sin(a), rng.uniform(0.1, 0.9))).normalized()
-        curl(centre + d * 0.24, d, rng.uniform(0.2, 0.4), 0.05, 0.01)
+        a = 0.62 + (2 * math.pi - 1.24) * (k + rng.uniform(0.1, 0.9)) / count
+        ahead = smooth(0.0, 0.75, math.cos(a))
+        end = 4.75 + 0.75 * ahead + rng.uniform(-0.35, 0.55)  # shorter in front, ragged everywhere
+        lock(a, rng.uniform(0.08, 0.5), end, rng.uniform(0.028, 0.075), rng.uniform(1.06, 1.17), rng.uniform(0.5, 1))
+    for k in range(26):  # single strands that have come away
+        a = 0.5 + (2 * math.pi - 1.0) * rng.random()
+        lock(a, rng.uniform(0.1, 0.6), rng.uniform(4.5, 5.9), rng.uniform(0.008, 0.014), rng.uniform(1.18, 1.3), 0.95)
+    for a, end, wide in ((0.34, 5.95, 0.022), (0.46, 5.6, 0.035), (-0.42, 6.15, 0.02), (-0.55, 5.7, 0.03)):  # across her face
+        lock(a, 0.35, end, wide, 1.2, 0.85)
     return m
 
 

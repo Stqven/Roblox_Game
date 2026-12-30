@@ -18,6 +18,9 @@ import model
 FPS, FRAMES, STRIDES = 30, 60, 3
 SPEED = 27  # studs a second, GameConfig.Chaser.ChaseSpeed
 PERIOD = FRAMES / FPS / STRIDES
+JAW_DROP = 0.44  # studs that her jaw comes down, on top of turning, when her mouth is open
+JAW_OUT = 0.2  # and forward, clear of her collar
+JAW_TURN = math.radians(13)
 DUTY = 0.16  # share of a stride that each foot is down
 THIGH, SHIN = model.HIP.z - model.KNEE_Z, model.KNEE_Z - model.ANKLE_Z
 TAU = 2 * math.pi
@@ -126,8 +129,8 @@ def pose(t):
         return waist + chest @ (Vector(p) - Vector((0, 0, 4.6)))
 
     out["Head"] = (in_chest((0, 0, 6.12)), loll)
-    gape = math.radians(33 + 6 * wave(t, 3, 0.1) + 4 * wave(t, 5))
-    out["Jaw"] = (out["Head"][0] + loll @ Vector((0, 0.1, 0.66)), loll @ turn(gape))
+    gape = 1 + 0.12 * wave(t, 3, 0.1) + 0.08 * wave(t, 5)
+    out["Jaw"] = (out["Head"][0] + loll @ Vector((0, 0.1 - JAW_OUT * gape, 0.66 - JAW_DROP * gape)), loll @ turn(JAW_TURN * gape))
 
     legs = {}
     for side, x in (("Left", 1), ("Right", -1)):
@@ -191,6 +194,27 @@ def blur(values, reach):
     return [sum(values[(i + k - 6) % n] * w[k] for k in range(13)) / sum(w) for i in range(n)]
 
 
+def stream(now, t):
+    """Adds the hair: dragged out behind her by the air, each lock whipping a little after the last."""
+    at, loll = now["Head"]
+    for i, a in enumerate(model.LOCKS):
+        points = [model.lock_point(i, z) for z in model.LOCK_JOINTS]
+        head = at + loll @ (points[0] - Vector((0, 0, 6.12)))
+        out = loll @ Vector((math.sin(a), 0, 0))
+        for k, name in enumerate("ABC"):
+            late = -0.09 * k + i * 0.37
+            whip = 0.1 + 0.13 * k
+            want = Vector((
+                out.x * (0.42 - 0.12 * k) + whip * wave(t, 5, late),
+                0.75 + 0.35 * k + whip * wave(t, 3, late + 0.2),
+                -0.85 + 0.3 * k + 1.2 * whip * wave(t, 6, late),
+            )).normalized()
+            rest = points[k + 1] - points[k]
+            turned = aim((loll @ rest).normalized(), want) @ loll
+            now[f"Hair{i}{name}"] = (head, turned)
+            head = head + turned @ rest
+
+
 def frames():
     """Every bone's head position and turn from rest, for each frame of the loop."""
     raw = [skirt(f / FRAMES) for f in range(FRAMES)]
@@ -218,8 +242,26 @@ def frames():
                 turned = aim(spin @ (a1 - a0).normalized(), want) @ spin
                 now[name] = (head, turned)
                 head = head + turned @ (a1 - a0)
+        stream(now, f / FRAMES)
         out.append(now)
     return out
+
+
+def spot(armature):
+    """Keys the moment she spots a Student: shut, then open and far too long in 0.3 s, and shut again."""
+    action = bpy.data.actions.new("MouthOpen")
+    action.use_fake_user = True
+    armature.animation_data_create().action = action
+    bone = armature.pose.bones["Jaw"]
+    bone.rotation_mode = "QUATERNION"
+    rest = armature.data.bones["Jaw"].matrix_local.to_3x3()
+    for frame, amount in ((0, 0), (12, 0), (15, 0.35), (21, 1.12), (25, 1), (58, 1.03), (76, 0), (90, 0)):
+        # The jaw first drops straight down, then swings.
+        bone.location = rest.inverted() @ Vector((0, -JAW_OUT * amount, -JAW_DROP * amount))
+        bone.rotation_quaternion = (rest.inverted() @ turn(JAW_TURN * amount) @ rest).to_quaternion()
+        bone.keyframe_insert("location", frame=frame)
+        bone.keyframe_insert("rotation_quaternion", frame=frame)
+    return action
 
 
 def animate(armature):
