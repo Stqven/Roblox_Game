@@ -33,7 +33,12 @@ the build you were given, not a place the user opened, and never the live place.
    `execute_luau` on the Server and Client. Only use `execute_luau` to read state, or to set up a
    situation a player could reach. Never use it to produce the result you are testing.
 5. Try the edge cases too: repeat the action quickly, die and respawn, do things out of order.
-6. Read the console again and stop the playtest. Check that the open place is your copy, save it with
+6. If you were told that the delay test is required, load the `rbx-network-simulator` skill and check the
+   criteria that depend on timing, position or hits again with 75 ms added each way. Report those
+   results separately. A criterion that holds only without delay is a FAIL. Set the delay back to 0
+   afterwards, also when a test fails. If you can't add the delay, say so and mark the delay test NOT
+   VERIFIED.
+7. Read the console again and stop the playtest. Check that the open place is your copy, save it with
    `save_place`, then close it with `close_place`. If either one needs the user, tell them in your
    report that the open place is a test copy and they can click Don't Save. Don't keep retrying.
 
