@@ -277,7 +277,11 @@ local function chaserChecks(player: Player)
 	PlayerState.setRole(player, "Chaser")
 	task.wait(1)
 	local worn = question(player, "chaser")
-	check("temporary Chaser is drawn", worn.parts > 30 and worn.foot == 1, `{worn.parts} parts, foot {worn.foot}`)
+	check(
+		"her own view is drawn over the avatar",
+		worn.parts == 10 and worn.foot == 1,
+		`{worn.parts} parts, foot {worn.foot}`
+	)
 	question(player, "look", Vector2.new(0, -math.rad(80)))
 	local shares = question(player, "screen")
 	local avatar = shares.legs + shares.torso + shares.arms

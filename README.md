@@ -163,19 +163,32 @@ On a Mac:
 
 It writes `principal.fbx` for Roblox, `principal.blend` to look at, and the textures, and it stops if she
 is too heavy or her feet slide. Change the numbers in `model.py` (her look) or `run.py` (her run)
-instead of the files it writes. She isn't in the game yet.
+instead of the files it writes. Then write the game's copy of her, from the finished build:
 
-She is on Roblox as model `102448165565371`. Roblox leaves some things out of the import, so whatever
-puts her in the game has to:
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background build/chaser/principal.blend \
+  --python-exit-code 1 --python tools/chaser/roblox_model.py -- src/client
+```
 
-- play her animations from their own assets, because the import drops them: `ChaseRun` is
-  `97110091772111` and `MouthOpen` is `76245140782128`, which also works on top of the run
-- set `DoubleSided` on `PrincipalHead` and `PrincipalBody`, or you can see through her open mouth
-- make `PrincipalGlow` Neon, coloured `255, 96, 10`, for her eyes
-- put the middle of her `RootPart` at floor height, because that is where her feet are
+- `src/client/Principal.model.json` is her bones and meshes. The meshes and pictures are on Roblox, from
+  model `102448165565371`. If her shape or textures change, upload the new FBX and copy the new ids, sizes
+  and offsets into `MESHES` in `roblox_model.py`.
+- `src/client/ChaseRunFrames.luau` is the pose of every bone in each frame of the chase run. The game
+  plays it by the distance she covers, so a changed run needs no upload.
 
-The build writes both animations as `.rbxmx`. To upload a changed one, convert it to `.rbxm` with
-`rojo build` first, because Roblox refuses `.rbxmx` animations.
+`ChaserLook` draws her over the Chaser's hidden avatar for everyone else, and `PrincipalFigure` poses her.
+In her own view the Chaser sees only a skirt, forearms and shoes made of simple parts.
+
+## Chase run test
+
+It checks the wild run: when it starts and ends, that her feet stay put on the floor, and that no part of
+her goes through a wall. Press Play to check the figure on its own, in about 30 seconds. For the rest, run
+a multiplayer test with 2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it
+back to 0 afterwards.
+
+```
+.tools/rojo build run.project.json --output build/run.rbxl
+```
 
 ## Body, coin and controls tests
 
