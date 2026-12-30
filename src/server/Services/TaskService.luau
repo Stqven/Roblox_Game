@@ -563,8 +563,18 @@ function TaskService.registerType(taskType: TaskType)
 	table.insert(types, taskType)
 end
 
+-- Frees whatever a leaver was working on. The sweep still does it for a grab or a lost character.
+local function onLeave(player: Player)
+	for _, record in records do
+		if record.worker == player then
+			release(record)
+		end
+	end
+end
+
 function TaskService.start()
 	RoundService.register("Tasks", startRound, cleanupRound)
+	RoundService.onLeave("Tasks", onLeave)
 end
 
 return TaskService

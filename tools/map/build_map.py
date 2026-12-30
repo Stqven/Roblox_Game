@@ -413,6 +413,15 @@ PANEL_PROUD = 0.1  # how far a mural, sign or panel stands out from its wall
 SIGN_WIDTH = 9
 SIGN_BOTTOM, SIGN_TOP = 10.8, 13.2
 
+# The waiting room, where players spend the time between rounds: a closed greybox room away from the
+# school, off the baseplate and out of sight and earshot. It is not the school's front "Lobby" above.
+WAITING_ROOM = (82, 122, -315, -285)  # inside, under a ceiling at WALL_HEIGHT
+WAITING_WALL = 2
+# Its spawn pads (x, z), all facing north, towards the sign.
+WAITING_SPAWNS = [(88, -297), (100, -297), (112, -297), (94, -289), (106, -289), (116, -289)]
+WAITING_PADS = 6  # one for each player of a full server
+WAITING_SIGN = (92, 112, 6, 12)  # (x0, x1, y0, y1) on the north wall. The client writes on it.
+
 # (name, box)
 ROOF = [
     ("Roof_North", (-72, 276, 14, 15, -68, 68)),
@@ -546,6 +555,7 @@ INSET = 0.01  # keeps a band or strip end off the edge of an opening, so faces n
 WALL_COLOUR = (180, 180, 175)
 FURNITURE_COLOUR = (125, 120, 115)
 TABLE_COLOUR = (120, 115, 110)
+FLOOR_COLOUR = (99, 95, 98)  # the baseplate's
 ROOF_COLOUR = (95, 95, 100)
 PANE_COLOUR = (200, 215, 220)
 PANE_TRANSPARENCY = 0.6
@@ -1217,6 +1227,41 @@ def build_markers(layout):
     return parts
 
 
+def build_lobby():
+    """The waiting room's parts."""
+    x0, x1, z0, z1 = WAITING_ROOM
+    left, right, north, south = x0 - WAITING_WALL, x1 + WAITING_WALL, z0 - WAITING_WALL, z1 + WAITING_WALL
+    parts = [
+        part("Lobby_Floor", (left, right, -1, 0, north, south), FLOOR_COLOUR),
+        part("Lobby_WallNorth", (left, right, 0, WALL_HEIGHT, north, z0), WALL_COLOUR),
+        part("Lobby_WallSouth", (left, right, 0, WALL_HEIGHT, z1, south), WALL_COLOUR),
+        part("Lobby_WallWest", (left, x0, 0, WALL_HEIGHT, z0, z1), WALL_COLOUR),
+        part("Lobby_WallEast", (x1, right, 0, WALL_HEIGHT, z0, z1), WALL_COLOUR),
+        part(
+            "Lobby_Roof",
+            (left, right, WALL_HEIGHT, WALL_HEIGHT + 1, north, south),
+            ROOF_COLOUR,
+            CastShadow=False,
+        ),
+    ]
+    for index, (x, z) in enumerate(WAITING_SPAWNS, 1):
+        entry = marker(
+            "LobbySpawn_%d" % index,
+            "LobbySpawn",
+            (x, 0.5, z),
+            (4, 1, 4),
+            class_name="SpawnLocation",
+            Neutral=True,
+            Duration=0,
+        )
+        parts.append(face(entry, "N"))
+    start, end, y0, y1 = WAITING_SIGN
+    sign = panel("Lobby_Sign", "x", z0, start, end, 1, y0, y1, SIGN_COLOUR, "LOBBY")
+    sign["properties"]["Tags"] = ["LobbySign"]
+    parts.append(sign)
+    return parts
+
+
 def part_box(entry):
     centre, size = entry["properties"]["CFrame"][:3], entry["properties"]["Size"]
     return tuple(c + way * s / 2 for c, s in zip(centre, size) for way in (-1, 1))
@@ -1238,11 +1283,12 @@ def build_models(layout, config):
         "Roof": [part(name, box, ROOF_COLOUR, CastShadow=False) for name, box in ROOF],
         "Markers": build_markers(layout),
     }
-    models = {}
-    for name in FILES:
-        lines = ",\n".join("    " + json.dumps(entry) for entry in groups[name])
-        models[name] = '{\n  "className": "Folder",\n  "children": [\n%s\n  ]\n}\n' % lines
-    return models
+    return {name: model_text(groups[name]) for name in FILES}
+
+
+def model_text(parts):
+    lines = ",\n".join("    " + json.dumps(entry) for entry in parts)
+    return '{\n  "className": "Folder",\n  "children": [\n%s\n  ]\n}\n' % lines
 
 
 # ---------------------------------------------------------------------------
@@ -2438,6 +2484,51 @@ def check_parts(boxes, layout, config):
     return failures, measures
 
 
+def check_lobby(boxes, config):
+    """The waiting room's own checks, as it is no part of the school. Returns the failures."""
+    failures = []
+    fail = failures.append
+    for box in boxes:
+        if box.props.get("Anchored") is not True:
+            fail("%s is not anchored" % box.name)
+
+    # Closed: something solid all over the floor, the ceiling and the four sides.
+    walls = Grid([b for b in boxes if b.collides])
+    x0, x1, z0, z1 = WAITING_ROOM
+    xs, ys, zs = frange(x0, x1, 1), frange(0, WALL_HEIGHT, 1), frange(z0, z1, 1)
+    sides = {
+        "floor": [(x, -0.5, z) for x in xs for z in zs],
+        "ceiling": [(x, WALL_HEIGHT + 0.5, z) for x in xs for z in zs],
+        "west side": [(x0 - 0.5, y, z) for y in ys for z in zs],
+        "east side": [(x1 + 0.5, y, z) for y in ys for z in zs],
+        "north side": [(x, y, z0 - 0.5) for x in xs for y in ys],
+        "south side": [(x, y, z1 + 0.5) for x in xs for y in ys],
+    }
+    for name, points in sides.items():
+        if not all(walls.hit(*point) for point in points):
+            fail("the lobby's %s has a hole" % name)
+
+    pads = [b for b in boxes if "LobbySpawn" in b.tags]
+    if len(pads) != WAITING_PADS:
+        fail("the lobby has %d pads, not %d" % (len(pads), WAITING_PADS))
+    for pad in pads:
+        if pad.class_name != "SpawnLocation" or pad.props.get("Neutral") is not True:
+            fail("%s is not a neutral SpawnLocation" % pad.name)
+        if pad.props.get("Duration") != 0:
+            fail("%s gives a forcefield" % pad.name)
+        if not (x0 <= pad.low[0] and pad.high[0] <= x1 and z0 <= pad.low[2] and pad.high[2] <= z1):
+            fail("%s is not inside the lobby" % pad.name)
+    for i, a in enumerate(pads):
+        for b in pads[i + 1 :]:
+            apart = math.hypot(max(0, -overlap(a, b, 0)), max(0, -overlap(a, b, 2)))
+            if apart < 4 - EPS:
+                fail("%s and %s are %g apart, under 4" % (a.name, b.name, apart))
+    check_facings(pads, walls, config["eye_height"], fail)
+    if sum("LobbySign" in b.tags for b in boxes) != 1:
+        fail("the lobby does not have one sign")
+    return failures
+
+
 # ---------------------------------------------------------------------------
 # Picture
 
@@ -2833,6 +2924,11 @@ def generate(layout=None, config=None):
     svg, collisions = draw(boxes, layout, config)
     outputs = {MAP_DIR / (name + ".model.json"): text for name, text in models.items()}
     outputs[SVG_PATH] = svg
+    # Apart from the school: its parts are not in its checks, its walking or its picture.
+    lobby = model_text(build_lobby())
+    outputs[MAP_DIR / "Lobby.model.json"] = lobby
+    boxes = [Box("Lobby", entry) for entry in json.loads(lobby)["children"]]
+    failures += check_lobby(boxes, config)
     return outputs, failures + collisions, measures
 
 

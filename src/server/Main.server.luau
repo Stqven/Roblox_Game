@@ -35,6 +35,7 @@ RateLimiter.start()
 RemoteGuard.start()
 DataService.start()
 GrabService.start()
+-- Before TaskService, so that a leaver's hold ends before their task is freed.
 HoldService.start()
 VisionService.start()
 ChaseService.start()

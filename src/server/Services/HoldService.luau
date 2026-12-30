@@ -8,7 +8,6 @@
 --
 -- HeldBy on the Student's Player is the Chaser's UserId. HoldUntil on the Chaser's Player is when a
 -- hold ends by itself, on the clock of Workspace:GetServerTimeNow().
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -57,6 +56,8 @@ type Hold = {
 
 -- By Chaser. She has only two hands.
 local holds: { [Player]: Hold } = {}
+-- By Chaser, the Student she let go and whose head start she may still be giving.
+local letGo: { [Player]: Player } = {}
 
 local function rootOf(character: Model?): BasePart?
 	if not character or not character:IsDescendantOf(Workspace) then
@@ -79,6 +80,7 @@ local function onHit(chaser: Player, student: Player)
 	if holds[chaser] then
 		return
 	end
+	letGo[chaser] = nil
 	holds[chaser] = {
 		chaser = chaser,
 		student = student,
@@ -171,6 +173,7 @@ local function finish(hold: Hold, outcome: Outcome)
 	if outcome == "LetGo" then
 		GrabService.setSafe(student, time() + GameConfig.Finisher.NoRegrabTime)
 		PlayerState.setRootedUntil(chaser, time() + GameConfig.Finisher.HeadStart)
+		letGo[chaser] = student
 	end
 end
 
@@ -297,6 +300,24 @@ local function readPresses(_delta: number)
 	end
 end
 
+-- A leaver's hold ends. A head start given to a Student who has left is no use to anyone, so she may
+-- walk at once. A newer hold, or a throw, is left alone.
+local function onLeave(player: Player)
+	for _, hold in table.clone(holds) do
+		if hold.chaser == player or hold.student == player then
+			finish(hold, "Ended")
+		end
+	end
+	for chaser, student in letGo do
+		if student == player and not holds[chaser] then
+			PlayerState.setRootedUntil(chaser, 0)
+		end
+		if student == player or chaser == player then
+			letGo[chaser] = nil
+		end
+	end
+end
+
 function HoldService.start()
 	GrabService.onHit(onHit)
 	Authority.bindServer(readPresses)
@@ -305,13 +326,7 @@ function HoldService.start()
 			update(hold, delta)
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player)
-		for _, hold in table.clone(holds) do
-			if hold.chaser == player or hold.student == player then
-				finish(hold, "Ended")
-			end
-		end
-	end)
+	RoundService.onLeave("Hold", onLeave)
 end
 
 return HoldService

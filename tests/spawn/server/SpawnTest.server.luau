@@ -181,13 +181,13 @@ local function tagged(tag: string): { BasePart }
 	return CollectionService:GetTagged(tag) :: any
 end
 
--- The spawn pad or Chaser point a character stands on, read from where it really is.
+-- The lobby pad, spawn pad or Chaser point a character stands on, read from where it really is.
 local function spotUnder(player: Player): BasePart?
 	local root = rootOf(player)
 	if not root then
 		return nil
 	end
-	for _, tag in { "StudentSpawn", "ChaserSpawn" } do
+	for _, tag in { "LobbySpawn", "StudentSpawn", "ChaserSpawn" } do
 		for _, spot in tagged(tag) do
 			if flatDistance(spot.Position, root.Position) < 2 then
 				return spot
@@ -195,6 +195,13 @@ local function spotUnder(player: Player): BasePart?
 		end
 	end
 	return nil
+end
+
+-- Standing free on a lobby pad.
+local function inLobby(player: Player): boolean
+	local spot = spotUnder(player)
+	local root = rootOf(player)
+	return spot ~= nil and CollectionService:HasTag(spot, "LobbySpawn") and root ~= nil and not root.Anchored
 end
 
 local function facing(player: Player, spot: BasePart): number
@@ -274,7 +281,7 @@ local function waitingRoom()
 		local root = rootOf(player) :: BasePart
 		if
 			spot
-			and CollectionService:HasTag(spot, "StudentSpawn")
+			and CollectionService:HasTag(spot, "LobbySpawn")
 			and not root.Anchored
 			and view.angle >= 0
 			and view.angle < 5
@@ -291,7 +298,7 @@ local function waitingRoom()
 	check(
 		"waiting characters",
 		good == #players(),
-		`{good} of {#players()} on a Student pad, free, camera on its way, 10 studs clear. Problems: {names(problems)}`
+		`{good} of {#players()} on a lobby pad, free, camera on its way, 10 studs clear. Problems: {names(problems)}`
 	)
 end
 
@@ -546,25 +553,6 @@ local function caught()
 	local before = added[player] or 0
 	task.wait(Players.RespawnTime + 1)
 	local playing = (added[player] or 0) - before
-	setSpeed(1)
-	RoundService.endRound(id, "Test")
-	waitState("Results")
-	task.wait(3)
-	local results = (added[player] or 0) - before - playing
-	waitState("Waiting", 30)
-	task.wait(Players.RespawnTime + 1)
-	local waiting = (added[player] or 0) - before - playing - results
-	setSpeed(1)
-	setMinPlayers(1)
-	waitState("Intermission")
-	setMinPlayers(1)
-	task.wait(Players.RespawnTime + 1)
-	local intermission = (added[player] or 0) - before - playing - results - waiting
-	check(
-		"AC4",
-		playing + results + waiting + intermission == 0 and PlayerState.getStatus(player) == "Spectating",
-		`CharacterAdded: Playing {playing}, Results {results}, Waiting {waiting}, Intermission {intermission}`
-	)
 
 	-- Something else loading a character for a caught player is undone.
 	pcall(function()
@@ -576,6 +564,34 @@ local function caught()
 			return rootOf(player) == nil
 		end),
 		`character in Workspace after a forced load: {rootOf(player) ~= nil}`
+	)
+
+	before = added[player] or 0
+	setSpeed(1)
+	RoundService.endRound(id, "Test")
+	waitState("Results")
+	task.wait(3)
+	local results = (added[player] or 0) - before
+	waitState("Waiting", 30)
+	task.wait(Players.RespawnTime + 1)
+	local waiting = (added[player] or 0) - before - results
+	setSpeed(1)
+	setMinPlayers(1)
+	waitState("Intermission")
+	setMinPlayers(1)
+	task.wait(Players.RespawnTime + 1)
+	local intermission = (added[player] or 0) - before - results - waiting
+	-- No character until the round is over, then one, in the lobby.
+	local lobby = inLobby(player)
+	check(
+		"AC4",
+		playing == 0
+			and results == 0
+			and waiting == 1
+			and intermission == 0
+			and PlayerState.getStatus(player) == "Lobby"
+			and lobby,
+		`CharacterAdded: Playing {playing}, Results {results}, Waiting {waiting}, Intermission {intermission}, in the lobby {lobby}`
 	)
 
 	-- The next Preparing brings the player back.
@@ -628,7 +644,7 @@ local function deaths()
 	end
 
 	local player = players()[1]
-	-- Out from the last round, so no character until a round has passed.
+	-- Through a round, so that the waiting character is one that was moved to the lobby.
 	begin()
 	task.wait(1)
 	finish()
@@ -653,13 +669,14 @@ local function deaths()
 	check("removed while waiting", back, `new character: {back}`)
 end
 
-local function fallTest(player: Player, name: string)
+-- tag: the parts a fallen player is put back on.
+local function fallTest(player: Player, name: string, tag: string)
 	local root = rootOf(player) :: BasePart
 	local character = player.Character :: Model
 	local humanoid = character:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local from = Vector3.new(root.Position.X, -30, root.Position.Z)
 	local nearest, nearestDistance = nil, math.huge
-	for _, point in tagged("LastSafePoint") do
+	for _, point in tagged(tag) do
 		local apart = flatDistance(point.Position, from)
 		if apart < nearestDistance then
 			nearest, nearestDistance = point, apart
@@ -699,13 +716,13 @@ local function falls()
 		return rootOf(player) ~= nil
 	end)
 	task.wait(1)
-	fallTest(player, "fall while waiting")
+	fallTest(player, "fall while waiting", "LobbySpawn")
 	local id = begin()
 	waitFor("every round character", 30, function()
 		return everyoneIn(id)
 	end)
 	task.wait(0.5)
-	fallTest(player, "fall in the round")
+	fallTest(player, "fall in the round", "LastSafePoint")
 	finish()
 end
 
@@ -813,7 +830,7 @@ end
 -- ending then must stop it.
 local function roundEndsFirst()
 	local player = players()[1]
-	-- A round in which the player is out has to pass after the last test.
+	-- A round has to pass after the last test, for its loads to finish.
 	begin()
 	task.wait(1)
 	finish()
@@ -889,6 +906,14 @@ local function hangingSystem()
 end
 
 local function joiner()
+	-- A server holds 6 players and the lobby has 6 pads, so a seventh would share a pad and be pushed off.
+	if #players() >= 6 then
+		local leaving = players()[1]
+		leaving:Kick("test")
+		waitFor("a free place", 30, function()
+			return leaving.Parent == nil
+		end)
+	end
 	local known = {}
 	for _, player in players() do
 		known[player] = true
@@ -914,20 +939,26 @@ local function joiner()
 		return
 	end
 	local other = new :: Player
-	task.wait(3)
-	local playing = other.Character == nil and RoundState.getId() == id
+	-- A lobby character at once, and no part in the round.
+	local function waiting(): boolean
+		return inLobby(other)
+			and PlayerState.getStatus(other) == "Lobby"
+			and PlayerState.getRole(other) == "None"
+			and not inRound(other, id)
+	end
+	local playing = within(20, waiting) and RoundState.getId() == id
 	setSpeed(1)
 	RoundService.endRound(id, "Test")
 	task.wait(3)
-	local results = other.Character == nil and RoundState.getState() == "Results"
+	local results = waiting() and RoundState.getState() == "Results"
+	local character = other.Character
 	waitState("Waiting", 30)
-	local back = within(20, function()
-		return rootOf(other) ~= nil and spotUnder(other) ~= nil
-	end)
+	task.wait(1)
+	local still, same = waiting(), other.Character == character
 	check(
 		"joiner mid-round",
-		playing and results and back,
-		`no character in Playing {playing}, in Results {results}, waiting character after {back}`
+		playing and results and still and same,
+		`in the lobby in Playing {playing}, in Results {results}, after {still}, same character {same}`
 	)
 end
 
