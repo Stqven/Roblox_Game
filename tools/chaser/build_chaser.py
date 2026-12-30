@@ -101,6 +101,22 @@ def bake(meshes, folder):
         m.data.materials.append(mat)
 
 
+def hide_folder(path, folder):
+    """Blanks this computer's folder names in the FBX, because the file is uploaded.
+
+    The names are stored with their length, so the filler has to be exactly as long.
+    """
+    with open(path, "rb") as f:
+        data = f.read()
+    name = folder.encode()
+    data = data.replace(name, b"/" + b"x" * (len(name) - 1))
+    home = os.path.expanduser("~").encode()
+    assert home not in data, "the FBX still names this computer's folders"
+    with open(path, "wb") as f:
+        f.write(data)
+    print("CHECK no folder names in the FBX")
+
+
 def main():
     folder = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
     os.makedirs(folder, exist_ok=True)
@@ -118,6 +134,7 @@ def main():
         bake_anim_use_all_actions=False, bake_anim_simplify_factor=0, path_mode="COPY", embed_textures=True,
         axis_forward="-Z", axis_up="Y", apply_scale_options="FBX_SCALE_ALL",
     )
+    hide_folder(os.path.join(folder, "principal.fbx"), folder)
     print("WROTE", folder)
 
 
