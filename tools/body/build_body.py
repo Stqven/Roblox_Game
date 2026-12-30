@@ -3,7 +3,7 @@ plays to src/shared/Movement/BodyClips.luau. Run it with
 
     Blender --background --factory-startup --python-exit-code 1 --python tools/body/build_body.py -- build/body
 
-With --video it also films each clip, which takes a few minutes.
+With --video it also films a chase, and with --chaser her walk, grab and throw. Each takes about a minute.
 """
 
 import math
@@ -160,7 +160,56 @@ def animate(made, poses, start):
             cube.keyframe_insert("rotation_quaternion", frame=start + f)
 
 
-def film(folder):
+def chase_reel(fps):
+    """Jog, build up to a sprint, slide, back to the sprint: what a Student does in a chase."""
+    poses, reel = [], []
+    phase, clock, travelled = 0.0, 0.0, 0.0
+    while clock < 5.6:
+        slide_t = clock - 3.4
+        gain = min(max((clock - 0.9) / 1.5, 0), 1)
+        speed = 28 - 4 * slide_t if 0 <= slide_t < 1 else 14 + 10 * gain
+        loop = clips.mix(clips.JOG["loop"], clips.SPRINT["loop"], gain)
+        phase = (phase + speed / fps / loop) % 1
+        travelled += speed / fps
+        pose = blend(clips.gait(clips.JOG, phase)[0], clips.gait(clips.SPRINT, phase)[0], clips.ease(gain))
+        weight = min(clips.ease(slide_t / 0.12), clips.ease((1.14 - slide_t) / 0.16)) if slide_t > 0 else 0
+        if weight > 0:
+            pose = blend(pose, clips.slide(min(slide_t, 1))[0], weight)
+        poses.append(pose)
+        reel.append(travelled)
+        clock += 1 / fps
+    return poses, reel
+
+
+def chaser_reel(fps):
+    """Walk, a grab that misses, walk on, and a throw."""
+    upper = [p for p in PARTS if "Arm" in p or "Hand" in p or p in ("UpperTorso", "Head")]
+    poses, reel = [], []
+    phase, clock, travelled = 0.0, 0.0, 0.0
+    while clock < 5.6:
+        speed = 7 * clips.ease((3.9 - clock) / 0.4)
+        phase = (phase + speed / fps / clips.WALK["loop"]) % 1
+        travelled += speed / fps
+        pose = blend(clips.idle(clock / 4 % 1)[0], clips.gait(clips.WALK, phase)[0], clips.ease(speed / 4))
+        for make, start, length in ((clips.grab, 1.8, 0.9), (clips.throw, 4.4, 0.7)):
+            t = clock - start
+            if t < -0.5 or t >= length:
+                continue
+            # She holds someone at arm's length before the throw.
+            if t < 0 and make is clips.grab:
+                continue
+            share = min(clips.ease((t + (0.5 if make is clips.throw else 0)) / 0.05), clips.ease((length - t) / 0.25))
+            if make is clips.throw and t < 0:
+                share = clips.ease((t + 0.5) / 0.3)
+            over, _ = make(max(t, 0) / length)
+            pose = blend(pose, over, share, upper)
+        poses.append(pose)
+        reel.append(travelled)
+        clock += 1 / fps
+    return poses, reel
+
+
+def film(folder, make_reel):
     fps = 30
     made = rig()
     scene = bpy.context.scene
@@ -177,30 +226,7 @@ def film(folder):
     ground = bpy.context.object
     ground.data.materials.append(floor_paint)
 
-    # Jog, build up to a sprint, slide, back to the sprint: what a Student does in a chase.
-    poses, travelled, reel = [], 0.0, []
-    jog, sprint = 0.0, 0.0
-    phase, clock, speed = 0.0, 0.0, 14.0
-    total = 5.6
-    while clock < total:
-        slide_t = clock - 3.4
-        gain = min(max((clock - 0.9) / 1.5, 0), 1)
-        speed = 14 + 10 * gain
-        if 0 <= slide_t < 1:
-            speed = 28 - 4 * slide_t
-        loop = clips.mix(clips.JOG["loop"], clips.SPRINT["loop"], gain)
-        phase = (phase + speed / fps / loop) % 1
-        travelled += speed / fps
-        a, _ = clips.gait(clips.JOG, phase)
-        b, _ = clips.gait(clips.SPRINT, phase)
-        pose = blend(a, b, clips.ease(gain))
-        weight = min(clips.ease(slide_t / 0.12), clips.ease((1.14 - slide_t) / 0.16)) if slide_t > 0 else 0
-        if weight > 0:
-            low, _ = clips.slide(min(slide_t, 1))
-            pose = blend(pose, low, weight)
-        poses.append(pose)
-        reel.append(travelled)
-        clock += 1 / fps
+    poses, reel = make_reel(fps)
     animate(made, poses, 1)
     camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
     scene.collection.objects.link(camera)
@@ -236,12 +262,13 @@ def film(folder):
     bpy.ops.render.render(animation=True)
 
 
-def blend(a, b, t):
+def blend(a, b, t, only=None):
+    """Between two poses, or with `only`, a with some of its parts turned towards b."""
     out = clips.Pose()
-    out.hips = a.hips.lerp(b.hips, t)
+    out.hips = a.hips.copy() if only else a.hips.lerp(b.hips, t)
     la, lb = a.local(), b.local()
     for part, parent in clips.PARENT.items():
-        turn = la[part].slerp(lb[part], t)
+        turn = la[part].slerp(lb[part], t) if not only or part in only else la[part]
         out.set(part, (out.world[parent] @ turn) if parent else turn)
     return out
 
@@ -253,4 +280,6 @@ if __name__ == "__main__":
     check()
     write(os.path.join(os.path.dirname(__file__), "..", "..", "src", "shared", "Movement", "BodyClips.luau"))
     if "--video" in args:
-        film(folder)
+        film(folder, chase_reel)
+    if "--chaser" in args:
+        film(folder, chaser_reel)

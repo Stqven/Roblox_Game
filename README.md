@@ -191,7 +191,7 @@ jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and thr
 
 This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
 fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
-fails, and nothing has to be uploaded. Add `--video` for a film and a Blender file in `build/body`.
+fails, and nothing has to be uploaded. Add `--video` for a film of a chase, or `--chaser` for her walk, grab and throw, in `build/body`.
 
 - `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
 - `src/client/Controllers/BodyAnimator.luau` puts them on each body. Every screen does this by itself,
