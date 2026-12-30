@@ -637,11 +637,7 @@ local function sign(player: Player, state: string)
 		seen = ask:InvokeClient(player, "sign")
 		return matches()
 	end)
-	check(
-		`lobby sign in {state}`,
-		matches(),
-		`sign "{seen.sign}", HUD "{seen.hud}"`
-	)
+	check(`lobby sign in {state}`, matches(), `sign "{seen.sign}", HUD "{seen.hud}"`)
 end
 
 local function betweenRounds()
