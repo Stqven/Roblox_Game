@@ -24,6 +24,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `slide.project.json` | The slide test place, with `tests/slide`, on the gym map. Never published |
+| `wall.project.json` | The wall run test place, with `tests/wall`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
@@ -103,6 +104,17 @@ A slide starts only on the ground at 22 studs a second or more, costs 15 stamina
 whether or not Shift stays held. The view drops, the body fits under a gap 3.5 studs high, and it can
 be steered a little. A ring round the centre dot empties as it runs out. Where there is no room to
 stand at the end, the body stays low until there is.
+
+A wall run starts by itself at the top of a jump beside a wall made for it, marked by a yellow stripe
+at eye height. It needs a sprint behind it, at least 15 studs a second, with the move key held
+forward. It costs 10 stamina, lasts 1.2 seconds at most and sinks a little. Sprinting goes on costing
+stamina while the sprint key is held. Space, steering away from the wall or letting go of forward ends
+it, and so does an inside corner, after which there is no other run until landing. The same wall can't
+be run again before landing. The view leans away from the wall, unless the system's reduced motion
+setting is on.
+
+A wall can be run on if the part that collides is tagged `WallRunnable` and leans no more than 15
+degrees. The stripe assumes the part is a block whose bottom is on the floor.
 
 They work only for a player who is Alive in a round with a role. Each round one player is the Chaser
 and the rest are Students, and everyone takes a turn.
@@ -197,6 +209,19 @@ judge.
 
 ```
 .tools/rojo build slide.project.json --output build/slide.rbxl
+```
+
+## Wall run test
+
+It drives one character itself and prints `PASS`, `FAIL` and `SKIPPED` lines. Press Play (1 player,
+several minutes). The prediction checks are skipped unless the inbound and outbound minimum delay are
+set to 75 ms each: run it again with them set, and set them back to 0 afterwards. To run some sections
+only, set the `WallTestOnly` attribute on Workspace to their names before Play, as printed after
+`---`. Whether the lean is comfortable, the hand reads as touching, the steps sound sharper and the
+stripe is seen early is for people to judge.
+
+```
+.tools/rojo build wall.project.json --output build/wall.rbxl
 ```
 
 ## Grab test
