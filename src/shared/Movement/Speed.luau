@@ -6,9 +6,16 @@ local PlayerTypes = require(ReplicatedStorage.Shared.PlayerTypes)
 
 local Speed = {}
 
--- Running needs the sprint key and movement towards the front. move and look are world directions.
-function Speed.isRunning(role: PlayerTypes.Role, sprintHeld: boolean, move: Vector3, look: Vector3): boolean
-	if not sprintHeld or (role == "Chaser" and not GameConfig.Debug.FreeChaserSprint) then
+-- Running needs the sprint key and movement towards the front, and the Chaser needs a chase too. move
+-- and look are world directions.
+function Speed.isRunning(
+	role: PlayerTypes.Role,
+	chasing: boolean,
+	sprintHeld: boolean,
+	move: Vector3,
+	look: Vector3
+): boolean
+	if not sprintHeld or (role == "Chaser" and not chasing) then
 		return false
 	end
 	local flatMove, flatLook = Vector3.new(move.X, 0, move.Z), Vector3.new(look.X, 0, look.Z)

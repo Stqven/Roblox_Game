@@ -55,11 +55,13 @@ local function speeds(check: Check)
 	local forward = { W = true, WA = true, WD = true }
 	for name, move in directions do
 		for _, role in { "Student", "Chaser" } do
-			local wanted = forward[name] == true and (role == "Student" or GameConfig.Debug.FreeChaserSprint)
-			local got = Speed.isRunning(role, true, move, look)
-			check(`pure AC1 {role} sprint with {name}`, got == wanted, `running {got}`)
+			for _, chasing in { true, false } do
+				local wanted = forward[name] == true and (role == "Student" or chasing)
+				local got = Speed.isRunning(role, chasing, true, move, look)
+				check(`pure AC1 {role} sprint with {name}, chasing {chasing}`, got == wanted, `running {got}`)
+			end
 		end
-		check(`pure AC1 {name} without sprint`, not Speed.isRunning("Student", false, move, look), "walks")
+		check(`pure AC1 {name} without sprint`, not Speed.isRunning("Student", true, false, move, look), "walks")
 	end
 	local student, chaser = GameConfig.Student, GameConfig.Chaser
 	for _, gain in { 0, 0.5, 1 } do
@@ -135,8 +137,11 @@ local function shift(check: Check)
 	)
 	presses, state = play({ { key, walking } })
 	check("pure Chaser Shift while walking is quiet", names(state.held) == "{Quiet}", names(state.held))
-	presses, state = play({ { key, walking }, { key, running }, { key, walking } })
-	check("pure starting to run ends quiet walk", state.held == 0 and presses.Slide == 0, names(state.held))
+	check(
+		"pure quiet walk goes on when sprint is pressed",
+		Actions.staysQuiet(state, { Slide = true, Sprint = true }) and not Actions.staysQuiet(state, { Sprint = true }),
+		names(state.held)
+	)
 	presses, state = play({ { key, situation("Student", "Alive") } })
 	check("pure Student Shift slides", names(state.held) == "{Slide}", names(state.held))
 	presses, state = play({ { key, walking }, { {}, walking } })

@@ -36,7 +36,7 @@ return table.freeze({
 		QuietSpeed = 7, -- studs/s
 		NoiseSpeed = 16, -- studs/s
 		ChaseSpeed = 27, -- studs/s
-		ChaseMemory = 3, -- s
+		ChaseMemory = 3, -- s a chase lasts after the last Student is lost from sight
 	}),
 
 	Movement = table.freeze({
@@ -215,7 +215,6 @@ return table.freeze({
 	}),
 
 	Debug = table.freeze({
-		FreeChaserSprint = true, -- true until chasing exists
 		LookBackTest = false, -- true only in playtest 2, TEMPORARY
 	}),
 })

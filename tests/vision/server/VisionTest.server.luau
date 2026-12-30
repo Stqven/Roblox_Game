@@ -303,6 +303,8 @@ local function angles(chaser: Player, student: Player)
 		kept == "Full" and PlayerState.getVision(chaser) == "Tunnel",
 		`invalid left {kept}, cleared gives {PlayerState.getVision(chaser)}`
 	)
+	-- From here on a sighting must not widen her view, which ChaseService does otherwise.
+	Workspace:SetAttribute("ForceVision", "Tunnel")
 end
 
 -- What each client draws of the cone, against the numbers the server spots with.
@@ -460,7 +462,7 @@ local function walls(chaser: Player, student: Player)
 		try(`AC2 {state} {case[2]} studs`, -65, 40, -65 + (case[2] :: number), 40, EAST, true)
 		try(`AC2 {state} {case[3]} studs`, -65, 40, -65 + (case[3] :: number), 40, EAST, false)
 	end
-	Workspace:SetAttribute("ForceVision", nil)
+	Workspace:SetAttribute("ForceVision", "Tunnel")
 	try("window control", -32, 42, -32, 58, SOUTH, true)
 end
 
@@ -632,7 +634,7 @@ local function cost(chaser: Player, students: { Player })
 		{ { -18, 28 }, { -20, 26 }, { -16, 26 }, { -21, 23 }, { -15, 23 } },
 		false
 	)
-	Workspace:SetAttribute("ForceVision", nil)
+	Workspace:SetAttribute("ForceVision", "Tunnel")
 	task.wait(0.3)
 end
 

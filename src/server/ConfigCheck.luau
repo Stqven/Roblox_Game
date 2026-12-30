@@ -181,7 +181,6 @@ local expected: { [string]: { [string]: string } } = {
 		MaxCallsPerSecond = "number",
 	},
 	Debug = {
-		FreeChaserSprint = "boolean",
 		LookBackTest = "boolean",
 	},
 }

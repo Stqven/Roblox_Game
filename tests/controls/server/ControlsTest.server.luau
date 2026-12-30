@@ -250,20 +250,22 @@ local function sprinting(player: Player)
 
 	become(player, "Chaser", "Alive")
 	local chaserCases: { { any } } = {
-		{ "W", FORWARD, GameConfig.Chaser.ChaseSpeed },
-		{ "S", -FORWARD, GameConfig.Chaser.WalkSpeed },
+		{ "W", FORWARD, GameConfig.Chaser.WalkSpeed, false },
+		{ "W", FORWARD, GameConfig.Chaser.ChaseSpeed, true },
+		{ "S", -FORWARD, GameConfig.Chaser.WalkSpeed, true },
 	}
 	for _, case in chaserCases do
+		(player.Character :: Model):SetAttribute("SpottedChase", case[4])
 		directions[player] = case[2]
 		fire(player, { Sprint = true })
 		-- Backing away is checked straight after running, so it must be at once.
 		task.wait(if case[1] == "W" then BUILD else 0.1)
-		local wanted = if GameConfig.Debug.FreeChaserSprint then case[3] else GameConfig.Chaser.WalkSpeed
-		speedCheck(`AC1 Chaser {case[1]}`, player, wanted)
+		speedCheck(`AC1 Chaser {case[1]}{if case[4] then " in a chase" else ""}`, player, case[3])
 		if case[1] ~= "W" then
 			fire(player, { Sprint = false })
 		end
 	end
+	(player.Character :: Model):SetAttribute("SpottedChase", false)
 	directions[player] = nil
 end
 

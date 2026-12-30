@@ -159,6 +159,8 @@ local function place(player: Player, role: string, x: number, z: number, height:
 	task.wait(0.2)
 	PlayerState.setRole(player, role)
 	local character = player.Character :: Model
+	-- Only a chase lets the Chaser run.
+	character:SetAttribute("SpottedChase", role == "Chaser")
 	local humanoid = character:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart
 	local above = root.Size.Y / 2 + humanoid.HipHeight

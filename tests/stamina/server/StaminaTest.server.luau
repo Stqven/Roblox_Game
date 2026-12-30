@@ -430,19 +430,18 @@ local function edges(player: Player)
 		string.format("starts after %.3f s, %.2f points in the next second", waited, rate)
 	)
 
-	if GameConfig.Debug.FreeChaserSprint then
-		log = run(player, walkThenSprint(4), "Chaser")
-		local from = indexOf(log, 1, holding)
-		local to = from and log[from + 120]
-		local drain = if from and to then (log[from].stamina - to.stamina) / 2 else -1
-		check(
-			"Chaser drain",
-			math.abs(drain - GameConfig.Stamina.ChaserDrain) < 0.3,
-			string.format("%.2f points a second", drain)
-		)
-	else
-		skip("Chaser drain", "no free sprint")
-	end
+	-- Only a chase lets her run.
+	local chaser = player.Character :: Model
+	chaser:SetAttribute("SpottedChase", true)
+	log = run(player, walkThenSprint(4), "Chaser")
+	local from = indexOf(log, 1, holding)
+	local to = from and log[from + 120]
+	local drain = if from and to then (log[from].stamina - to.stamina) / 2 else -1
+	check(
+		"Chaser drain",
+		math.abs(drain - GameConfig.Stamina.ChaserDrain) < 0.3,
+		string.format("%.2f points a second", drain)
+	)
 
 	become(player, "Student", "Alive")
 	local types: { [string]: string } = {
@@ -472,6 +471,7 @@ local function edges(player: Player)
 			string.format("from %.1f, tired %s", before, tostring(tired))
 		)
 	end
+	chaser:SetAttribute("SpottedChase", false)
 end
 
 -- Spends a move's cost on both sides, and returns the server's values around it.
