@@ -90,7 +90,7 @@ local function chaserTop(character: Model): number?
 		return nil
 	end
 	local top = -math.huge
-	for _, part in folder:GetChildren() do
+	for _, part in folder:GetDescendants() do
 		if part:IsA("BasePart") then
 			top = math.max(top, topOf(part))
 		end
