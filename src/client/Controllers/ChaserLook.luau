@@ -40,7 +40,14 @@ local KNEE = Vector3.new(0.42, 1.75, -0.45) -- inside the skirt
 local LOW_HIP = Vector3.new(0.35, 0.75, -0.5) -- the same, lying low
 local ANKLE = Vector3.new(0, 0.12, 0.3) -- from the middle of the shoe
 local REACH_DOWN = 0.12 -- so that the hands are in view while they reach
+-- Down and in to the front of a held Student's shirt, for each stud ahead: in her own view, and on her
+-- model, which has longer arms and higher shoulders.
+local HOLD_DOWN, HOLD_IN, HOLD_NEARER = 0.2, 0.24, 0.45 -- the last is studs her own shoulder comes forward
+local MODEL_HOLD_DOWN, MODEL_HOLD_IN = 0.66, 0.09
+local THROW_TAKES = 0.12 -- s for the throw to take over the arm
+local GRIP = 0.4 -- studs from her wrist to the middle of her palm
 local ARM_OUT = 0.1 -- keeps her arms clear of the dress
+local AVATAR_LEG, AVATAR_HIP = 1.67, 1.8 -- studs from hip to ankle, and HipHeight, of the clips' body
 local STRIDE = 1.4 -- her feet reach further than the avatar's
 local OWN_SHOE_AHEAD = -1.45 -- the shoe tips reach past the hem
 -- Lying low: tipped back round her feet and moved forward, so that she clears Slide.GapHeight.
@@ -107,8 +114,8 @@ local looks: { [Model]: Look } = {}
 local standIns: { [Model]: boolean } = {}
 -- How dark a character's head is, from 0 to 1.
 local dims: { [Model]: number } = {}
--- How far a character is reaching out for a grab, how far in, and with both arms or only the right.
-local reaches: { [Model]: { amount: number, close: number, both: boolean } } = {}
+-- How far a character's right arm is reaching out, how far in, and whether it holds someone.
+local reaches: { [Model]: { amount: number, close: number, holding: boolean } } = {}
 
 local function part(parent: Instance, name: string, size: Vector3, colour: Color3, round: boolean): BasePart
 	local made = Instance.new("Part")
@@ -222,20 +229,31 @@ local function armDirections(character: Model, base: CFrame, side: string): (Vec
 	return upper, fore
 end
 
--- Which way an arm reaches for a grab, in the world, or nil if it doesn't.
-local function reachOf(character: Model, base: CFrame, side: string, down: number): (Vector3?, number)
+-- Which way an arm reaches for a grab or a hold, in the world, or nil if it doesn't. Only the right one
+-- does: she needs no more to hold someone.
+local function reachOf(
+	character: Model,
+	base: CFrame,
+	side: string,
+	down: number,
+	holdDown: number,
+	holdIn: number
+): (Vector3?, number)
 	local reach = reaches[character]
-	if not reach or not (reach.both or side == "Right") then
+	if not reach or side ~= "Right" then
 		return nil, 0
 	end
-	local inward = base.RightVector * (if side == "Left" then 1 else -1) * reach.close * 0.15
-	local ahead = base.LookVector
-	-- In a throw the arms swing round with her chest.
-	local torso = character:FindFirstChild("UpperTorso")
-	if BodyAnimator.acting(character) == "Throw" and torso and torso:IsA("BasePart") then
-		ahead = (torso.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	local amount = reach.amount
+	-- The throw has the whole arm from its clip.
+	local act, elapsed = BodyAnimator.acting(character)
+	if act == "Throw" then
+		amount *= 1 - math.min(elapsed / THROW_TAKES, 1)
+		if amount <= 0 then
+			return nil, 0
+		end
 	end
-	return (ahead - Vector3.yAxis * down + inward).Unit, reach.amount
+	local inward = -base.RightVector * (if reach.holding then holdIn else reach.close * 0.15)
+	return (base.LookVector - Vector3.yAxis * (if reach.holding then holdDown else down) + inward).Unit, amount
 end
 
 -- A frame halfway along a limb, with its Y axis running back up it and its X axis to her right.
@@ -274,8 +292,11 @@ local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, 
 			upper = (-Vector3.yAxis + base.RightVector * limb.side * ARM_OUT / 2).Unit
 			fore = -Vector3.yAxis
 		end
-		local ahead, amount = reachOf(character, base, prefix, REACH_DOWN)
+		local ahead, amount = reachOf(character, base, prefix, REACH_DOWN, HOLD_DOWN, HOLD_IN)
 		if ahead then
+			if reaches[character].holding then
+				shoulder += base.LookVector * HOLD_NEARER * amount
+			end
 			upper = upper:Lerp(ahead, amount).Unit
 			fore = fore:Lerp(ahead, amount).Unit
 		end
@@ -448,6 +469,14 @@ local function poseFigure(
 	end
 
 	pose.lean, pose.turn = turnOf("UpperTorso"), turnOf("Head")
+	local pelvis = character:FindFirstChild("LowerTorso")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if BodyAnimator.acting(character) == "Throw" and pelvis and pelvis:IsA("BasePart") and humanoid then
+		-- Her longer legs take a longer step, and her hips go as much further, so that a planted foot stays.
+		local longer = PrincipalFigure.LEG / (AVATAR_LEG * humanoid.HipHeight / AVATAR_HIP)
+		local moved = base:PointToObjectSpace(pelvis.Position) * Vector3.new(longer, 0, longer)
+		pose.hips = turnOf("LowerTorso") + moved
+	end
 	local map = Workspace:FindFirstChild("Map")
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
@@ -459,7 +488,7 @@ local function poseFigure(
 		limbs[side .. "LowerArm"] = base:VectorToObjectSpace(fore)
 		limbs[side .. "UpperLeg"] = base:VectorToObjectSpace(direction(character, `{side}UpperLeg`, `{side}LowerLeg`))
 		limbs[side .. "LowerLeg"] = base:VectorToObjectSpace(direction(character, `{side}LowerLeg`, `{side}Foot`))
-		local ahead, amount = reachOf(character, base, side, 0.45)
+		local ahead, amount = reachOf(character, base, side, 0.45, MODEL_HOLD_DOWN, MODEL_HOLD_IN)
 		if ahead then
 			pose.reach[side] = { direction = base:VectorToObjectSpace(ahead), amount = amount }
 		end
@@ -530,11 +559,24 @@ local function update(delta: number)
 	end
 end
 
--- Reaches her right arm, or both, forward: amount from 0, as they are, to 1, straight out. close
--- brings a hand in: 0 is straight ahead of its shoulder, 1 is her middle, more is past it and less
--- than 0 is outward.
-function ChaserLook.setReach(character: Model, amount: number, close: number, both: boolean)
-	reaches[character] = if amount > 0 then { amount = math.min(amount, 1), close = close, both = both } else nil
+-- Reaches her right arm forward: amount from 0, as it is, to 1, straight out. close brings the hand in:
+-- 0 is straight ahead of its shoulder, 1 is her middle, more is past it and less than 0 is outward.
+-- holding puts it on the front of a held Student's shirt instead.
+function ChaserLook.setReach(character: Model, amount: number, close: number, holding: boolean)
+	reaches[character] = if amount > 0 then { amount = math.min(amount, 1), close = close, holding = holding } else nil
+end
+
+-- Where the palm of her right hand is on this screen, as last drawn.
+function ChaserLook.palm(character: Model): Vector3?
+	local look = looks[character]
+	if look and look.figure then
+		local figure = look.figure
+		local hand = figure.world[figure.index.RightHand]
+		return if hand then figure.root.CFrame * hand * Vector3.new(0, GRIP, 0) else nil
+	elseif look and look.own then
+		return look.own.limbs[2].hand.Position
+	end
+	return nil
 end
 
 -- Darkens her head on this screen: 0 is as it is, 1 is black.

@@ -88,7 +88,7 @@ end
 
 -- A grab and a throw over a standing body, and a slow walk.
 local function acts()
-	for name, length in { Grab = 0.9, Throw = 0.7 } do
+	for name, length in { Grab = 0.9, Throw = 1.3 } do
 		local state = BodyMotion.new()
 		local input = {
 			velocity = Vector3.zero,
@@ -101,6 +101,7 @@ local function acts()
 		}
 		local before = BodyMotion.step(state, input, STEP)
 		local out, twist, over = 0, 0, false
+		local back, ahead, legs = 0, 0, 0
 		for index = 0, math.ceil(length / STEP) do
 			local elapsed = index * STEP
 			local pose = BodyMotion.step(state, input, STEP)
@@ -113,10 +114,31 @@ local function acts()
 				local arm = chest * pose.turns.RightUpperArm * pose.turns.RightLowerArm
 				out = (-arm.UpVector).Z
 			end
+			if name == "Throw" then
+				back, ahead = math.max(back, pose.hips.Z), math.min(ahead, pose.hips.Z)
+				local _, bend = pose.turns.LeftUpperLeg:ToAxisAngle()
+				legs = math.max(legs, math.deg(math.abs(bend)))
+				if math.abs(elapsed - BodyMotion.THROW_RELEASE) < STEP / 2 then
+					local arm = pose.turns.LowerTorso * chest * pose.turns.RightUpperArm * pose.turns.RightLowerArm
+					out = (-arm.UpVector).Y
+				end
+			end
 			before = pose
 		end
 		check(`a {name} winds the chest`, twist > 20, string.format("%.0f degrees", twist))
 		check(`a {name} ends`, over and before ~= nil, `{over}`)
+		if name == "Throw" then
+			check(
+				"a throw uses the legs and hips",
+				back > 0.25 and ahead < -0.5 and legs > 40,
+				string.format("hips %.2f back and %.2f ahead, thigh %.0f degrees", back, -ahead, legs)
+			)
+			check("a throw lets go over the shoulder", out > 0.2, string.format("arm %.2f up", out))
+			local still = BodyMotion.step(state, input, STEP)
+			local hips = still.hips
+			BodyMotion.act(still, name, BodyMotion.THROW_RELEASE, 0)
+			check("with no room there is no step", still.hips == hips, tostring(still.hips))
+		end
 		if name == "Grab" then
 			check("the arm is out when the grab counts", out < -0.85, string.format("%.2f of the way ahead", -out))
 		end
@@ -130,6 +152,19 @@ local function acts()
 		"on her own screen the arm is out as the grab counts, not before",
 		early == 0 and before < 1 and counts == 1,
 		string.format("0.1 s before %.2f, a step before %.2f, then %.2f", early, before, counts)
+	)
+	local least, most = 0, 0
+	for elapsed = 0, 1.4, STEP do
+		local move, roll = SprintFeel.throw(elapsed)
+		least, most = math.min(least, move.Y), math.max(most, math.deg(math.abs(roll)))
+	end
+	SprintFeel.setReducedMotion(true)
+	local calm, level = SprintFeel.throw(0.6)
+	SprintFeel.setReducedMotion(false)
+	check(
+		"her view follows her throw, and not with reduced motion",
+		least < -0.3 and least > -0.6 and most < 4 and calm == Vector2.zero and level == 0,
+		string.format("%.2f studs, %.1f degrees", least, most)
 	)
 	local state, phases = BodyMotion.new(), 0
 	for index = 1, 180 do

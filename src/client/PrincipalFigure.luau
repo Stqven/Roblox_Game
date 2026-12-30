@@ -13,6 +13,8 @@ PrincipalFigure.LOOP = RUN_SPEED * Frames.seconds -- studs that one loop covers
 
 local DOWN = -Vector3.yAxis
 local ANKLE = 0.35 -- studs above the floor
+local LUNGE = 1.3 -- studs her hips may sink in a throw
+PrincipalFigure.LEG = 3.25 -- studs, from her hip to her ankle
 local LEG_ROOM = 0.42 -- from the middle of her leg to the cloth
 -- How far to its side a leg pushes the cloth: fully, and then less and less.
 local LEG_WIDE, LEG_FADE = 0.55, 0.7
@@ -29,6 +31,7 @@ export type Pose = {
 	low: boolean,
 	lean: CFrame, -- the avatar's chest
 	turn: CFrame, -- the avatar's head
+	hips: CFrame?, -- how far her hips turn and move, for a throw
 	limbs: { [string]: Vector3 }, -- by bone, the way the avatar's limb points
 	reach: { [string]: { direction: Vector3, amount: number } }, -- by side
 	tuck: { [string]: number }, -- by side, from 0 to 1
@@ -162,7 +165,9 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 	end
 
 	-- As the avatar moves.
-	turns[index.UpperTorso] = pose.lean
+	local hips = pose.hips or CFrame.identity
+	turns[index.Root] = hips
+	turns[index.UpperTorso] = hips.Rotation:Inverse() * pose.lean
 	turns[index.Head] = pose.lean:Inverse() * pose.turn
 	placeAll()
 	local lowest = math.huge
@@ -181,8 +186,8 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 		lowest = math.min(lowest, height)
 	end
 	-- Her legs are longer than the avatar's, so she is lowered or raised until a foot is on the floor.
-	local settle = math.clamp(ANKLE - lowest, -0.6, 0.6)
-	turns[index.Root] = CFrame.new(0, settle, 0)
+	local settle = math.clamp(ANKLE - lowest, if pose.hips then -LUNGE else -0.6, 0.6)
+	turns[index.Root] = CFrame.new(0, settle, 0) * hips
 	placeAll()
 	for _, side in { "Left", "Right" } do
 		local foot = side .. "Foot"
@@ -202,7 +207,8 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 
 	-- The skirt keeps clear of her legs. The run has its own.
 	if pose.run < 1 then
-		for column, out in figure.skirt do
+		for column, rested in figure.skirt do
+			local out = hips.Rotation * rested
 			local across = Vector3.new(-out.Z, 0, out.X)
 			for _, half in { { "A", "LowerLeg" }, { "B", "Foot" } } do
 				local name = `Skirt{column - 1}{half[1]}`
@@ -214,7 +220,7 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 				for _, side in { "Left", "Right" } do
 					local joint = world[index[side .. half[2]]].Position
 					local offset = joint - top.Position
-					local aside = math.max(0, math.abs(joint:Dot(across)) - LEG_WIDE) / LEG_FADE
+					local aside = math.max(0, math.abs((joint - hips.Position):Dot(across)) - LEG_WIDE) / LEG_FADE
 					local needed = math.atan2(offset:Dot(out) + LEG_ROOM, math.max(-offset.Y, 0.3))
 					if needed > angle then
 						wanted = math.max(wanted, angle + (needed - angle) * math.exp(-aside * aside))

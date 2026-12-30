@@ -186,23 +186,22 @@ def chaser_reel(fps):
     upper = [p for p in PARTS if "Arm" in p or "Hand" in p or p in ("UpperTorso", "Head")]
     poses, reel = [], []
     phase, clock, travelled = 0.0, 0.0, 0.0
-    while clock < 5.6:
+    while clock < 6.2:
         speed = 7 * clips.ease((3.9 - clock) / 0.4)
         phase = (phase + speed / fps / clips.WALK["loop"]) % 1
         travelled += speed / fps
         pose = blend(clips.idle(clock / 4 % 1)[0], clips.gait(clips.WALK, phase)[0], clips.ease(speed / 4))
-        for make, start, length in ((clips.grab, 1.8, 0.9), (clips.throw, 4.4, 0.7)):
-            t = clock - start
-            if t < -0.5 or t >= length:
-                continue
-            # She holds someone at arm's length before the throw.
-            if t < 0 and make is clips.grab:
-                continue
-            share = min(clips.ease((t + (0.5 if make is clips.throw else 0)) / 0.05), clips.ease((length - t) / 0.25))
-            if make is clips.throw and t < 0:
-                share = clips.ease((t + 0.5) / 0.3)
-            over, _ = make(max(t, 0) / length)
-            pose = blend(pose, over, share, upper)
+        t = clock - 1.8
+        if 0 <= t < 0.9:
+            pose = blend(pose, clips.grab(t / 0.9)[0], min(clips.ease(t / 0.05), clips.ease((0.9 - t) / 0.25)), upper)
+        # She holds someone in one hand before the throw.
+        t = clock - 4.6
+        if -0.5 <= t < 0:
+            pose = blend(pose, clips.throw(0)[0], clips.ease((t + 0.5) / 0.3), ["RightUpperArm", "RightLowerArm", "RightHand"])
+        elif 0 <= t < 1.3:
+            start = blend(pose, clips.throw(0)[0], 1, ["RightUpperArm", "RightLowerArm", "RightHand"])
+            share = min(clips.ease(t / 0.1), clips.ease((1.3 - t) / 0.25))
+            pose = blend(start if t < 0.1 else pose, clips.throw(t / 1.3)[0], share)
         poses.append(pose)
         reel.append(travelled)
         clock += 1 / fps

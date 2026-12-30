@@ -95,11 +95,11 @@ local function play(player: Player, record: Watched, effect: Effect)
 end
 
 -- Where the reaching arm is now: how far out and how far in. nil once the swing is over. A grab reaches
--- with one arm, and one that lands closes both on the Student.
+-- with one arm, and one that lands closes its hand on the Student.
 function GrabEffects.armPose(swing: Swinging, now: number): (number?, number)
 	local outcome = swing.outcome
 	if outcome == "Hit" then
-		-- The arms stay closed, then let down.
+		-- The arm stays out, then lets down.
 		local since = now - swing.outcomeAt
 		return if since < 1 then math.min(1, (1 - since) * 5) else nil, 1
 	elseif outcome == "Miss" then
@@ -194,7 +194,7 @@ local function update(player: Player, now: number)
 
 	local swing = record.swing
 	if swing and swing.outcome == "Hit" and type(player:GetAttribute("HoldUntil")) == "number" then
-		-- Her arms stay out for as long as she holds the Student.
+		-- Her arm stays out for as long as she holds the Student.
 		swing.outcomeAt = now - ARMS_DROP_AFTER
 	end
 	if swing and character then

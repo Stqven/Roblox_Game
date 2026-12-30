@@ -216,7 +216,7 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 		state.landFor += delta
 	end
 
-	-- Held: hanging from her hands.
+	-- Held: hanging from her hand.
 	if input.held then
 		pose = BodyMotion.sample("Fall", state.clock / clips.Fall.length / 1.5)
 	end
@@ -239,6 +239,16 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 end
 
 local ACT_IN, ACT_OUT = 0.05, 0.25 -- s
+BodyMotion.THROW_RELEASE = 0.55 -- s into the throw, where the hand lets go. See tools/body/clips.py
+local LOWER = {
+	"LowerTorso",
+	"LeftUpperLeg",
+	"LeftLowerLeg",
+	"LeftFoot",
+	"RightUpperLeg",
+	"RightLowerLeg",
+	"RightFoot",
+}
 local UPPER = {
 	"UpperTorso",
 	"Head",
@@ -250,9 +260,10 @@ local UPPER = {
 	"RightHand",
 }
 
--- Puts a grab or a throw, this many seconds in, over the chest and arms of a pose. The legs carry on.
--- Returns false once it is over.
-function BodyMotion.act(pose: Pose, name: string, elapsed: number): boolean
+-- Puts a grab or a throw, this many seconds in, over a pose. A grab takes the chest and arms, and the
+-- legs carry on. A throw takes the whole body. stride, from 0 to 1, is how much of its step there is
+-- room for. Returns false once it is over.
+function BodyMotion.act(pose: Pose, name: string, elapsed: number, stride: number?): boolean
 	local length = clips[name].length
 	if elapsed < 0 or elapsed >= length then
 		return false
@@ -261,6 +272,13 @@ function BodyMotion.act(pose: Pose, name: string, elapsed: number): boolean
 	local share = math.min(smooth(elapsed / ACT_IN), smooth((length - elapsed) / ACT_OUT))
 	for _, part in UPPER do
 		pose.turns[part] = pose.turns[part]:Lerp(over.turns[part], share)
+	end
+	if name == "Throw" then
+		local step = share * (stride or 1)
+		for _, part in LOWER do
+			pose.turns[part] = pose.turns[part]:Lerp(over.turns[part], step)
+		end
+		pose.hips = pose.hips:Lerp(over.hips, step)
 	end
 	return true
 end

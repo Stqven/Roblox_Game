@@ -274,7 +274,7 @@ def land(t):
 
 
 def upper(chest, right, left):
-    """A standing body with only its chest and arms posed, for moves that go on top of the steps."""
+    """A standing body with only its chest and arms posed, for a move that goes on top of the steps."""
     pose = Pose()
     pose.set("UpperTorso", turn(chest[0], chest[1]))
     pose.set("Head", turn(chest[0] * 0.2, chest[1] * 0.25))
@@ -309,15 +309,63 @@ def grab(t):
     ], t * 0.9))
 
 
+def flow(keys, s):
+    """Like through, but it only slows down where a value turns back, so that one key runs into the next."""
+    times = [t for t, _ in keys]
+    rows = [[v for group in values for v in group] for _, values in keys]
+    n = next((k for k in range(len(keys) - 1) if s <= times[k + 1]), len(keys) - 2)
+
+    def slope(k, c):
+        if k in (0, len(keys) - 1):
+            return 0
+        a = (rows[k][c] - rows[k - 1][c]) / (times[k] - times[k - 1])
+        b = (rows[k + 1][c] - rows[k][c]) / (times[k + 1] - times[k])
+        return 0 if a * b <= 0 else 2 * a * b / (a + b)
+
+    h = times[n + 1] - times[n]
+    u = min(max((s - times[n]) / h, 0), 1)
+    flat = [
+        (2 * u**3 - 3 * u**2 + 1) * rows[n][c] + (u**3 - 2 * u**2 + u) * h * slope(n, c)
+        + (3 * u**2 - 2 * u**3) * rows[n + 1][c] + (u**3 - u**2) * h * slope(n + 1, c) for c in range(len(rows[0]))
+    ]
+    out = []
+    for group in keys[0][1]:
+        out.append(tuple(flat[:len(group)]))
+        flat = flat[len(group):]
+    return out
+
+
+# Chest, head, pelvis, hips, right arm, left arm, right ankle and foot, left ankle and foot.
+THROW = [
+    # Someone held out in one hand.
+    (0, [(-4, 4), (0, 0), (0, 0), (0, -0.06, 0), (72, -4, 8, 0), (4, 8, 20, 6), (0.52, SOLE, 0, 0), (-0.52, SOLE, 0, 0)]),
+    # Drawn back: shoulders side on, weight on the bent back leg, the left arm out ahead, the front foot coming up.
+    (0.32, [(15, -58), (2, -8), (6, -34), (0.1, -0.34, 0.36), (8, 98, 14, 0), (18, 82, 12, 0), (0.55, SOLE, 0.62, 0), (-0.46, 0.8, -0.62, 6)]),
+    # The front foot plants and the hips go first. The chest and the arm are still behind, bent like a bow.
+    (0.45, [(17, -34), (0, -6), (4, 8), (0.02, -0.34, -0.2), (52, 100, 50, 0), (6, 60, 50, 10), (0.55, 0.78, 0.6, -24), (-0.42, SOLE, -1.12, 0)]),
+    # Let go, over the braced front leg.
+    (0.55, [(-14, 16), (-2, 4), (-6, 20), (-0.04, -0.3, -0.5), (128, 26, 10, 0), (-18, 26, 84, 20), (0.5, 0.96, 0.5, -44), (-0.42, SOLE, -1.12, 0)]),
+    # Through: folded over the front leg, the arm across the body, the back leg swinging up behind.
+    (0.74, [(-44, 42), (-14, 10), (-20, 26), (-0.08, -0.42, -0.66), (52, -14, 16, 16), (-44, 24, 70, 10), (0.44, 1.1, 0.5, -58), (-0.42, SOLE, -1.12, 0)]),
+    (0.95, [(-30, 24), (-8, 5), (-12, 12), (-0.02, -0.36, -0.5), (24, 0, 24, 12), (-16, 16, 46, 8), (0.5, 0.78, -0.1, -8), (-0.44, SOLE, -1.12, 0)]),
+    (1.12, [(-13, 8), (-3, 2), (-5, 4), (0, -0.2, -0.24), (8, 5, 22, 8), (-2, 9, 26, 6), (0.52, SOLE, 0, 0), (-0.48, 0.74, -0.55, -8)]),
+    (1.3, [(-2, 0), (0, 0), (0, 0), (0, -0.05, 0), (2, 7, 18, 6), (2, 7, 18, 6), (0.52, SOLE, 0, 0), (-0.52, SOLE, 0, 0)]),
+]
+
+
 def throw(t):
-    """0.7 s. Both arms swing back round to the left for 0.2 s, whip across for 0.08 s and follow through."""
-    return upper(*through([
-        (0, [(-4, 0), (78, 4, 12, 0), (78, 4, 12, 0)]),
-        (0.2, [(9, 40), (66, -6, 34, 10), (58, 16, 40, 4)]),
-        (0.28, [(-20, -16), (96, 8, 4, 0), (96, 8, 4, 0)]),
-        (0.42, [(-26, -28), (74, 6, 10, 0), (78, 6, 10, 0)]),
-        (0.7, REST),
-    ], t * 0.7))
+    """1.3 s, with the whole body and one arm, as a javelin is thrown. It lets go after 0.55 s."""
+    chest, head, pelvis, hips, right, left, right_foot, left_foot = flow(THROW, t * 1.3)
+    pose = Pose()
+    pose.hips = Vector(hips)
+    pose.set("LowerTorso", turn(*pelvis))
+    pose.set("UpperTorso", turn(*chest))
+    pose.set("Head", turn(*head))
+    pose.leg("Right", Vector(right_foot[:3]), right_foot[3], 8 - pelvis[1] * 0.6)
+    pose.leg("Left", Vector(left_foot[:3]), left_foot[3], 8 + pelvis[1] * 0.3)
+    pose.arm("Right", *right)
+    pose.arm("Left", *left)
+    return pose, 0
 
 
 def idle(t):
@@ -347,7 +395,7 @@ CLIPS = {
     "Fall": (fall, 24, 1.6, True),
     "Land": (land, 12, 0.3, False),
     "Grab": (grab, 46, 0.9, False),
-    "Throw": (throw, 36, 0.7, False),
+    "Throw": (throw, 79, 1.3, False),
 }
 
 
