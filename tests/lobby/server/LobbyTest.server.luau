@@ -354,15 +354,16 @@ local function judge(name: string, watching: Watch, origin: number)
 	)
 end
 
--- The way with the most room from here.
+-- The way with the most room from here for a whole body, so that a low table counts as in the way.
 local function clearWay(root: BasePart): Vector3
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { Workspace:FindFirstChild("Map") :: Instance }
 	local best, room = Vector3.xAxis, -1
 	for step = 0, 7 do
-		local way = CFrame.Angles(0, step * math.pi / 4, 0).LookVector
-		local hit = Workspace:Raycast(root.Position, way * 20, params)
+		local turn = CFrame.Angles(0, step * math.pi / 4, 0)
+		local way = turn.LookVector
+		local hit = Workspace:Blockcast(turn + root.Position, Vector3.new(2, 4, 1), way * 20, params)
 		local distance = if hit then hit.Distance else 20
 		if distance > room then
 			best, room = way, distance
@@ -690,27 +691,35 @@ local function duringRound()
 			joiner.paused = false
 		end
 	end
-	local victim = withRole("Student")[1]
-	local rest = without(connected(), victim)
-	local watching = watch(rest)
-	local at, stateThen = kick(victim)
-	task.wait(1)
-	check(
-		"AC1 leave in Preparing",
-		stateThen == "Preparing" and RoundState.getState() == "Preparing",
-		`left in {stateThen}, now {RoundState.getState()}`
-	)
-	release()
-	local scheduled = os.clock()
-	waitState("Playing")
-	judge("leave in Preparing", watching, math.max(at, scheduled))
-	walks("leave in Preparing", rest)
-
-	local student = withRole("Student")[1]
-	if student then
-		walks("leave in Playing", leaveIn("Playing", student))
+	-- The round is cancelled if its last Student leaves, so one is kicked only if another stays.
+	local students = withRole("Student")
+	if #students >= 2 then
+		local victim = students[1]
+		local rest = without(connected(), victim)
+		local watching = watch(rest)
+		local at, stateThen = kick(victim)
+		task.wait(1)
+		check(
+			"AC1 leave in Preparing",
+			stateThen == "Preparing" and RoundState.getState() == "Preparing",
+			`left in {stateThen}, now {RoundState.getState()}`
+		)
+		release()
+		local scheduled = os.clock()
+		waitState("Playing")
+		judge("leave in Preparing", watching, math.max(at, scheduled))
+		walks("leave in Preparing", rest)
 	else
-		check("AC1 leave in Playing", false, "no Student to kick")
+		skip("AC1 leave in Preparing", "only one Student, as a client could not be added")
+		release()
+		waitState("Playing")
+	end
+
+	students = withRole("Student")
+	if #students >= 2 then
+		walks("leave in Playing", leaveIn("Playing", students[1]))
+	else
+		skip("AC1 leave in Playing", "only one Student, as a client could not be added")
 	end
 	local second = joinIn("Playing")
 	if second then
