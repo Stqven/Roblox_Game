@@ -14,9 +14,13 @@ local STILL, MOVING = 0.5, 6 -- studs a second, from standing to steps
 local SMALLEST_STEP = 0.55 -- the share of a jog's step at the slowest walk
 local SMOOTH = 0.07 -- s, for the speed and the way she moves
 local SLIDE_IN, SLIDE_OUT = 0.13, 0.16 -- s
+local SLIDE_DUCK = 0.03 -- s, the way down with something low overhead
+local DUCKED = 0.25 -- s into the slide clip, where the body is all the way down
 local AIR_IN, AIR_OUT = 0.1, 0.1 -- s
 local REAL_JUMP = 0.2 -- s in the air. A shorter one is a kerb and has no landing
 local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
+-- In your own view the arms pump lower and further ahead, or the hands would fill the screen.
+local OWN_UPPER, OWN_ELBOW = CFrame.Angles(math.rad(-30), 0, 0), CFrame.Angles(math.rad(-52), 0, 0)
 local MOST_TURN = math.rad(65)
 local TURN_RATE = math.rad(600) -- a second, for the hips
 
@@ -24,9 +28,11 @@ export type Pose = { hips: Vector3, turns: { [string]: CFrame } }
 export type Input = {
 	velocity: Vector3, -- in the body's own space
 	low: boolean,
+	tight: boolean, -- something overhead or just ahead is too low to stand under
 	slideTurn: number, -- radians from the way the body faces to the way it slides
 	grounded: boolean,
 	held: boolean,
+	own: boolean, -- the body of the player at this screen
 }
 export type State = {
 	clock: number,
@@ -126,7 +132,7 @@ function BodyMotion.new(): State
 end
 
 -- Steps on the floor, from standing still to a sprint, in any direction.
-local function steps(state: State, delta: number): Pose
+local function steps(state: State, own: boolean, delta: number): Pose
 	local flat = Vector3.new(state.velocity.X, 0, state.velocity.Z)
 	local speed = flat.Magnitude
 	local moving = smooth((speed - STILL) / (MOVING - STILL))
@@ -153,6 +159,12 @@ local function steps(state: State, delta: number): Pose
 		return idle
 	end
 	local pose = mix(BodyMotion.sample("Jog", state.phase), BodyMotion.sample("Sprint", state.phase), fast)
+	if own then
+		for _, side in { "Left", "Right" } do
+			pose.turns[side .. "UpperArm"] *= OWN_UPPER
+			pose.turns[side .. "LowerArm"] *= OWN_ELBOW
+		end
+	end
 	pose = mix(idle, pose, moving * (0.35 + 0.65 * (size - SMALLEST_STEP) / (1 - SMALLEST_STEP)))
 	if turn ~= 0 then
 		local turned = CFrame.Angles(0, turn, 0)
@@ -167,7 +179,7 @@ end
 function BodyMotion.step(state: State, input: Input, delta: number): Pose
 	state.clock += delta
 	state.velocity = state.velocity:Lerp(input.velocity, 1 - math.exp(-delta / SMOOTH))
-	local pose = steps(state, delta)
+	local pose = steps(state, input.own, delta)
 
 	-- In the air.
 	local flying = not input.grounded and not input.low and not input.held
@@ -208,7 +220,11 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 	if input.low then
 		state.slideFor = if state.slide == 0 then 0 else state.slideFor + delta
 	end
-	state.slide = approach(state.slide, if input.low then 1 else 0, delta / (if input.low then SLIDE_IN else SLIDE_OUT))
+	local down = if input.tight then SLIDE_DUCK else SLIDE_IN
+	if input.low and input.tight then
+		state.slideFor = math.max(state.slideFor, DUCKED)
+	end
+	state.slide = approach(state.slide, if input.low then 1 else 0, delta / (if input.low then down else SLIDE_OUT))
 	if state.slide > 0 then
 		local low = BodyMotion.sample("Slide", state.slideFor / clips.Slide.length)
 		low.turns.LowerTorso = CFrame.Angles(0, input.slideTurn, 0) * low.turns.LowerTorso

@@ -204,7 +204,7 @@ def film(folder):
     camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
     scene.collection.objects.link(camera)
     scene.camera = camera
-    camera.data.lens = 42
+    camera.data.lens = 34
     camera.location = (-11.5, -4.2, 3.4)
     look = Vector((0, 0, 2.3)) - camera.location
     camera.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()

@@ -339,7 +339,7 @@ local function ac1And2(player: Player)
 						if sample.low and sample.chaserTop then
 							chaserHighest = math.max(chaserHighest, sample.chaserTop)
 						end
-						if sample.low and sample.top and role == "Student" then
+						if sample.down and sample.top and role == "Student" then
 							studentHighest = math.max(studentHighest, sample.top)
 						end
 					end

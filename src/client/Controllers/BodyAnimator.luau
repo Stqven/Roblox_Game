@@ -1,6 +1,7 @@
 -- Moves every player's body with our own clips, instead of Roblox's standard ones. Each screen works it
 -- out by itself from where the bodies are. Only joint transforms are written, which neither move nor
 -- collide anything, so it can't affect movement, prediction, or what the server checks.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -28,6 +29,8 @@ local JOINTS: { [string]: string } = {
 	RightFoot = "RightAnkle",
 }
 local HIP_HEIGHT = 1.8 -- studs, of the body the clips were made on
+local BODY_HEIGHT = 5.6 -- studs, standing
+local TIGHT_AHEAD = { 0, 0.05, 0.1, 0.15, 0.2 } -- s of travel to look for a low gap
 local OFF_FLOOR = 0.6 -- studs under the feet that count as in the air
 local MOVED = 90 -- studs a second. Faster than this it was placed there
 
@@ -78,6 +81,26 @@ local function isGrounded(character: Model, humanoid: Humanoid, root: BasePart):
 	return Workspace:Raycast(root.Position, Vector3.new(0, -down, 0), params) ~= nil
 end
 
+-- Whether a standing body would meet the map here, or a moment further on.
+local function isTight(humanoid: Humanoid, root: BasePart, velocity: Vector3): boolean
+	local map = Workspace:FindFirstChild("Map")
+	if not map then
+		return false
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { map }
+	local middle = LowBody.middle(humanoid, root)
+	local up = Vector3.new(0, LowBody.floorHeight(humanoid, root) + BODY_HEIGHT - middle.Y, 0)
+	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+	for _, ahead in TIGHT_AHEAD do
+		if Workspace:Raycast(middle + flat * ahead, up, params) then
+			return true
+		end
+	end
+	return false
+end
+
 local function slideTurn(character: Model, root: BasePart): number
 	local yaw = character:GetAttribute("SlideYaw")
 	if type(yaw) ~= "number" or character:GetAttribute("Sliding") ~= true then
@@ -114,12 +137,15 @@ local function update(player: Player)
 			velocity = Vector3.zero
 		end
 		body.at, body.time = root.Position, now
+		local low = LowBody.isLow(character)
 		body.pose = BodyMotion.step(body.state, {
 			velocity = root.CFrame:VectorToObjectSpace(velocity),
-			low = LowBody.isLow(character),
+			low = low,
+			tight = low and isTight(humanoid, root, velocity),
 			slideTurn = slideTurn(character, root),
 			grounded = isGrounded(character, humanoid, root),
 			held = player:GetAttribute("Status") == "Grabbed",
+			own = player == Players.LocalPlayer,
 		}, math.max(delta, 0))
 	end
 	local pose = body.pose :: BodyMotion.Pose

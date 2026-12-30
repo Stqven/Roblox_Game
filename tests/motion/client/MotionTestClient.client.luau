@@ -52,9 +52,11 @@ local function story()
 			local pose = BodyMotion.step(state, {
 				velocity = part.from:Lerp(part.to, index / count),
 				low = part.low == true,
+				tight = false,
 				slideTurn = 0,
 				grounded = not part.air,
 				held = false,
+				own = false,
 			}, STEP)
 			if last then
 				for name, turn in pose.turns do
