@@ -1,13 +1,15 @@
 -- TEMPORARY look for the Chaser until the real model replaces it: a tall figure in a long black
 -- dress, drawn on each client over her hidden avatar and following its animated R15 joints. The
 -- parts are anchored and touch nothing, so they can't affect movement or prediction. Her hit shape
--- and eye height stay the same as everyone's. While her body lies low the figure leans back.
+-- and eye height stay the same as everyone's. While her body lies low the figure leans back, and in a
+-- wall run her wall-side hand is on the wall.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local WallRunState = require(ReplicatedStorage.Shared.Movement.WallRunState)
 local ViewController = require(script.Parent.ViewController)
 
 local ChaserLook = {}
@@ -23,6 +25,8 @@ local WAIST = 4.85 -- above this the dress leans with her torso
 local SHOULDER_SIDE, SHOULDER_HEIGHT = 0.55, 5.8
 local ARM_LENGTH = 1.85 -- each of the upper arm and forearm
 local ARM_OUT = 0.3 -- keeps her arms clear of the dress
+local HAND_LENGTH = 0.8
+local WALL_DROP = 0.2 -- how far down her arm points in a wall run
 local NECK_HEIGHT = 6.25
 local HEAD_UP = 0.7 -- head centre above the neck
 local STRIDE = 1.4 -- her feet reach further than the avatar's
@@ -190,6 +194,17 @@ local function along(from: Vector3, to: Vector3, facing: Vector3): CFrame
 	return CFrame.fromMatrix((from + to) / 2, right.Unit, up)
 end
 
+-- The way a straight arm points from the shoulder, so that the tip of the hand ends on the wall,
+-- ahead.
+local function ontoWall(shoulder: Vector3, wall: WallRunState.Contact, ahead: Vector3): Vector3
+	local length = ARM_LENGTH * 2 + HAND_LENGTH
+	local gap = (shoulder - wall.position):Dot(wall.normal)
+	local towards = math.clamp(gap / length, -0.9, 0.9)
+	local flat = (ahead - wall.normal * ahead:Dot(wall.normal)) * Vector3.new(1, 0, 1)
+	local forward = math.sqrt(math.max(0, 1 - towards * towards - WALL_DROP * WALL_DROP))
+	return (flat.Unit * forward - wall.normal * towards - Vector3.yAxis * WALL_DROP).Unit
+end
+
 local function pose(character: Model, look: Look, own: boolean)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -244,6 +259,8 @@ local function pose(character: Model, look: Look, own: boolean)
 	place(look.neck, CFrame.new(neck) * turn * CFrame.new(0, 0.1, 0), true)
 
 	local reach = reaches[character]
+	local wall = if low then nil else WallRunState.contact(character, root)
+	local wallSide = if wall and wall.normal:Dot(base.RightVector) < 0 then 1 else -1
 	for _, limb in look.limbs do
 		local prefix = limb.prefix
 		local out = base.RightVector * limb.side * ARM_OUT
@@ -255,6 +272,13 @@ local function pose(character: Model, look: Look, own: boolean)
 			upper = (-Vector3.yAxis + out / 2).Unit
 			fore = -Vector3.yAxis
 		end
+		if wall and limb.side == wallSide then
+			local yaw = (character:GetAttribute("WallRunYaw") or 0) :: any
+			local ahead = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+			upper = ontoWall(shoulder, wall, ahead)
+			fore = upper
+		end
+		-- A grab's reach comes before the wall.
 		if reach and (reach.both or limb.side == 1) then
 			local inward = base.RightVector * -limb.side * reach.close * 0.15
 			local ahead = (base.LookVector - Vector3.yAxis * 0.45 + inward).Unit
@@ -265,7 +289,7 @@ local function pose(character: Model, look: Look, own: boolean)
 		local wrist = elbow + fore * ARM_LENGTH
 		place(limb.upper, along(shoulder, elbow, base.LookVector), true)
 		place(limb.fore, along(elbow, wrist, base.LookVector), false)
-		place(limb.hand, along(wrist, wrist + fore * 0.8, base.LookVector), false)
+		place(limb.hand, along(wrist, wrist + fore * HAND_LENGTH, base.LookVector), false)
 
 		local foot = character:FindFirstChild(`{prefix}Foot`)
 		local at = Vector3.new(limb.side * 0.5, 0, 0)
