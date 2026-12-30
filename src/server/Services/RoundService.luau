@@ -12,6 +12,9 @@
 --
 -- checkRound decides who has won. Whatever may decide it calls that, and endRound stores the one
 -- result of the round.
+--
+-- A system that holds something for a player calls onLeave, so that it is put right before a winner
+-- is decided without them.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -29,6 +32,7 @@ local CLEANUP_LIMIT = 2 -- s
 type Callback = (roundId: number) -> ()
 type System = { name: string, start: Callback, cleanup: Callback, holdsPlaying: boolean }
 type Running = { system: System, thread: thread }
+type LeaveStep = { name: string, run: (player: Player) -> () }
 
 -- By reason. Nobody wins for any other.
 local WINNERS: { [string]: string } = {
@@ -39,6 +43,9 @@ local WINNERS: { [string]: string } = {
 
 local systems: { System } = {}
 local beforePlaying: ((roundId: number, last: boolean) -> boolean)? = nil
+local leaveSteps: { LeaveStep } = {}
+-- Everyone here who has not left. A leaver is out of it before their Player is gone.
+local known: { [Player]: boolean } = {}
 -- This round so far. A side that never existed can't be lost.
 local hadStudents = false
 local chaser: Player? = nil -- the last one seen still in
@@ -71,7 +78,7 @@ end
 local function presentPlayers(): { Player }
 	local present = {}
 	for _, player in Players:GetPlayers() do
-		if player.Presence == Enum.PlayerPresence.Connected then
+		if known[player] and player.Presence == Enum.PlayerPresence.Connected then
 			table.insert(present, player)
 		end
 	end
@@ -102,7 +109,21 @@ end
 
 -- Left, or died or reset. A change of role alone is not a loss.
 local function chaserLost(): boolean
-	return chaser ~= nil and (chaser.Parent ~= Players or PlayerState.getStatus(chaser) == "Spectating")
+	return chaser ~= nil and (not known[chaser] or PlayerState.getStatus(chaser) == "Spectating")
+end
+
+-- Runs the leave steps for a player who has left, once. It must never yield.
+local function settle(player: Player)
+	if not known[player] then
+		return
+	end
+	known[player] = nil
+	for _, step in leaveSteps do
+		local ok, err = xpcall(step.run :: (Player) -> ...any, debug.traceback, player)
+		if not ok then
+			warn(`Leave step {step.name} failed: {err}`)
+		end
+	end
 end
 
 local function enter(state: string, seconds: number)
@@ -149,6 +170,12 @@ end
 -- Ends the round if it is decided. Called after whatever may decide it, and on each frame of Playing
 -- for what nothing announces. The first match below wins. It must never yield.
 function RoundService.checkRound(roundId: number)
+	-- A player can be gone before PlayerRemoving is heard.
+	for player in known do
+		if player.Parent ~= Players then
+			settle(player)
+		end
+	end
 	if RoundState.getState() ~= "Playing" or roundId == 0 or roundId ~= RoundState.getId() then
 		return
 	end
@@ -181,6 +208,12 @@ function RoundService.catchStudent(roundId: number, student: Player): boolean
 	caught += 1
 	RoundService.checkRound(roundId)
 	return true
+end
+
+-- Steps run in the order they were added, once for each player who leaves, in any state. A step must
+-- not yield, and an error in one doesn't stop the rest.
+function RoundService.onLeave(name: string, step: (player: Player) -> ())
+	table.insert(leaveSteps, { name = name, run = step })
 end
 
 -- A system registered during a round joins from the next one.
@@ -307,7 +340,14 @@ local function run()
 end
 
 function RoundService.start()
-	Players.PlayerRemoving:Connect(function()
+	Players.PlayerAdded:Connect(function(player)
+		known[player] = true
+	end)
+	for _, player in Players:GetPlayers() do
+		known[player] = true
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		settle(player)
 		RoundService.checkRound(RoundState.getId())
 	end)
 	task.spawn(run)

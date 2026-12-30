@@ -158,14 +158,16 @@ local function clock(endTime: number): string
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
 end
 
-local function statusText(round: Instance, state: string): string
+-- The line that says where the round is. The lobby sign shows the same words, except in Playing, for
+-- which it passes its own.
+function HudController.statusText(round: Instance, state: string, playing: string?): string
 	local time = clock((round:GetAttribute("EndTime") or 0) :: number)
 	if state == "Intermission" then
 		return fill(HudText.Intermission, "time", time)
 	elseif state == "Preparing" then
 		return fill(HudText.Preparing, "time", time)
 	elseif state == "Playing" then
-		return fill(HudText.Playing, "time", time)
+		return fill(playing or HudText.Playing, "time", time)
 	elseif state == "Results" then
 		return HudText.Results
 	end
@@ -305,7 +307,7 @@ local function run()
 		drawStamina(player.Character, Actions.allowed((role or "None") :: any, (playerStatus or "Lobby") :: any))
 		drawSlide(player.Character)
 
-		setStatus(statusText(round, state))
+		setStatus(HudController.statusText(round, state))
 		setRole(roleText(role, playerStatus, state))
 		local left = (round:GetAttribute("StudentsLeft") or 0) :: number
 		setStudentsLeft(if chasing and state == "Playing" then fill(HudText.StudentsLeft, "count", left) else "")

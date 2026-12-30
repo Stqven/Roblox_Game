@@ -33,6 +33,27 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `tasks.project.json` | The shared task test place, with `tests/tasks`: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `winner.project.json` | The round winner test place, with `tests/winner`, on the school map: run it as a multiplayer test with 3 players. It kicks and adds players. Never published |
 | `spawn.project.json` | The spawning test place, with `tests/spawn`: run it as a multiplayer test with 6 players, and again with 2. Never published |
+| `lobby.project.json` | The lobby, late joiner and leaver test place, with `tests/lobby`, on the school map: run it as a multiplayer test with 4 players. It kicks and adds players. Never published |
+
+## Rounds, the lobby and leaving
+
+Between rounds everyone waits in the lobby, a closed room away from the school whose sign shows the
+round's state. A round needs 3 players.
+
+- Someone who joins while a round is on waits in the lobby and is in the next round, never the running
+  one. So does a caught Student who leaves and joins again.
+- Survivors stay in the school for Results, then move to the lobby. Caught Students appear there at the
+  same time.
+- If the Chaser leaves during Preparing, another is chosen. Playing then starts at most 1 second late,
+  so the new Chaser may arrive just after it begins.
+- If the Chaser leaves during Playing, the round is cancelled. If Students leave, it goes on while the
+  Chaser and one Student remain.
+
+## Server size
+
+A round is built for 6 players. Set the game's server size to 6 on the
+[Creator Dashboard](https://create.roblox.com/dashboard/creations), under the place's settings. Scripts
+can only read it, and a publish from this repo doesn't set it.
 
 ## Deploy setup
 
@@ -237,6 +258,16 @@ spot Students in, so that she can find her way. The test prints `PASS` and `FAIL
 
 Comfort is for people to judge. Each tester plays the Chaser for 5 minutes with the mask on, then
 rates their discomfort from 0 to 3. Nobody may rate it above 1.
+
+## Lobby test
+
+It joins and kicks players in each of the five round states, and prints `PASS`, `FAIL` and `SKIPPED`
+lines. Use a multiplayer test with 4 clients. It adds new clients to replace those it kicks, and skips a
+line, which is not a pass, if Studio won't add one. It takes several minutes.
+
+```
+.tools/rojo build lobby.project.json --output build/lobby.rbxl
+```
 
 ## Changing the map
 

@@ -34,6 +34,7 @@ RateLimiter.start()
 RemoteGuard.start()
 DataService.start()
 GrabService.start()
+-- Before TaskService, so that a leaver's hold ends before their task is freed.
 HoldService.start()
 VisionService.start()
 -- Round systems start in the order they register. Roles come first and are set without yielding, so
