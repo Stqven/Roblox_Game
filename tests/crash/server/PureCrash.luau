@@ -26,9 +26,15 @@ return function(check: Check)
 		"by the speed left"
 	)
 
-	local function met(a: Vector3, b: Vector3, apart: Vector3?): any
-		local one = { position = Vector3.zero, radius = 1.2, recent = { Vector3.zero, a } }
-		local other = { position = apart or Vector3.new(0, 0, -2.4), radius = 1.2, recent = { Vector3.zero, b } }
+	-- Whoever is faster than walking is running, unless told otherwise. By the newest step, the bodies
+	-- have stopped each other and nobody runs.
+	local function met(a: Vector3, b: Vector3, apart: Vector3?, running: boolean?): any
+		local function body(position: Vector3, velocity: Vector3): any
+			local ran = if running == nil then velocity.Magnitude > GameConfig.Student.WalkSpeed else running
+			local stopped = { velocity = Vector3.zero, running = false }
+			return { position = position, radius = 1.2, recent = { stopped, { velocity = velocity, running = ran } } }
+		end
+		local one, other = body(Vector3.zero, a), body(apart or Vector3.new(0, 0, -2.4), b)
 		local there, back = Crash.haveMet(one, other), Crash.haveMet(other, one)
 		if there ~= back then
 			error("the order of the two matters")
@@ -39,7 +45,10 @@ return function(check: Check)
 	check("pure two sprinting head-on", met(north * 24, south * 24), "crash")
 	check("pure a sprint into someone standing", met(north * 24, Vector3.zero), "crash")
 	check("pure a walk into someone standing", not met(north * 14, Vector3.zero), "no crash")
-	check("pure two walking head-on differ by 28", met(north * 14, south * 14), "crash")
+	check("pure two walking head-on", not met(north * 14, south * 14), "no crash, though they differ by 28")
+	check("pure a sprint into someone walking towards it", met(north * 24, south * 14), "crash")
+	check("pure a slide into someone standing", met(north * 28, Vector3.zero), "crash")
+	check("pure as fast, but nobody runs or slides", not met(north * 24, south * 24, nil, false), "no crash")
 	check("pure a sprint into someone walking away", not met(north * 24, north * 14), "no crash")
 	check("pure two sprinting side by side", not met(north * 24, north * 24), "no crash")
 	check("pure hit from the side", met(north * 24, Vector3.new(14, 0, 0)), "crash")

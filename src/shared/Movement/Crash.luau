@@ -16,10 +16,12 @@ local ANGLE_SNAP = 1e-3 -- radians
 local TOUCH = 0.2 -- studs
 local LEVEL = 2 -- studs
 
+-- running is whether the movement step had the body sprinting or sliding.
+export type Moment = { velocity: Vector3, running: boolean }
 export type Body = {
 	position: Vector3,
 	radius: number,
-	recent: { Vector3 }, -- its velocity in the last few steps, the newest first
+	recent: { Moment }, -- its last few steps, the newest first
 }
 
 local function flat(vector: Vector3): Vector3
@@ -56,17 +58,22 @@ function Crash.wasStopped(before: Vector3, current: Vector3, normal: Vector3): b
 	return -current:Dot(normal) < -before:Dot(normal) * Crash.STOPPED_SHARE
 end
 
--- Whether two Students have just met hard enough. Judged by their speeds in the last few steps,
--- because the bodies have already stopped each other when they touch. Two who walk towards each other
--- differ by enough too.
+-- Whether two Students have just met hard enough, with at least one of them running or sliding: two
+-- walkers never crash. Judged by the last few steps, because the bodies have already stopped each
+-- other when they touch, and that can end a sprint or a slide.
 function Crash.haveMet(a: Body, b: Body): boolean
 	local offset = b.position - a.position
 	if math.abs(offset.Y) > LEVEL or flat(offset).Magnitude > a.radius + b.radius + TOUCH then
 		return false
 	end
 	for index = 1, math.min(#a.recent, #b.recent) do
-		local difference = flat(a.recent[index]) - flat(b.recent[index])
-		if difference.Magnitude >= GameConfig.Fall.CrashSpeed - SNAP and difference:Dot(flat(offset)) > 0 then
+		local one, other = a.recent[index], b.recent[index]
+		local difference = flat(one.velocity) - flat(other.velocity)
+		if
+			(one.running or other.running)
+			and difference.Magnitude >= GameConfig.Fall.CrashSpeed - SNAP
+			and difference:Dot(flat(offset)) > 0
+		then
 			return true
 		end
 	end

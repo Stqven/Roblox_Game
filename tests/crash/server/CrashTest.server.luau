@@ -670,13 +670,49 @@ local function bodies(player: Player, other: Player?, third: Player?)
 		"on their own screens"
 	)
 
-	-- Two who walk towards each other differ by 28, so by the ticket's rule they crash.
-	local walking = {
-		{ player = player, z = 12, way = NORTH },
-		{ player = other, z = -12, way = SOUTH },
+	-- Who crashes: at least one has to be running or sliding, and they have to differ by 22.
+	taken = meet({ { player = player, z = 12, way = NORTH }, { player = other, z = -12, way = SOUTH } }, 2.5)
+	check(
+		"two walking head-on do nothing",
+		falls(taken) == "0, 0" and #noises == 0 and nearest(taken) < 3,
+		string.format("%s falls, met %.2f apart", falls(taken), nearest(taken))
+	)
+	taken = meet({ ahead, standing }, 4)
+	check("sprinting into someone standing, both fall", falls(taken) == "1, 1", `{falls(taken)} falls`)
+	taken = meet({ ahead, { player = other, z = -25, way = SOUTH } }, 4)
+	check(
+		"sprinting into someone walking towards you, both fall",
+		falls(taken) == "1, 1" and topSpeed(taken[2]) < 16,
+		string.format("%s falls, the walker at up to %.1f", falls(taken), topSpeed(taken[2]))
+	)
+	taken = meet({ ahead, standing }, 3, function()
+		waitFor(6, function()
+			return zOf(player) < 11
+		end)
+		ask:InvokeClient(player, "slide", true)
+	end)
+	local slidInto = false
+	for index = 2, #taken[1] do
+		slidInto = slidInto or (taken[1][index].down and taken[1][index - 1].sliding)
+	end
+	check(
+		"sliding into someone standing, both fall",
+		falls(taken) == "1, 1" and slidInto,
+		`{falls(taken)} falls, from a slide: {slidInto}`
+	)
+	taken = meet({ ahead, { player = other, z = 18, way = NORTH } }, 5)
+	check(
+		"sprinting up behind someone walking does nothing",
+		falls(taken) == "0, 0" and nearest(taken) < 3 and topSpeed(taken[1]) > 22,
+		string.format("%s falls, met %.2f apart, at up to %.1f", falls(taken), nearest(taken), topSpeed(taken[1]))
+	)
+
+	local running = {
+		{ player = player, z = 12, way = NORTH, sprint = true },
+		{ player = other, z = -12, way = SOUTH, sprint = true },
 	}
 	local early, crashedAt = "", 0
-	taken = meet(walking, 1.5, function()
+	taken = meet(running, 1.5, function()
 		waitFor(4, function()
 			return isDown(player)
 		end)
@@ -697,7 +733,6 @@ local function bodies(player: Player, other: Player?, third: Player?)
 		stand(player, LANE_X, 6, NORTH)
 		stand(other, LANE_X, -6, SOUTH)
 	end)
-	check("two walking head-on crash, by the ticket's rule", early == "1, 1", `{early} falls`)
 	check(
 		"the same two don't crash again for 3 s, and then do",
 		early == "1, 1" and falls(taken) == "2, 2",

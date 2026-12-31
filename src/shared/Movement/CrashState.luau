@@ -33,10 +33,10 @@ local PROBE_HEIGHT = 1.8 -- studs, a little less than the standing round body
 local PROBE_LOW_HEIGHT = 1.6 -- studs, and less than the low one
 local STEEPEST = 0.5 -- the most that a wall's normal may point up or down
 
--- Each player's last few velocities, by step. Not in attributes: the two sides measure speeds a hair
+-- Each player's last few steps. Not in attributes: the two sides measure speeds a hair
 -- apart, and the engine would correct the client on every step. When prediction runs a step again,
 -- it writes that step's slot again.
-type Memory = { character: Model, ticks: { number }, velocities: { Vector3 } }
+type Memory = { character: Model, ticks: { number }, moments: { Crash.Moment } }
 local memories: { [Player]: Memory } = {}
 
 local function set(character: Model, name: string, value: number | string)
@@ -49,23 +49,23 @@ local function tickOf(now: number): number
 	return math.floor(now / Authority.STEP + 0.5)
 end
 
-local function remember(player: Player, character: Model, velocity: Vector3, now: number)
+local function remember(player: Player, character: Model, moment: Crash.Moment, now: number)
 	local memory = memories[player]
 	if not memory or memory.character ~= character then
 		memory = {
 			character = character,
 			ticks = table.create(SLOTS, -1),
-			velocities = table.create(SLOTS, Vector3.zero),
+			moments = table.create(SLOTS, moment),
 		}
 		memories[player] = memory
 	end
 	local at = tickOf(now)
 	memory.ticks[at % SLOTS + 1] = at
-	memory.velocities[at % SLOTS + 1] = velocity
+	memory.moments[at % SLOTS + 1] = moment
 end
 
--- The velocities of the steps before this one, the newest first.
-local function recent(player: Player, character: Model, now: number): { Vector3 }
+-- The steps before this one, the newest first.
+local function recent(player: Player, character: Model, now: number): { Crash.Moment }
 	local found = {}
 	local memory = memories[player]
 	if not memory or memory.character ~= character then
@@ -76,7 +76,7 @@ local function recent(player: Player, character: Model, now: number): { Vector3 
 		if memory.ticks[at % SLOTS + 1] ~= at then
 			break
 		end
-		table.insert(found, memory.velocities[at % SLOTS + 1])
+		table.insert(found, memory.moments[at % SLOTS + 1])
 	end
 	return found
 end
@@ -115,7 +115,8 @@ local function wallAhead(character: Model, humanoid: Humanoid, root: BasePart, a
 end
 
 local function hitWall(player: Player, character: Model, humanoid: Humanoid, root: BasePart, now: number): boolean
-	for _, before in recent(player, character, now) do
+	for _, moment in recent(player, character, now) do
+		local before = moment.velocity
 		if before.Magnitude < GameConfig.Fall.CrashSpeed then
 			continue
 		end
@@ -172,7 +173,12 @@ function CrashState.step(
 		set(character, "CrashFreeSince", now)
 	end
 	local velocity = root.AssemblyLinearVelocity
-	remember(player, character, Vector3.new(velocity.X, 0, velocity.Z), now)
+	local gain = character:GetAttribute("SprintGain")
+	-- Both are still as the last step left them, so they belong to this velocity.
+	remember(player, character, {
+		velocity = Vector3.new(velocity.X, 0, velocity.Z),
+		running = character:GetAttribute("Sliding") == true or (type(gain) == "number" and gain > 0),
+	}, now)
 
 	if Knockdown.isDown(character) then
 		-- A grab ends it too.
