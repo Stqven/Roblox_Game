@@ -28,6 +28,9 @@ local SpectateController = {}
 local SETTLED = 3 -- time constants in the smoothing time, which closes 95% of a gap
 -- The most the view trails the eyes, so that a runner's body never gets in front of it.
 local MAX_BEHIND, MAX_ABOVE = 0.35, 0.8 -- studs along the floor, and up or down
+-- A limb nearer the view than the first is hidden, and shown again past the second. The body is posed for
+-- others to look at, so an arm or a knee can come where the player's own view would have none.
+local LIMB_NEAR, LIMB_CLEAR = 0.6, 0.9 -- studs
 local TELEPORTED = 10 -- studs, further than this isn't smoothed
 local ANSWER_TIME = 0.5 -- s a request counts as the current choice before the server's answer
 local DIM = 0.92 -- how dark the Chaser's face goes in a hold, as in HoldView
@@ -52,6 +55,8 @@ local lastFrame: CFrame? = nil
 -- The body whose head is hidden, and how its name was shown.
 local worn: Model? = nil
 local wornName: Enum.HumanoidDisplayDistanceType? = nil
+-- Its limbs that are too near the view.
+local near: { [BasePart]: boolean } = {}
 -- The Chaser holding the watched Student, and since when.
 local holder: Model? = nil
 local heldSince = 0
@@ -67,6 +72,7 @@ end
 local function takeOff()
 	local character = worn
 	worn = nil
+	table.clear(near)
 	if not character then
 		return
 	end
@@ -90,6 +96,22 @@ local function wear(character: Model, humanoid: Humanoid)
 		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	end
 	ViewController.showAsOwn(character)
+end
+
+-- Hides what is left of the body where it would fill the view.
+local function clearView(character: Model, eye: Vector3)
+	for _, part in character:GetDescendants() do
+		if not part:IsA("BasePart") or part.Transparency >= 1 then
+			continue
+		end
+		local at = part.CFrame:PointToObjectSpace(eye)
+		local half = part.Size / 2
+		local apart = (at - at:Max(-half):Min(half)).Magnitude
+		near[part] = if apart < (if near[part] then LIMB_CLEAR else LIMB_NEAR) then true else nil
+		if near[part] then
+			part.LocalTransparencyModifier = 1
+		end
+	end
 end
 
 -- Her face goes dark for a watcher as it does for the Student she holds.
@@ -179,7 +201,9 @@ local function viewOf(target: Player?, delta: number): CFrame?
 	end
 	room = RoomCamera.new()
 	wear(character, humanoid)
-	return throughEyes(character, humanoid, root, delta)
+	local frame = throughEyes(character, humanoid, root, delta)
+	clearView(character, frame.Position)
+	return frame
 end
 
 local function stop()

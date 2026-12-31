@@ -17,6 +17,8 @@ local pure = require(script.Parent:WaitForChild("PureTests") :: ModuleScript) ::
 
 local HELD = 100 -- a minimum no test reaches, so no round starts
 local EAST = -math.pi / 2
+-- Low gap G3, in the north wall of classroom B: a clear lane along Z, with room to sprint and to stop.
+local GAP_X, GAP_FROM, GAP_SLIDE, GAP_PAST = -8, 20, -15, -30
 local FAR = Vector3.new(230, 0, 225) -- the far corner room of the school
 
 local arguments = StudioTestService:GetTestArgs()
@@ -87,6 +89,9 @@ local function begin(roles: { [Player]: string })
 	waitState("Preparing")
 	Workspace:SetAttribute("RoundMinPlayers", HELD)
 	waitState("Playing")
+	-- The checks take longer than a round.
+	local state = ReplicatedStorage:WaitForChild("RoundState")
+	state:SetAttribute("EndTime", Workspace:GetServerTimeNow() + 900)
 	task.wait(1)
 end
 
@@ -163,13 +168,22 @@ local function throughEyes(name: string, watcher: Player, target: Player, second
 	local seen = question(watcher, "sample", { target.UserId, seconds })
 	check(
 		name,
-		seen.frames > 5 and seen.away < 2 and seen.tilt < 0.5 and seen.shown == 0,
+		seen.frames > 5
+			and seen.away < 2
+			and seen.tilt < 0.5
+			and seen.shown == 0
+			and seen.near >= 0.5
+			and seen.inside == 0,
 		string.format(
-			"%d frames, up to %.2f studs from the eyes, tilt %.2f degrees, %d head or hat parts shown",
+			"%d frames, up to %.2f studs from the eyes, tilt %.2f degrees, %d head or hat parts shown, nearest %s at %.2f, %d frames in a wall, hidden as too near: %s",
 			seen.frames,
 			seen.away,
 			seen.tilt,
-			seen.shown
+			seen.shown,
+			seen.part,
+			seen.near,
+			seen.inside,
+			if seen.limbs == "" then "none" else seen.limbs
 		)
 	)
 end
@@ -265,6 +279,36 @@ local function moving(watcher: Player, target: Player)
 	((ReplicatedStorage :: any).RemoteEvents.Spotted :: RemoteEvent):FireClient(target, false)
 end
 
+-- A sprint through classroom B and a slide under the low gap into the hall.
+local function lowGap(watcher: Player, target: Player)
+	stand(target, GAP_X, GAP_FROM)
+	question(target, "face", 0)
+	task.wait(0.5)
+	local result: any = nil
+	target:SetAttribute("TestWalk", Vector3.new(0, 0, -1))
+	task.spawn(function()
+		result = question(target, "run", GAP_SLIDE)
+	end)
+	task.spawn(function()
+		waitFor(4, function()
+			return rootOf(target).Position.Z < GAP_PAST - 8
+		end)
+		target:SetAttribute("TestWalk", nil)
+	end)
+	throughEyes("AC2 through a sprint and a slide under a low gap", watcher, target, 3.5)
+	waitFor(3, function()
+		return result ~= nil
+	end)
+	local z = rootOf(target).Position.Z
+	check(
+		"and they did sprint, slide and come out of the gap",
+		result ~= nil and result.slid and result.top > GameConfig.Slide.MinEntrySpeed and z < GAP_PAST,
+		if result
+			then string.format("%.1f studs/s, slid %s, now at z %.1f", result.top, tostring(result.slid), z)
+			else "no answer"
+	)
+end
+
 local function roomCamera(watcher: Player, target: Player)
 	stand(target, -30, 39)
 	question(watcher, "press", { "SpectateContext", "RoomCamera" })
@@ -309,6 +353,17 @@ local function run()
 	local roles: { [Player]: string } = {}
 	for index, player in readyPlayers do
 		roles[player] = if index == 1 then "Chaser" else "Student"
+	end
+
+	for _, player in readyPlayers do
+		for _, name in { "StudentContext", "ChaserContext", "HoldContext" } do
+			for _, action in (player:WaitForChild(name, 10) :: Instance):GetChildren() do
+				local binding = Instance.new("InputBinding")
+				binding.Name = "Test"
+				binding.Type = Enum.InputBindingType.Scriptable
+				binding.Parent = action
+			end
+		end
 	end
 
 	begin(roles)
@@ -356,6 +411,7 @@ local function run()
 	end
 	farEnd(watcher, target)
 	moving(watcher, target)
+	lowGap(watcher, target)
 	roomCamera(watcher, target)
 
 	if spare then

@@ -55,20 +55,54 @@ local function degrees(cosine: number): number
 	return math.deg(math.acos(math.clamp(cosine, -1, 1)))
 end
 
--- The view over some seconds, against the body with that id: the farthest from its eyes, the most tilt,
--- how far the view itself moved and turned, and how often the head showed.
+-- How near the closest part of the body that still shows is to a point, and which it is.
+local function nearest(character: Model, from: Vector3): (number, string)
+	local best, name = math.huge, "nothing"
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 1 and part.LocalTransparencyModifier < 1 then
+			local at, half = part.CFrame:PointToObjectSpace(from), part.Size / 2
+			local inside = Vector3.new(
+				math.clamp(at.X, -half.X, half.X),
+				math.clamp(at.Y, -half.Y, half.Y),
+				math.clamp(at.Z, -half.Z, half.Z)
+			)
+			if (at - inside).Magnitude < best then
+				best, name = (at - inside).Magnitude, part.Name
+			end
+		end
+	end
+	return best, name
+end
+
+-- The view over some seconds, as each frame is drawn, against the body with that id: the farthest from its
+-- eyes, the most tilt, how far the view itself moved and turned, how often the head showed, the nearest
+-- part that shows, the limbs hidden for being too near, and the frames with the view inside the map.
 local function sample(userId: number, seconds: number): any
 	local camera = Workspace.CurrentCamera :: Camera
 	local first = camera.CFrame
-	local out = { away = 0, tilt = 0, moved = 0, turned = 0, off = 0, shown = 0, frames = 0 }
+	local out = {
+		away = 0,
+		tilt = 0,
+		moved = 0,
+		turned = 0,
+		off = 0,
+		shown = 0,
+		frames = 0,
+		near = math.huge,
+		part = "nothing",
+		limbs = "",
+		inside = 0,
+	}
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace:WaitForChild("Map") }
 	local untilTime = os.clock() + seconds
-	while os.clock() < untilTime do
-		RunService.PostSimulation:Wait()
+	local function look()
 		local character = characterOf(userId)
 		local eye = character and eyeOf(character)
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not character or not eye or not root then
-			continue
+			return
 		end
 		local frame = camera.CFrame
 		out.frames += 1
@@ -78,7 +112,28 @@ local function sample(userId: number, seconds: number): any
 		out.turned = math.max(out.turned, degrees(frame.LookVector:Dot(first.LookVector)))
 		out.shown = math.max(out.shown, #headShows(character))
 		out.off = degrees(frame.LookVector:Dot((root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit))
+		local apart, name = nearest(character, frame.Position)
+		if apart < out.near then
+			out.near, out.part = apart, name
+		end
+		if #Workspace:GetPartBoundsInRadius(frame.Position, 0.05, params) > 0 then
+			out.inside += 1
+		end
+		for _, side in { "Left", "Right" } do
+			for _, limb in { "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot" } do
+				local part = character:FindFirstChild(side .. limb) :: BasePart?
+				if part and part.LocalTransparencyModifier >= 1 and not string.find(out.limbs, part.Name) then
+					out.limbs ..= part.Name .. " "
+				end
+			end
+		end
 	end
+	-- After every view step, so that the camera and the bodies are as they are about to be drawn.
+	RunService:BindToRenderStep("SpectateSample", Enum.RenderPriority.Last.Value, look)
+	while os.clock() < untilTime do
+		RunService.Heartbeat:Wait()
+	end
+	RunService:UnbindFromRenderStep("SpectateSample")
 	return out
 end
 
@@ -94,9 +149,13 @@ local function answer(question: string, value: any): any
 			RunService.PreRender:Wait()
 		end
 	elseif question == "press" then
-		local context = player:FindFirstChild(value[1]) or gui:WaitForChild("Spectate"):WaitForChild(value[1])
+		-- The server gave the player's own actions a test key. The spectating ones exist only here.
+		local mine = value[1] == "SpectateContext"
+		local context = if mine
+			then gui:WaitForChild("Spectate"):WaitForChild(value[1])
+			else player:WaitForChild(value[1])
 		local action = context:WaitForChild(value[2])
-		local key = action:FindFirstChild("Test") :: InputBinding?
+		local key = (if mine then action:FindFirstChild("Test") else action:WaitForChild("Test")) :: InputBinding?
 		if not key then
 			key = Instance.new("InputBinding")
 			local made = key :: InputBinding
@@ -108,6 +167,29 @@ local function answer(question: string, value: any): any
 		(key :: InputBinding):Fire(true)
 		task.wait(0.1);
 		(key :: InputBinding):Fire(false)
+	elseif question == "run" then
+		-- Sprints, slides from this Z on, and says how fast it went and whether it slid.
+		local context = player:WaitForChild("StudentContext")
+		local sprint = context:WaitForChild("Sprint"):WaitForChild("Test") :: InputBinding
+		local slide = context:WaitForChild("Slide"):WaitForChild("Test") :: InputBinding
+		local top, slid = 0, false
+		sprint:Fire(true)
+		local untilTime = os.clock() + 3.5
+		while os.clock() < untilTime do
+			RunService.PostSimulation:Wait()
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if character and root then
+				top = math.max(top, (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude)
+				slid = slid or character:GetAttribute("Sliding") == true
+				if root.Position.Z < value then
+					slide:Fire(true)
+				end
+			end
+		end
+		sprint:Fire(false)
+		slide:Fire(false)
+		return { top = top, slid = slid }
 	elseif question == "ask" then
 		local remote = (ReplicatedStorage :: any).RemoteEvents.Spectate :: RemoteEvent
 		for _, arguments in value do
