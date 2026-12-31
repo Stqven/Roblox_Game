@@ -34,8 +34,8 @@ approved.
   studs on a screen 720 high), so they must be checked on the phone in the dim.
 - School-coloured lockers are for the test hallway only. The real halls keep their wayfinding
   colours.
-- No task items exist yet. The "SAMPLE ITEM" card stands in for one, so the ticket that adds real
-  items must repeat the reading check.
+- The "SAMPLE ITEM" card stands in for a task item. The game now has real ones, whose labels are drawn by
+  `LostItemView`: repeat the reading check with them, and with the plates on the lockers.
 
 ## Files
 

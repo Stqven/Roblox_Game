@@ -509,11 +509,24 @@ SAFE_POINTS = {
     "Cafeteria": (200, 120),
 }
 LOCKER_MARKER_HEIGHT = 3.5
+
+# One number plate on the middle of each bank, in the order of BANKS. The first digit is the grade.
+# A symbol goes with each number, so that colour is never the only clue. The symbols are plain
+# shapes that differ in outline.
+LOCKER_NUMBERS = [701, 702, 703, 704, 705, 706, 707, 708]
+LOCKER_NUMBERS += [601, 602, 603, 604, 605, 606]
+LOCKER_NUMBERS += [801, 802, 803, 804, 805, 806, 807, 808]
+LOCKER_SYMBOLS = "\u25b2\u25cf\u25a0\u2605\u25c6\u25bc"  # triangle, disc, square, star, diamond, triangle down
+PLATE_WIDTH = 3
+PLATE_BOTTOM, PLATE_TOP = 4, 5  # eye level
+PLATE_PIXELS = 60  # per stud, as plates are read from closer than signs
+
 TAG_COUNTS = {
     "StudentSpawn": 20,
     "ChaserSpawn": 2,
     "TaskSpot": 28,
     "Locker": 22,
+    "LockerPlate": 22,
     "LastSafePoint": 42,
 }
 
@@ -1071,7 +1084,7 @@ def build_windows(layout):
     return parts
 
 
-def panel(name, axis, plane, start, end, into, y0, y1, colour, text=None):
+def panel(name, axis, plane, start, end, into, y0, y1, colour, text=None, pixels=30):
     """A flat, non-colliding panel on a wall face, with its text if it has any."""
     box = face_box(axis, plane, start, end, into, PANEL_PROUD, y0, y1)
     entry = part(name, box, colour, solid=False, CastShadow=False)
@@ -1092,7 +1105,7 @@ def panel(name, axis, plane, start, end, into, y0, y1, colour, text=None):
                 "properties": {
                     "Face": side[(axis, into)],
                     "SizingMode": "PixelsPerStud",
-                    "PixelsPerStud": 30,
+                    "PixelsPerStud": pixels,
                 },
                 "children": [{"name": "Label", "className": "TextLabel", "properties": label}],
             }
@@ -1116,8 +1129,40 @@ def doorway_sides(layout, wall, a, b):
     return found
 
 
-def build_landmarks(layout):
+def locker_label(index):
+    """The number and the symbol of a bank, counted from 0."""
+    return LOCKER_NUMBERS[index], LOCKER_SYMBOLS[index % len(LOCKER_SYMBOLS)]
+
+
+def bank_front(layout, bank):
+    """(axis, plane, middle, into) of the face of a locker bank that its area sees."""
+    _, wall, a, b, _ = bank
+    rect = span(layout["walls"][wall], a, b)
+    axis = runs_along(rect)
+    middle = (a + b) / 2
+    low, high = (rect[2], rect[3]) if axis == "x" else (rect[0], rect[1])
+    x, z = (middle, high + 0.5) if axis == "x" else (high + 0.5, middle)
+    if in_rects(area_rects(), x, z):
+        return axis, high, middle, 1
+    return axis, low, middle, -1
+
+
+def build_plates(layout):
     parts = []
+    for index, bank in enumerate(layout["banks"]):
+        axis, plane, middle, into = bank_front(layout, bank)
+        start, end = middle - PLATE_WIDTH / 2, middle + PLATE_WIDTH / 2
+        name = "LockerPlate_%s_%d" % (bank[0], index + 1)
+        text = "%d %s" % locker_label(index)
+        y = (PLATE_BOTTOM, PLATE_TOP)
+        plate = panel(name, axis, plane, start, end, into, *y, SIGN_COLOUR, text, PLATE_PIXELS)
+        plate["properties"]["Tags"] = ["LockerPlate"]
+        parts.append(plate)
+    return parts
+
+
+def build_landmarks(layout):
+    parts = build_plates(layout)
     for name, (colour, _, _, box) in layout["landmarks"].items():
         parts.append(part(name, box, colour))
     for side, (x0, x1) in STAIRS.items():
@@ -1211,16 +1256,15 @@ def build_markers(layout):
     for room, spots in layout["task_spots"].items():
         for index, position in enumerate(spots, 1):
             parts.append(marker("TaskSpot_%s%d" % (room, index), "TaskSpot", position, (1, 1, 1)))
-    for index, (area, wall, a, b, _) in enumerate(layout["banks"], 1):
-        rect = span(layout["walls"][wall], a, b)
-        x, z = (rect[0] + rect[1]) / 2, (rect[2] + rect[3]) / 2
+    for index, bank in enumerate(layout["banks"]):
+        axis, plane, middle, into = bank_front(layout, bank)
         # One stud in front of the bank's face, on the side its area is.
-        if runs_along(rect) == "x":
-            z = rect[3] + 1 if in_rects(area_rects(), x, rect[3] + 0.5) else rect[2] - 1
-        else:
-            x = rect[1] + 1 if in_rects(area_rects(), rect[1] + 0.5, z) else rect[0] - 1
+        x, z = (middle, plane + into) if axis == "x" else (plane + into, middle)
         position = (x, LOCKER_MARKER_HEIGHT, z)
-        parts.append(marker("Locker_%s_%d" % (area, index), "Locker", position, (1, 1, 1)))
+        entry = marker("Locker_%s_%d" % (bank[0], index + 1), "Locker", position, (1, 1, 1))
+        number, symbol = locker_label(index)
+        entry["attributes"] = {"Number": number, "Symbol": symbol}
+        parts.append(entry)
     for name, (x, z) in layout["safe_points"].items():
         label = "LastSafePoint_%s" % name
         parts.append(marker(label, "LastSafePoint", (x, 0.5, z), (1, 1, 1)))
@@ -1271,7 +1315,7 @@ def build_models(layout, config):
     """File name to the text of its .model.json, one part per line."""
     landmarks = build_landmarks(layout)
     # Bands stop where something else stands against the wall.
-    flush = [part_box(p) for p in landmarks if not p["name"].startswith("Sign_")]
+    flush = [part_box(p) for p in landmarks if not p["name"].startswith(("Sign_", "LockerPlate_"))]
     groups = {
         "Walls": build_walls(layout, config),
         "Collision": build_collision(layout, config),
@@ -1326,7 +1370,8 @@ class Box:
         self.collides = props.get("CanCollide", True)
         self.transparency = props.get("Transparency", 0)
         self.tags = props.get("Tags", [])
-        self.zone = entry.get("attributes", {}).get("Zone")
+        self.attributes = entry.get("attributes", {})
+        self.zone = self.attributes.get("Zone")
         self.children = entry.get("children", [])
 
     def contains(self, x, y, z):
@@ -1778,6 +1823,8 @@ def check_walking(boxes, layout, config, doorways, fail):
     for box in boxes:
         point = (box.centre[0], box.centre[2])
         for tag in box.tags:
+            if tag == "LockerPlate":
+                continue  # on the wall behind its locker point
             if tag in ("TaskSpot", "Locker"):
                 reached = walk.gets_within(ENDS[0], point)
             else:
@@ -1874,6 +1921,30 @@ def check_stairs(boxes, fail):
             fail("the %s stair does not reach the gallery" % side)
     if gallery.low[1] < GALLERY_HEADROOM:
         fail("there is only %g under the gallery" % gallery.low[1])
+
+
+def check_plates(boxes, fail):
+    """Every locker point has its own number, on a plate at eye level right behind it."""
+    plates = [b for b in boxes if "LockerPlate" in b.tags]
+    lockers = [b for b in boxes if "Locker" in b.tags]
+    numbers = [b.attributes.get("Number") for b in lockers]
+    if len(set(numbers)) != len(numbers) or None in numbers:
+        fail("the lockers do not each have a number of their own")
+    for locker in lockers:
+        text = "%s %s" % (locker.attributes.get("Number"), locker.attributes.get("Symbol"))
+        found = [p for p in plates if p.text()[0] == text]
+        if len(found) != 1:
+            fail("%d plates say %s, not 1" % (len(found), text))
+            continue
+        plate = found[0]
+        if plate.low[1] < 4 - EPS or plate.high[1] > 5 + EPS:
+            fail("%s is not 4 to 5 studs up" % plate.name)
+        apart = [locker.centre[n] - plate.centre[n] for n in (0, 2)]
+        faces = {"Front": (0, -1), "Back": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
+        out = faces[plate.text()[1]]
+        ahead = apart[0] * out[0] + apart[1] * out[1]
+        if not 0 < ahead < 1.5 or math.hypot(*apart) > 1.5:
+            fail("%s does not face %s" % (plate.name, locker.name))
 
 
 def check_decor(boxes, layout, config, doorways, grid, fail):
@@ -2318,7 +2389,7 @@ def check_parts(boxes, layout, config):
             [0, 0, 1],
         ]:
             fail("%s is rotated; only collision parts and markers may be" % box.name)
-    decor = ("Mural_", "Sign_", "Restroom_", "Gallery_")
+    decor = ("Mural_", "Sign_", "Restroom_", "Gallery_", "LockerPlate_")
     for box in group("Landmarks"):
         if not box.name.startswith(decor) and not box.collides:
             fail("%s does not collide" % box.name)
@@ -2391,6 +2462,7 @@ def check_parts(boxes, layout, config):
     check_gaps(boxes, layout, config, fail)
     check_stairs(boxes, fail)
     check_decor(boxes, layout, config, doorways, grid, fail)
+    check_plates(boxes, fail)
     check_jukes(
         [b for b in colliding if b.low[1] < BODY_HEIGHT], layout, doorways, fail
     )
