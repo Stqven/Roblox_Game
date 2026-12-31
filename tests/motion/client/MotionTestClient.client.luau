@@ -8,6 +8,7 @@ local client = script.Parent.Parent:WaitForChild("Client")
 local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
 local GrabEffects = require(client:WaitForChild("Controllers"):WaitForChild("GrabEffects") :: ModuleScript) :: any
 local BodyMotion = require(client:WaitForChild("BodyMotion") :: ModuleScript) :: any
+local PrincipalFigure = require(client:WaitForChild("PrincipalFigure") :: ModuleScript) :: any
 
 local STEP = 1 / 60
 local passed, failed = 0, 0
@@ -185,6 +186,326 @@ local function acts()
 	check("a walk at 7 takes 3 to 4 steps a second", phases > 3 and phases < 4, string.format("%.1f", phases))
 end
 
+local function inputOf(speed: number, more: { [string]: any }?): any
+	local input: { [string]: any } = {
+		velocity = AHEAD * speed,
+		low = false,
+		tight = false,
+		slideTurn = 0,
+		grounded = true,
+		held = false,
+		own = false,
+		quiet = false,
+		chasing = false,
+		busy = false,
+	}
+	for name, value in more or {} do
+		input[name] = value
+	end
+	return input
+end
+
+-- The most any part is turned between two poses, in degrees.
+local function apart(a: any, b: any): (number, string)
+	local worst, which = 0, ""
+	for name, turn in b.turns do
+		local _, angle = (a.turns[name]:Inverse() * turn):ToAxisAngle()
+		angle = math.deg(math.abs(angle))
+		if angle > worst then
+			worst, which = angle, name
+		end
+	end
+	return worst, which
+end
+
+-- What PrincipalFigure needs to show a pose of the clips, as ChaserLook would ask for it.
+local function figurePose(pose: any, quiet: number, run: number): any
+	local limbs, feet = {}, {}
+	local chest = pose.turns.LowerTorso * pose.turns.UpperTorso
+	for _, side in { "Left", "Right" } do
+		local thigh = pose.turns.LowerTorso * pose.turns[side .. "UpperLeg"]
+		local shin = thigh * pose.turns[side .. "LowerLeg"]
+		local arm = chest * pose.turns[side .. "UpperArm"]
+		limbs[side .. "UpperLeg"], limbs[side .. "LowerLeg"] = -thigh.UpVector, -shin.UpVector
+		limbs[side .. "UpperArm"] = -arm.UpVector
+		limbs[side .. "LowerArm"] = -(arm * pose.turns[side .. "LowerArm"]).UpVector
+		feet[side] = (shin * pose.turns[side .. "Foot"]).Rotation
+	end
+	return {
+		run = run,
+		distance = 0,
+		mouth = 0,
+		low = false,
+		lean = chest,
+		turn = chest * pose.turns.Head,
+		limbs = limbs,
+		quiet = quiet,
+		feet = feet,
+		reach = {},
+		hang = {},
+		tuck = {},
+		ease = {},
+	}
+end
+
+-- Her sneak: from her walk into it and out again, and then on her own model.
+local function sneak()
+	local walkSpeed, quietSpeed = GameConfig.Chaser.WalkSpeed, GameConfig.Chaser.QuietSpeed
+	local state = BodyMotion.new()
+	local last: any, worst, which = nil, 0, ""
+	local function go(seconds: number, speed: number, quiet: boolean): (any, number)
+		local steps = 0
+		for _ = 1, math.round(seconds / STEP) do
+			local before = state.phase
+			local pose = BodyMotion.step(state, inputOf(speed, { quiet = quiet }), STEP)
+			steps += ((state.phase - before) % 1) * 2
+			if last then
+				local angle, part = apart(last, pose)
+				if angle > worst then
+					worst, which = angle, `{part}, going to {speed}{if quiet then " in the sneak" else ""}`
+				end
+			end
+			last = pose
+		end
+		return last, steps / seconds
+	end
+	go(1, walkSpeed, false)
+	local walking, walkSteps = go(2, walkSpeed, false)
+	local chest = walking.turns.UpperTorso.LookVector.Y
+	go(0.5, quietSpeed, true)
+	check(
+		"Shift takes her all the way into the sneak",
+		BodyMotion.sneaking(state) == 1,
+		tostring(BodyMotion.sneaking(state))
+	)
+	local sneaking, quietSteps = go(2, quietSpeed, true)
+	check(
+		"the sneak is lower, bent further forward and slower than her walk",
+		sneaking.turns.UpperTorso.LookVector.Y < chest - 0.2 and quietSteps < walkSteps - 0.5,
+		string.format("%.1f steps a second, and %.1f in her walk", quietSteps, walkSteps)
+	)
+	go(0.6, 0, true)
+	go(0.4, quietSpeed, true)
+	go(1, walkSpeed, false)
+	check("the sneak ends", BodyMotion.sneaking(state) == 0, tostring(BodyMotion.sneaking(state)))
+	check(
+		"into and out of the sneak is smooth",
+		worst < 30,
+		string.format("%.1f degrees a frame at most, %s", worst, which)
+	)
+	go(0.2, GameConfig.Chaser.ChaseSpeed, true)
+	check("she doesn't sneak at a run", BodyMotion.sneaking(state) == 0, tostring(BodyMotion.sneaking(state)))
+
+	-- On her model, which has longer legs, at the speed of the quiet walk.
+	state = BodyMotion.new()
+	local input = inputOf(quietSpeed, { quiet = true })
+	for _ = 1, 60 do
+		BodyMotion.step(state, input, STEP)
+	end
+	local figure = PrincipalFigure.new(workspace)
+	local index, world = figure.index, figure.world
+	local before: { [string]: Vector3 } = {}
+	local slip, readings, tipped, through, hem = 0, 0, 0, math.huge, math.huge
+	for _ = 1, 120 do
+		local shown = figurePose(BodyMotion.step(state, input, STEP), 1, 0)
+		PrincipalFigure.pose(figure, CFrame.new(150, 0, 150), shown)
+		local flattest = math.huge
+		for side, late in { Left = 0, Right = 0.5 } do
+			local at = world[index[side .. "Foot"]].Position
+			local phase = (state.phase + late) % 1
+			if math.abs(at.Y - 0.35) < 0.05 then
+				-- Its ankle is as low as when she stands. How far is the foot from flat?
+				flattest = math.min(flattest, math.deg(math.abs(math.asin(shown.feet[side].LookVector.Y))))
+			end
+			if phase > 0.11 and phase < 0.5 then
+				if before[side] then
+					slip = math.max(slip, math.abs((at.Z - before[side].Z) / STEP - quietSpeed))
+					readings += 1
+				end
+				before[side] = at
+			else
+				before[side] = nil :: any
+			end
+			-- How far each knee is inside the cloth of the chain nearest to it.
+			local knee = world[index[side .. "LowerLeg"]].Position
+			for column in figure.skirt do
+				local top = world[index[`Skirt{column - 1}A`]]
+				local out = figure.skirt[column]
+				local across = math.abs(knee:Dot(Vector3.new(-out.Z, 0, out.X)))
+				if across < 0.55 and knee:Dot(out) > 0 then
+					local cloth = Vector2.new(top.UpVector:Dot(out), top.UpVector.Y)
+					local way = knee - top.Position
+					through = math.min(through, cloth.X * -way.Y + cloth.Y * way:Dot(out))
+				end
+			end
+		end
+		tipped = math.max(tipped, flattest)
+		for column in figure.skirt do
+			local low = world[index[`Skirt{column - 1}B`]] * Vector3.new(0, 1, 0)
+			hem = math.min(hem, low.Y)
+		end
+	end
+	check(
+		"her planted foot stays where it is on the floor",
+		readings > 60 and slip < quietSpeed * 0.15,
+		string.format("off by %.2f studs a second at most, %d readings", slip, readings)
+	)
+	check(
+		"one of her feet is always flat on the floor",
+		tipped < 6,
+		string.format("tipped %.1f degrees at most", tipped)
+	)
+	check("her knees stay inside her skirt", through > 0.25, string.format("%.2f studs inside at least", through))
+	check("her skirt stays off the floor", hem > 0, string.format("%.2f studs above it at least", hem))
+
+	-- The chase run covers whatever the clips do.
+	local function bones(pose: any): { CFrame }
+		PrincipalFigure.pose(figure, CFrame.new(150, 0, 150), pose)
+		return table.clone(world)
+	end
+	local plain = BodyMotion.sample("Idle", 0)
+	local spotting = BodyMotion.sample("Idle", 0)
+	BodyMotion.act(spotting, "Spot", 0.3)
+	local a, b = bones(figurePose(plain, 0, 1)), bones(figurePose(spotting, 0, 1))
+	local far = 0
+	for at, bone in a do
+		far = math.max(far, (bone.Position - b[at].Position).Magnitude)
+	end
+	check("spotting someone never shows through her run", far < 0.01, string.format("%.3f studs at most", far))
+	figure.model:Destroy()
+end
+
+local NOISE = 0.1 -- degrees that rounding may put between two equal turns
+
+-- Spotting a Student, and noticing a noise.
+local function reacts()
+	local upper = { UpperTorso = true, Head = true }
+	for _, side in { "Left", "Right" } do
+		for _, limb in { "UpperArm", "LowerArm", "Hand" } do
+			upper[side .. limb] = true
+		end
+	end
+	-- Two bodies side by side, where only the second sees someone after a second.
+	local function compare(more: { [string]: any }, first: boolean?): (number, number, number, number)
+		local one, two = BodyMotion.new(), BodyMotion.new()
+		local arms, legs, lasts, rough = 0, 0, 0, 0
+		local last: any = nil
+		for index = 1, 180 do
+			local sees = first or index > 60
+			local a = BodyMotion.step(one, inputOf(10), STEP)
+			local input = inputOf(10, more)
+			input.chasing = sees
+			local b = BodyMotion.step(two, input, STEP)
+			local moved = 0
+			for name, turn in b.turns do
+				local _, angle = (a.turns[name]:Inverse() * turn):ToAxisAngle()
+				angle = math.deg(math.abs(angle))
+				if upper[name] then
+					moved = math.max(moved, angle)
+				else
+					legs = math.max(legs, angle, (a.hips - b.hips).Magnitude)
+				end
+			end
+			arms = math.max(arms, moved)
+			if moved > 0.5 then
+				lasts += STEP
+			end
+			if last then
+				rough = math.max(rough, (apart(last, b)))
+			end
+			last = b
+		end
+		return arms, legs, lasts, rough
+	end
+	-- Two bodies that do the same differ only by rounding. The limits below are just above that.
+	local sameArms, sameLegs = 0, 0
+	local first, second = BodyMotion.new(), BodyMotion.new()
+	for _ = 1, 180 do
+		local a, b = BodyMotion.step(first, inputOf(10), STEP), BodyMotion.step(second, inputOf(10), STEP)
+		for name, turn in b.turns do
+			local _, angle = (a.turns[name]:Inverse() * turn):ToAxisAngle()
+			angle = math.deg(math.abs(angle))
+			if upper[name] then
+				sameArms = math.max(sameArms, angle)
+			else
+				sameLegs = math.max(sameLegs, angle)
+			end
+		end
+	end
+	check(
+		"two equal poses measure as equal",
+		sameArms < NOISE and sameLegs < NOISE,
+		string.format("%.3f and %.3f degrees of rounding", sameArms, sameLegs)
+	)
+	local arms, legs, lasts, rough = compare({})
+	check(
+		"she reacts to a Student she spots, once and shortly",
+		arms > 30 and lasts > 0.4 and lasts <= 0.75 and rough < 30,
+		string.format("%.0f degrees, for %.2f s, %.1f degrees a frame", arms, lasts, rough)
+	)
+	check("and her steps go on", legs < NOISE, string.format("%.3f degrees apart at most", legs))
+	local busy, already = compare({ busy = true }), compare({}, true)
+	check("not in a grab or a hold", busy < NOISE, string.format("%.2f degrees", busy))
+	-- In her own view the arms are held lower, which isn't a reaction, so both are her own there.
+	local mine, other = BodyMotion.new(), BodyMotion.new()
+	local own = 0
+	for index = 1, 120 do
+		local a = BodyMotion.step(mine, inputOf(10, { own = true }), STEP)
+		local b = BodyMotion.step(other, inputOf(10, { own = true, chasing = index > 30 }), STEP)
+		own = math.max(own, (apart(a, b)))
+	end
+	check("not on her own screen", own < NOISE, string.format("%.2f degrees", own))
+	check(
+		"not for a chase that was on before she came into view",
+		already < NOISE,
+		string.format("%.2f degrees", already)
+	)
+
+	-- A grab that starts in the middle of it.
+	local grabbing = BodyMotion.new()
+	for index = 1, 40 do
+		BodyMotion.step(grabbing, inputOf(0, { chasing = index > 30 }), STEP)
+	end
+	local over, clip = 0, BodyMotion.sample("Grab", GameConfig.Grab.WindUp / 0.9)
+	for index = 0, math.round(GameConfig.Grab.WindUp / STEP) do
+		local pose = BodyMotion.step(grabbing, inputOf(0, { chasing = true, busy = true }), STEP)
+		BodyMotion.act(pose, "Grab", index * STEP)
+		if index * STEP > 0.19 then
+			for name in upper do
+				local _, angle = (clip.turns[name]:Inverse() * pose.turns[name]):ToAxisAngle()
+				over = math.max(over, math.deg(math.abs(angle)))
+			end
+		end
+	end
+	check("a grab takes over from it", over < 3, string.format("%.1f degrees from the grab as it counts", over))
+
+	-- Noticing a noise. Nothing in the game starts it yet.
+	local state = BodyMotion.new()
+	local last: any = BodyMotion.step(state, inputOf(0), STEP)
+	local left, right, jump, leg, ended = 0, 0, 0, 0, false
+	for index = 0, math.ceil(1.2 / STEP) do
+		local pose = BodyMotion.step(state, inputOf(0), STEP)
+		local steps = BodyMotion.sample("Idle", state.clock / 4)
+		ended = not BodyMotion.act(pose, "Notice", index * STEP)
+		local look = (pose.turns.UpperTorso * pose.turns.Head).LookVector
+		local yaw = math.deg(math.atan2(-look.X, -look.Z))
+		left, right = math.max(left, yaw), math.min(right, yaw)
+		jump = math.max(jump, (apart(last, pose)))
+		for name, turn in steps.turns do
+			if not upper[name] then
+				local _, angle = (turn:Inverse() * pose.turns[name]):ToAxisAngle()
+				leg = math.max(leg, math.deg(math.abs(angle)))
+			end
+		end
+		last = pose
+	end
+	check(
+		"noticing a noise turns her head both ways, smoothly, and ends",
+		left > 25 and right < -25 and jump < 25 and leg < 0.5 and ended,
+		string.format("%.0f and %.0f degrees, %.1f a frame, legs %.2f", left, -right, jump, leg)
+	)
+end
+
 -- The view of a Student at full speed, from the numbers SprintFeel gives for each moment.
 local function view()
 	local body = Instance.new("Model")
@@ -291,6 +612,8 @@ end
 
 story()
 acts()
+sneak()
+reacts()
 view()
 own()
 say(`DONE: {passed} passed, {failed} failed`)
