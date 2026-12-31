@@ -9,6 +9,7 @@ ConfigCheck.run(GameConfig)
 
 local BodyService = require(script.Parent.Services.BodyService)
 local ChaseService = require(script.Parent.Services.ChaseService)
+local CrashService = require(script.Parent.Services.CrashService)
 local DataService = require(script.Parent.Services.DataService)
 local GrabService = require(script.Parent.Services.GrabService)
 local HoldService = require(script.Parent.Services.HoldService)
@@ -37,6 +38,8 @@ DataService.start()
 GrabService.start()
 -- Before TaskService, so that a leaver's hold ends before their task is freed.
 HoldService.start()
+-- After the grabs, so that a Student caught on the same step doesn't fall.
+CrashService.start()
 VisionService.start()
 ChaseService.start()
 -- Round systems start in the order they register. Roles come first and are set without yielding, so

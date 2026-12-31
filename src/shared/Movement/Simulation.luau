@@ -8,6 +8,7 @@
 -- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
 -- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
 -- SlideState adds the slide, and while it lasts, the speed and direction are its own.
+-- CrashState adds crashes. A Student who is down can only look round.
 -- Stamina adds its own attributes, and a tired character can't run.
 -- SpottedChase is the one attribute here that the step only reads. ChaseService sets it on the server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Actions = require(script.Parent.Actions)
 local Authority = require(script.Parent.Authority)
+local CrashState = require(script.Parent.CrashState)
 local SlideState = require(script.Parent.SlideState)
 local Speed = require(script.Parent.Speed)
 local SprintState = require(script.Parent.SprintState)
@@ -171,6 +173,7 @@ local function step(player: Player, delta: number)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if humanoid and humanoid.Health <= 0 then
+		CrashState.drop(character)
 		SlideState.drop(character, time())
 		return
 	end
@@ -199,10 +202,12 @@ local function step(player: Player, delta: number)
 		look = face(player, character, humanoid, root, delta, if swinging then aim else nil, maxTurn)
 	end
 
-	local allowed = Actions.allowed(role, status)
+	local down = CrashState.step(player, character, humanoid, root, role, status, now)
+	local allowed = Actions.allowed(role, status) and not down
 	Stamina.prepare(character, role)
 	local tired = Stamina.isTired(character)
 	local inputs = readInputs(player)
+	inputs.Blocked = inputs.Blocked or down
 	local override = Simulation.directionOverride
 	local move = (override and override(player)) or humanoid.MoveDirection
 	-- For a moment after letting go, and while throwing, the Chaser can only look round.
@@ -257,6 +262,7 @@ local function step(player: Player, delta: number)
 		holding = holding,
 		rooted = rooted,
 		pressed = Actions.has(state.pressed, "Slide"),
+		down = down,
 		move = move,
 		now = now,
 	})
@@ -274,7 +280,7 @@ local function step(player: Player, delta: number)
 		look = look,
 	})
 	-- Outside a round walking stays on, but jumping doesn't.
-	humanoid.WalkSpeed = if held or rooted then 0 elseif sliding then slideSpeed else speed
+	humanoid.WalkSpeed = if held or rooted or down then 0 elseif sliding then slideSpeed else speed
 	Stamina.step(character, role, spending, now, Authority.STEP)
 	humanoid.JumpHeight = if allowed
 			and not holding

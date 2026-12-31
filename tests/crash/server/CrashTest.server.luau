@@ -1,0 +1,781 @@
+-- Test only, built by crash.project.json and never published. Drives real clients into walls and
+-- into each other in the movement gym, and prints PASS and FAIL lines, judged by the server's own
+-- record of each step and by what the players' screens showed. No key is needed.
+--
+-- A plain Play checks the walls. The rest needs a multiplayer test with 3 players:
+--   StudioTestService:ExecuteMultiplayerTestAsync(3, 3)
+-- With 2, only the checks that need a third player are skipped. Run it again with the inbound and
+-- outbound minimum delay in Studio's NetworkSettings at 75 ms each, and set them back to 0 after.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
+local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
+local Sprint = require(ReplicatedStorage.Shared.Movement.Sprint)
+local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
+local NoiseEvents = require(Services:WaitForChild("NoiseEvents") :: ModuleScript) :: any
+local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
+local PureCrash = require(script.Parent:WaitForChild("PureCrash") :: ModuleScript) :: any
+
+local FALL = GameConfig.Fall
+local NORTH, SOUTH = Vector3.new(0, 0, -1), Vector3.new(0, 0, 1)
+local LANE_X = 4.5 -- the gym's clear lane
+local START_Z = 40
+local WALL_Z = -12
+local STAIR_X = -30
+local BAR_X, BAR_Z = 19, -20 -- the gym's low gap
+
+local passed, failed = 0, 0
+
+local function say(text: string)
+	print(`[CrashTest] {text}`)
+end
+
+local function check(name: string, ok: boolean, detail: string)
+	if ok then
+		passed += 1
+	else
+		failed += 1
+	end
+	say(`{if ok then "PASS" else "FAIL"} {name}: {detail}`)
+end
+
+HoldBot.start()
+
+local ask = Instance.new("RemoteFunction")
+ask.Name = "CrashTestAsk"
+ask.Parent = ReplicatedStorage
+local ready = Instance.new("RemoteEvent")
+ready.Name = "CrashTestReady"
+ready.Parent = ReplicatedStorage
+
+local readyPlayers: { Player } = {}
+ready.OnServerEvent:Connect(function(player)
+	if not table.find(readyPlayers, player) then
+		table.insert(readyPlayers, player)
+	end
+end)
+
+local noises: { { kind: string, player: Player, t: number, position: Vector3 } } = {}
+NoiseEvents.onRaised(function(kind: string, position: Vector3, player: Player)
+	table.insert(noises, { kind = kind, player = player, t = time(), position = position })
+end)
+
+local logs: { [Player]: { any } } = {}
+
+local function characterOf(player: Player): (Model, Humanoid, BasePart)
+	local character = player.Character :: Model
+	return character,
+		character:FindFirstChildOfClass("Humanoid") :: Humanoid,
+		character:FindFirstChild("HumanoidRootPart") :: BasePart
+end
+
+local function zOf(player: Player): number
+	local _, _, root = characterOf(player)
+	return root.Position.Z
+end
+
+-- After the movement step and the crash check.
+RunService:BindToAnimation(function()
+	for player, log in logs do
+		if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then
+			continue
+		end
+		local character, humanoid, root = characterOf(player)
+		local velocity = root.AssemblyLinearVelocity
+		table.insert(log, {
+			t = time(),
+			down = Knockdown.isDown(character),
+			by = character:GetAttribute("KnockedBy"),
+			walk = humanoid.WalkSpeed,
+			jump = humanoid.JumpHeight,
+			gain = character:GetAttribute("SprintGain") or 0,
+			speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
+			position = root.Position,
+			air = Sprint.inAir(humanoid:GetState()),
+			sliding = character:GetAttribute("Sliding") == true,
+			low = character:GetAttribute("SlideLow") == true,
+		})
+	end
+end, Enum.StepFrequency.Hz60, 3005)
+
+local function solid(name: string, frame: CFrame, size: Vector3): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.Size = size
+	part.CFrame = frame
+	part.Parent = Workspace:FindFirstChild("Map")
+	return part
+end
+
+-- A wall across the lane, turned this many degrees from head-on.
+local function wallAt(degrees: number): Part
+	local frame = CFrame.new(LANE_X, 5, WALL_Z) * CFrame.Angles(0, math.rad(degrees), 0)
+	return solid("CrashTestWall", frame, Vector3.new(40, 10, 2))
+end
+
+local function stand(player: Player, x: number, z: number, way: Vector3)
+	local character, humanoid, root = characterOf(player)
+	root.AssemblyLinearVelocity = Vector3.zero
+	character:PivotTo(CFrame.lookAlong(Vector3.new(x, root.Size.Y / 2 + humanoid.HipHeight + 0.1, z), way))
+end
+
+-- Stands a player still, with a full stamina bar.
+local function place(player: Player, role: string, x: number, z: number, way: Vector3)
+	player:SetAttribute("TestWalk", nil)
+	ask:InvokeClient(player, "sprint", false)
+	ask:InvokeClient(player, "slide", false)
+	ask:InvokeClient(player, "face", math.deg(math.atan2(-way.X, -way.Z)))
+	PlayerState.setRole(player, "None")
+	PlayerState.setStatus(player, "Alive")
+	task.wait(0.2)
+	PlayerState.setRole(player, role)
+	-- Only a chase lets the Chaser run.
+	characterOf(player):SetAttribute("SpottedChase", role == "Chaser")
+	stand(player, x, z, way)
+end
+
+local function go(player: Player, way: Vector3?, sprint: boolean)
+	ask:InvokeClient(player, "sprint", sprint)
+	player:SetAttribute("TestWalk", way)
+end
+
+local function waitFor(seconds: number, condition: () -> boolean): boolean
+	local deadline = os.clock() + seconds
+	while not condition() do
+		if os.clock() > deadline then
+			return false
+		end
+		RunService.Heartbeat:Wait()
+	end
+	return true
+end
+
+local function isDown(player: Player): boolean
+	return player.Character ~= nil and Knockdown.isDown(player.Character)
+end
+
+local function record(players: { Player })
+	table.clear(noises)
+	for _, player in players do
+		logs[player] = {}
+	end
+end
+
+local function finish(players: { Player }): { { any } }
+	local taken = {}
+	for _, player in players do
+		table.insert(taken, logs[player])
+		logs[player] = nil
+		go(player, nil, false)
+		ask:InvokeClient(player, "slide", false)
+	end
+	return taken
+end
+
+local function topSpeed(log: { any }): number
+	local most = 0
+	for _, entry in log do
+		most = math.max(most, entry.speed)
+	end
+	return most
+end
+
+local function fallsIn(log: { any }): number
+	local count = 0
+	for index = 2, #log do
+		count += if log[index].down and not log[index - 1].down then 1 else 0
+	end
+	return count
+end
+
+-- How long the movement step held the first fall still, and the walking speed it then gave.
+local function stillFor(log: { any }): (number, number)
+	local first: any = nil
+	for index = 2, #log do
+		local entry = log[index]
+		if not first and entry.down then
+			first = entry
+		elseif first and not entry.down and entry.walk > 0 then
+			return entry.t - first.t, entry.walk
+		end
+	end
+	return -1, -1
+end
+
+local function countNoises(kind: string, player: Player?): number
+	local count = 0
+	for _, noise in noises do
+		count += if noise.kind == kind and (not player or noise.player == player) then 1 else 0
+	end
+	return count
+end
+
+type Route = {
+	role: string?,
+	x: number?,
+	z: number?,
+	way: Vector3?,
+	walk: boolean?,
+	seconds: number,
+	slideAt: number?, -- the z to press slide at
+	jumpAt: number?, -- the z to jump at
+}
+
+-- One player runs at whatever is there.
+local function run(player: Player, route: Route): { any }
+	local way = route.way or NORTH
+	place(player, route.role or "Student", route.x or LANE_X, route.z or START_Z, way)
+	task.wait(FALL.SpawnProtection)
+	record({ player })
+	local began = os.clock()
+	go(player, way, not route.walk)
+	for _, press in { { route.slideAt, "slide" }, { route.jumpAt, "jump" } } do
+		local at = press[1] :: number?
+		if not at then
+			continue
+		end
+		waitFor(6, function()
+			return (zOf(player) - at) * way.Z >= 0
+		end)
+		if press[2] == "slide" then
+			ask:InvokeClient(player, "slide", true)
+		else
+			local _, humanoid = characterOf(player)
+			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+	task.wait(math.max(0, route.seconds - (os.clock() - began)))
+	return finish({ player })[1]
+end
+
+-- How many times a screen showed its player going down.
+local function shownFalls(samples: { any }): number
+	local count, before = 0, false
+	for _, sample in samples do
+		if sample.down and not before then
+			count += 1
+		end
+		before = sample.down
+	end
+	return count
+end
+
+local function checkView(samples: { any })
+	local began: any, ended: any = nil, nil
+	local lowest, downBy, roll, off = math.huge, -1, 0, math.huge
+	for _, sample in samples do
+		if sample.down then
+			began = began or sample
+			lowest = math.min(lowest, sample.eye)
+			roll = math.max(roll, math.abs(sample.roll))
+			if downBy < 0 and sample.eye <= GameConfig.View.GroundEyeHeight + 0.15 then
+				downBy = sample.clock - began.clock
+			end
+		elseif began and not ended then
+			ended = sample
+			off = math.abs(sample.eye - GameConfig.View.StandEyeHeight)
+		end
+	end
+	check(
+		"the view drops to 1.5 studs in 0.2 s",
+		downBy >= 0 and downBy <= 0.25 and lowest > 1.35 and lowest < 1.6,
+		string.format("%.2f s, lowest %.2f", downBy, lowest)
+	)
+	check(
+		"AC4 the view is level when movement returns",
+		ended ~= nil and off < 0.25,
+		string.format("%.2f studs off, %.2f s shown", off, if ended then ended.clock - began.clock else -1)
+	)
+	check("the view never rolls", began ~= nil and roll < 0.1, string.format("%.3f degrees at most", roll))
+	check("the screen shows one fall", shownFalls(samples) == 1, `{shownFalls(samples)} falls`)
+end
+
+local function straight(player: Player)
+	local wall = wallAt(0)
+	place(player, "Student", LANE_X, START_Z, NORTH)
+	task.wait(FALL.SpawnProtection)
+	ask:InvokeClient(player, "record")
+	record({ player })
+	go(player, NORTH, true)
+	local fell = waitFor(6, function()
+		return isDown(player)
+	end)
+	-- Sprint stays held. A new slide press, and a look around.
+	task.wait(0.4)
+	ask:InvokeClient(player, "slide", true)
+	ask:InvokeClient(player, "face", 90)
+	task.wait(0.5)
+	local _, _, root = characterOf(player)
+	local turned = math.deg(math.atan2(-root.CFrame.RightVector.Z, root.CFrame.RightVector.X))
+	ask:InvokeClient(player, "face", 0)
+	task.wait(1.5)
+	local log = finish({ player })[1]
+	local shown = ask:InvokeClient(player, "samples")
+	wall:Destroy()
+
+	local still, walk = stillFor(log)
+	check(
+		"AC1 sprinting straight into a wall knocks down",
+		fell and fallsIn(log) == 1 and log[#log].by == "Wall",
+		string.format("%d falls, top speed %.1f, %d rollbacks", fallsIn(log), topSpeed(log), shown.rollbacks)
+	)
+	check(
+		"AC4 movement returns after 1.45 to 1.55 s",
+		still >= 1.45 and still <= 1.55,
+		string.format("%.3f s on the simulation clock", still)
+	)
+	check(
+		"movement starts from walking speed",
+		walk >= GameConfig.Student.WalkSpeed and walk < GameConfig.Student.WalkSpeed + 0.5,
+		string.format("%.2f", walk)
+	)
+	local slid, jumped, gain, moved, from = false, false, 0, 0, nil :: Vector3?
+	for _, entry in log do
+		slid = slid or entry.sliding
+		-- The first entry is the step that fell, for a crash found after the movement step.
+		if entry.down then
+			local at = from or entry.position
+			from = at
+			jumped = jumped or entry.jump > 0
+			gain = math.max(gain, entry.gain)
+			moved = math.max(moved, (entry.position - at).Magnitude)
+		end
+	end
+	check(
+		"no moving, sprinting, sliding or jumping while down, with the keys held",
+		not slid and not jumped and gain == 0 and moved < 1,
+		string.format("moved %.2f, gain %.2f, slid %s, may jump %s", moved, gain, tostring(slid), tostring(jumped))
+	)
+	check("may look around while down", math.abs(turned - 90) < 3, string.format("body turned to %.0f", turned))
+	check(
+		"StudentCrash once, StayingDown every 1 s",
+		countNoises("StudentCrash") == 1 and countNoises("StayingDown") == 1,
+		`{countNoises("StudentCrash")} and {countNoises("StayingDown")}`
+	)
+	local crash, staying = noises[1], noises[2]
+	check(
+		"the noises are 1 s apart, at the Student",
+		crash ~= nil
+			and staying ~= nil
+			and math.abs(staying.t - crash.t - GameConfig.Noise.StayingDownRepeat) < 0.1
+			and (crash.position - (from or Vector3.zero)).Magnitude < 1,
+		if staying then string.format("%.2f s", staying.t - crash.t) else "missing"
+	)
+
+	checkView(shown.samples)
+	local shake, reduced = ask:InvokeClient(player, "shake", false), ask:InvokeClient(player, "shake", true)
+	check(
+		"the shake is at most 0.1 studs, and none with reduced motion",
+		shake > 0.02 and shake <= GameConfig.View.ShakeMax and reduced == 0,
+		string.format("%.3f and %.3f", shake, reduced)
+	)
+	check("a wall makes no bump sound", ask:InvokeClient(player, "bumps") == 0, "none")
+end
+
+local function judge(name: string, log: { any }, falls: number, more: boolean?, detail: string?)
+	check(
+		name,
+		fallsIn(log) == falls and more ~= false,
+		string.format("%d falls, top speed %.1f%s", fallsIn(log), topSpeed(log), detail or "")
+	)
+end
+
+local function angles(player: Player)
+	for _, case in { { 45, 0 }, { -45, 0 }, { 34, 0 }, { 26, 1 }, { -26, 1 } } do
+		local wall = wallAt(case[1])
+		local log = run(player, { seconds = 3 })
+		wall:Destroy()
+		local name = `AC1 a wall at {case[1]} degrees {if case[2] == 1 then "knocks down" else "does not"}`
+		judge(name, log, case[2], topSpeed(log) > 22)
+	end
+
+	local wall = wallAt(0)
+	judge("walking into a wall does nothing", run(player, { walk = true, seconds = 4.5 }), 0)
+	local log = run(player, { role = "Chaser", seconds = 3.5 })
+	judge("the Chaser does not fall", log, 0, topSpeed(log) > 22)
+
+	-- 9 studs before it: well off the floor when the body arrives.
+	log = run(player, { jumpAt = WALL_Z + 1 + 9, seconds = 3.5 })
+	local airborne = false
+	for index = 2, #log do
+		-- The step on which the wall took the speed.
+		if log[index - 1].speed > 20 and log[index].speed < 10 then
+			airborne = log[index].air
+		end
+	end
+	judge("a wall met in the air does nothing", log, 0, airborne, `, was in the air: {airborne}`)
+	wall:Destroy()
+end
+
+local function shapes(player: Player)
+	-- Up the gym's stairs from the north, and down the ramp behind them.
+	local log = run(player, { x = STAIR_X, z = -165, way = SOUTH, seconds = 3.2 })
+	local highest = -math.huge
+	for _, entry in log do
+		highest = math.max(highest, entry.position.Y)
+	end
+	judge("sprinting up stairs does nothing", log, 0, highest > 9, string.format(", up to %.1f", highest))
+
+	-- Two walls that meet in front of the runner, 45 degrees each.
+	local turn = math.rad(45)
+	local corner = CFrame.new(LANE_X, 5, WALL_Z)
+	local left =
+		solid("CrashTestLeft", corner * CFrame.Angles(0, turn, 0) * CFrame.new(-10, 0, 0), Vector3.new(24, 10, 1))
+	local right =
+		solid("CrashTestRight", corner * CFrame.Angles(0, -turn, 0) * CFrame.new(10, 0, 0), Vector3.new(24, 10, 1))
+	log = run(player, { seconds = 3 })
+	left:Destroy()
+	right:Destroy()
+	judge("an inside corner of two 45 degree walls does nothing", log, 0, topSpeed(log) > 22)
+
+	-- A door 5 studs wide, met in the middle, brushing its frame, and head-on beside it.
+	for _, case in
+		{ { 0, 0, "through a door" }, { 1.8, 0, "brushing a door frame" }, { 4.5, 1, "into the wall beside a door" } }
+	do
+		local offset = case[1] :: number
+		local pillars = {}
+		for _, side in { -1, 1 } do
+			local x = LANE_X + offset + side * 7.5
+			table.insert(pillars, solid("CrashTestDoor", CFrame.new(x, 5, WALL_Z), Vector3.new(10, 10, 1)))
+		end
+		log = run(player, { seconds = 3 })
+		for _, pillar in pillars do
+			pillar:Destroy()
+		end
+		local last = log[#log].position.Z
+		local through = last < WALL_Z - 2
+		judge(
+			`{case[3]} {if case[2] == 1 then "knocks down" else "does nothing"}`,
+			log,
+			case[2] :: number,
+			through == (case[2] == 0),
+			string.format(", ended at z %.1f", last)
+		)
+	end
+
+	log = run(player, { x = BAR_X, seconds = 3.5 })
+	judge("upright into the top of a low gap knocks down", log, 1)
+	log = run(player, { x = BAR_X, slideAt = BAR_Z + 9, seconds = 3.5 })
+	judge("sliding under a low gap does nothing", log, 0, log[#log].position.Z < BAR_Z)
+end
+
+local function slides(player: Player)
+	local wall = wallAt(0)
+	local log = run(player, { slideAt = 2, seconds = 5.5 })
+	wall:Destroy()
+	local slid = false
+	for _, entry in log do
+		slid = slid or entry.sliding
+	end
+	judge("AC1 sliding into a wall knocks down", log, 1, slid, `, slid: {slid}`)
+	check("stands up after it", not log[#log].low, `low: {log[#log].low}`)
+
+	-- Into a wall under a ceiling too low to stand under, then out again.
+	local lid = solid("CrashTestLid", CFrame.new(LANE_X, GameConfig.Slide.GapHeight + 1, -4), Vector3.new(10, 2, 14))
+	wall = wallAt(0)
+	place(player, "Student", LANE_X, START_Z, NORTH)
+	task.wait(FALL.SpawnProtection)
+	ask:InvokeClient(player, "record")
+	record({ player })
+	go(player, NORTH, true)
+	waitFor(6, function()
+		return zOf(player) < 8
+	end)
+	ask:InvokeClient(player, "slide", true)
+	waitFor(3, function()
+		return isDown(player)
+	end)
+	task.wait(FALL.KnockdownTime + 0.3)
+	local lowUnder, zUnder = characterOf(player):GetAttribute("SlideLow") == true, zOf(player)
+	ask:InvokeClient(player, "face", 180)
+	go(player, SOUTH, false)
+	task.wait(2)
+	log = finish({ player })[1]
+	local shown = ask:InvokeClient(player, "samples")
+	lid:Destroy()
+	wall:Destroy()
+	local highest = -math.huge
+	for _, sample in shown.samples do
+		if sample.down then
+			-- The view may still be on its way down in the first frames.
+			highest = if highest == -math.huge then 0 else math.max(highest, sample.eye)
+		end
+	end
+	judge(
+		"a crash under a low ceiling stays low",
+		log,
+		1,
+		lowUnder and zUnder < 3 and highest < GameConfig.Slide.GapHeight,
+		string.format(", low %s at z %.1f, eye at most %.2f", tostring(lowUnder), zUnder, highest)
+	)
+	local last = log[#log]
+	check(
+		"and can walk out and stand",
+		not last.low and last.position.Z > 5,
+		string.format("low %s at z %.1f", tostring(last.low), last.position.Z)
+	)
+end
+
+local function refusals(player: Player)
+	local wall = wallAt(0)
+	place(player, "Student", LANE_X, WALL_Z + 27, NORTH)
+	task.wait(1)
+	record({ player })
+	-- As if the character had only just been set free.
+	characterOf(player):SetAttribute("CrashFreeSince", time())
+	go(player, NORTH, true)
+	task.wait(1.9)
+	local log = finish({ player })[1]
+	local reached = log[#log].position.Z
+	judge(
+		"nothing in the first 2 s after spawning",
+		log,
+		0,
+		topSpeed(log) >= 22 and reached < WALL_Z + 3,
+		string.format(", reached z %.1f", reached)
+	)
+
+	place(player, "Student", LANE_X, START_Z, NORTH)
+	task.wait(FALL.SpawnProtection)
+	record({ player })
+	go(player, NORTH, true)
+	waitFor(6, function()
+		return isDown(player)
+	end)
+	task.wait(0.3)
+	PlayerState.setStatus(player, "Grabbed")
+	task.wait(0.1)
+	local after = isDown(player)
+	task.wait(0.4)
+	-- Let go while the knockdown would still have lasted.
+	PlayerState.setStatus(player, "Alive")
+	task.wait(0.1)
+	local again = isDown(player)
+	local _, humanoid = characterOf(player)
+	local walk = humanoid.WalkSpeed
+	task.wait(1)
+	log = finish({ player })[1]
+	wall:Destroy()
+	judge(
+		"a grab ends a knockdown for good",
+		log,
+		1,
+		not after and not again and walk > 0 and countNoises("StayingDown") == 0,
+		`, down after the grab: {after}, after she let go: {again}`
+	)
+end
+
+-- Two or more players start at these places at once.
+local function meet(starts: { any }, seconds: number, during: (() -> ())?): { { any } }
+	local players = {}
+	for _, start in starts do
+		place(start.player, start.role or "Student", start.x or LANE_X, start.z, start.way)
+		table.insert(players, start.player)
+	end
+	task.wait(FALL.SpawnProtection)
+	for _, start in starts do
+		PlayerState.setStatus(start.player, start.status or "Alive")
+	end
+	record(players)
+	for _, start in starts do
+		task.spawn(go, start.player, if start.still then nil else start.way, start.sprint == true)
+	end
+	if during then
+		during()
+	end
+	task.wait(seconds)
+	return finish(players)
+end
+
+local function nearest(taken: { { any } }): number
+	local least = math.huge
+	for index = 1, math.min(#taken[1], #taken[2]) do
+		least = math.min(least, (taken[1][index].position - taken[2][index].position).Magnitude)
+	end
+	return least
+end
+
+local function falls(taken: { { any } }): string
+	local counts = {}
+	for _, log in taken do
+		table.insert(counts, tostring(fallsIn(log)))
+	end
+	return table.concat(counts, ", ")
+end
+
+local function bodies(player: Player, other: Player?, third: Player?)
+	if not other then
+		say("SKIPPED two Students: needs a multiplayer test with 3 players")
+		return
+	end
+	if third then
+		place(third, "Student", LANE_X + 40, START_Z, NORTH)
+	end
+
+	local standing = { player = other, z = 0, way = NORTH, still = true }
+	local taken = meet({ { player = player, z = 10, way = NORTH }, standing }, 2)
+	check(
+		"AC2 walking into a friend does nothing",
+		falls(taken) == "0, 0" and #noises == 0 and nearest(taken) < 3,
+		string.format("met %.2f apart, top speed %.1f", nearest(taken), topSpeed(taken[1]))
+	)
+
+	local bumps = { ask:InvokeClient(player, "bumps"), ask:InvokeClient(other, "bumps") }
+	local ahead = { player = player, z = 40, way = NORTH, sprint = true }
+	local towards = { player = other, z = -40, way = SOUTH, sprint = true }
+	taken = meet({ ahead, towards }, 6, function()
+		ask:InvokeClient(player, "record")
+		ask:InvokeClient(other, "record")
+	end)
+	local shown = { ask:InvokeClient(player, "samples"), ask:InvokeClient(other, "samples") }
+	check(
+		"AC3 two sprinting head-on crash once each",
+		falls(taken) == "1, 1"
+			and countNoises("StudentCrash", player) == 1
+			and countNoises("StudentCrash", other) == 1
+			and countNoises("StudentCrash") == 2,
+		string.format(
+			"%s falls, %d noises, top speeds %.1f and %.1f",
+			falls(taken),
+			countNoises("StudentCrash"),
+			topSpeed(taken[1]),
+			topSpeed(taken[2])
+		)
+	)
+	local one, two = stillFor(taken[1]), stillFor(taken[2])
+	check(
+		"AC4 both can move after 1.45 to 1.55 s",
+		one >= 1.45 and one <= 1.55 and two >= 1.45 and two <= 1.55,
+		string.format("%.3f and %.3f s", one, two)
+	)
+	check(
+		"prediction shows that crash once on each screen",
+		shownFalls(shown[1].samples) == 1 and shownFalls(shown[2].samples) == 1,
+		string.format(
+			"%d and %d falls, %d and %d rollbacks",
+			shownFalls(shown[1].samples),
+			shownFalls(shown[2].samples),
+			shown[1].rollbacks,
+			shown[2].rollbacks
+		)
+	)
+	check(
+		"each hears one bump",
+		ask:InvokeClient(player, "bumps") == bumps[1] + 1 and ask:InvokeClient(other, "bumps") == bumps[2] + 1,
+		"on their own screens"
+	)
+
+	-- Two who walk towards each other differ by 28, so by the ticket's rule they crash.
+	local walking = {
+		{ player = player, z = 12, way = NORTH },
+		{ player = other, z = -12, way = SOUTH },
+	}
+	local early, crashedAt = "", 0
+	taken = meet(walking, 1.5, function()
+		waitFor(4, function()
+			return isDown(player)
+		end)
+		crashedAt = time()
+		waitFor(4, function()
+			return not isDown(player) and not isDown(other)
+		end)
+		-- Apart, and into each other again before the 3 s are over.
+		stand(player, LANE_X, 6, NORTH)
+		stand(other, LANE_X, -6, SOUTH)
+		waitFor(4, function()
+			return time() - crashedAt > FALL.PairCooldown - 0.2
+		end)
+		early = falls({ logs[player], logs[other] })
+		waitFor(4, function()
+			return time() - crashedAt > FALL.PairCooldown + 0.1
+		end)
+		stand(player, LANE_X, 6, NORTH)
+		stand(other, LANE_X, -6, SOUTH)
+	end)
+	check("two walking head-on crash, by the ticket's rule", early == "1, 1", `{early} falls`)
+	check(
+		"the same two don't crash again for 3 s, and then do",
+		early == "1, 1" and falls(taken) == "2, 2",
+		`{early} falls before 3 s, {falls(taken)} after`
+	)
+
+	taken = meet({ ahead, { player = other, z = 0, way = NORTH, still = true, status = "Grabbed" } }, 3)
+	PlayerState.setStatus(other, "Alive")
+	check(
+		"a held Student is never knocked down",
+		falls(taken) == "0, 0" and nearest(taken) < 3 and topSpeed(taken[1]) > 22,
+		string.format("met %.2f apart at up to %.1f", nearest(taken), topSpeed(taken[1]))
+	)
+	taken = meet({ ahead, { player = other, role = "Chaser", z = -40, way = SOUTH, sprint = true } }, 4)
+	check(
+		"meeting the Chaser knocks nobody down",
+		falls(taken) == "0, 0" and nearest(taken) < 3,
+		string.format("met %.2f apart", nearest(taken))
+	)
+
+	if not third then
+		say("SKIPPED three Students: needs a third player")
+		return
+	end
+	taken = meet({ ahead, towards, { player = third, z = 44, way = NORTH, sprint = true } }, 4)
+	check(
+		"three who meet each fall once",
+		falls(taken) == "1, 1, 1" and countNoises("StudentCrash") == 3,
+		`{falls(taken)} falls, {countNoises("StudentCrash")} noises`
+	)
+end
+
+local function addBindings(player: Player)
+	for _, contextName in { "StudentContext", "ChaserContext" } do
+		local context = player:WaitForChild(contextName, 10) :: Instance
+		for _, name in { "Sprint", "Slide" } do
+			local binding = Instance.new("InputBinding")
+			binding.Name = "Test"
+			binding.Type = Enum.InputBindingType.Scriptable
+			binding.Parent = context:WaitForChild(name)
+		end
+	end
+end
+
+local function start()
+	PureCrash(check)
+	waitFor(120, function()
+		return #readyPlayers > 0
+	end)
+	waitFor(20, function()
+		return #readyPlayers >= 3
+	end)
+	for _, player in readyPlayers do
+		addBindings(player)
+	end
+	-- Noises are raised in a round only. The gym has no spawns for a real one.
+	(ReplicatedStorage:WaitForChild("RoundState") :: Instance):SetAttribute("State", "Playing")
+	task.wait(1)
+	local sections: { { any } } = {
+		{ "straight", straight },
+		{ "angles", angles },
+		{ "shapes", shapes },
+		{ "slides", slides },
+		{ "refusals", refusals },
+		{ "bodies", bodies },
+	}
+	for _, section in sections do
+		say(`--- {section[1]}`)
+		-- One section's error must not stop the others.
+		local ok, problem = xpcall(section[2], debug.traceback, table.unpack(readyPlayers, 1, 3))
+		if not ok then
+			check(`{section[1]} ran`, false, tostring(problem))
+		end
+	end
+end
+
+local ok, err = xpcall(start :: any, debug.traceback)
+if not ok then
+	check("test run", false, tostring(err))
+end
+say(`DONE {passed} passed, {failed} failed`)

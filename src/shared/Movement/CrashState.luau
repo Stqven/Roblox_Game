@@ -1,0 +1,199 @@
+-- The part of the movement step that crashes. It runs inside the engine's simulation, so it must not
+-- yield, and may write only what the simulation allows.
+--
+-- Both sides look for walls, so that a player's own screen shows that crash at once, and the server's
+-- answer is the one that counts. Only the server knows where two players met: see CrashService.
+--
+-- It leaves these attributes on the character: KnockedUntil, read through Knockdown; KnockedBy, "Wall"
+-- or "Student", the last crash's cause, and "" before one; and CrashFreeSince, when the character
+-- was first free to move, -1 before that.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Authority = require(script.Parent.Authority)
+local Crash = require(script.Parent.Crash)
+local Knockdown = require(script.Parent.Knockdown)
+local LowBody = require(script.Parent.LowBody)
+local SlideState = require(script.Parent.SlideState)
+local Sprint = require(script.Parent.Sprint)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local PlayerTypes = require(ReplicatedStorage.Shared.PlayerTypes)
+
+local CrashState = {}
+
+export type Cause = "Wall" | "Student"
+
+local SLOTS = 8
+local RECENT = 3 -- steps. A wall or a body takes the speed within one or two
+local TOUCH = 0.15 -- studs between the body and a wall that count as touching
+-- What looks for a wall: narrow, so that the round body can still slip past a corner.
+local PROBE_WIDTH = 0.6 -- studs
+local PROBE_HEIGHT = 1.8 -- studs, a little less than the standing round body
+local PROBE_LOW_HEIGHT = 1.6 -- studs, and less than the low one
+local STEEPEST = 0.5 -- the most that a wall's normal may point up or down
+
+-- Each player's last few velocities, by step. Not in attributes: the two sides measure speeds a hair
+-- apart, and the engine would correct the client on every step. When prediction runs a step again,
+-- it writes that step's slot again.
+type Memory = { character: Model, ticks: { number }, velocities: { Vector3 } }
+local memories: { [Player]: Memory } = {}
+
+local function set(character: Model, name: string, value: number | string)
+	if character:GetAttribute(name) ~= value then
+		character:SetAttribute(name, value)
+	end
+end
+
+local function tickOf(now: number): number
+	return math.floor(now / Authority.STEP + 0.5)
+end
+
+local function remember(player: Player, character: Model, velocity: Vector3, now: number)
+	local memory = memories[player]
+	if not memory or memory.character ~= character then
+		memory = {
+			character = character,
+			ticks = table.create(SLOTS, -1),
+			velocities = table.create(SLOTS, Vector3.zero),
+		}
+		memories[player] = memory
+	end
+	local at = tickOf(now)
+	memory.ticks[at % SLOTS + 1] = at
+	memory.velocities[at % SLOTS + 1] = velocity
+end
+
+-- The velocities of the steps before this one, the newest first.
+local function recent(player: Player, character: Model, now: number): { Vector3 }
+	local found = {}
+	local memory = memories[player]
+	if not memory or memory.character ~= character then
+		return found
+	end
+	for back = 1, RECENT do
+		local at = tickOf(now) - back
+		if memory.ticks[at % SLOTS + 1] ~= at then
+			break
+		end
+		table.insert(found, memory.velocities[at % SLOTS + 1])
+	end
+	return found
+end
+
+-- Half the width of the round body, which is wider for an avatar that the rules couldn't fit.
+local function radiusOf(character: Model): number
+	local body = character:FindFirstChild(LowBody.BODY_NAME)
+	return if body and body:IsA("BasePart") then body.Size.Z / 2 else GameConfig.Body.Diameter / 2
+end
+
+-- The normal of the wall that the body touches in this direction, if there is one.
+local function wallAhead(character: Model, humanoid: Humanoid, root: BasePart, ahead: Vector3): Vector3?
+	local map = Workspace:FindFirstChild("Map")
+	if not map then
+		return nil
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { map }
+	params.RespectCanCollide = true
+
+	local low = LowBody.isLow(character)
+	local origin = if low then LowBody.middle(humanoid, root) else root.Position
+	local size = Vector3.new(PROBE_WIDTH, if low then PROBE_LOW_HEIGHT else PROBE_HEIGHT, PROBE_WIDTH)
+	local touching = radiusOf(character) + TOUCH
+	local reach = touching / math.cos(math.rad(GameConfig.Fall.CrashAngle))
+	local hit = Workspace:Blockcast(CFrame.lookAlong(origin, ahead), size, ahead * reach, params)
+	if not hit or math.abs(hit.Normal.Y) > STEEPEST then
+		return nil
+	end
+	local normal = Vector3.new(hit.Normal.X, 0, hit.Normal.Z).Unit
+	-- Straight to the wall, from the middle of the body: the probe meets it with a corner.
+	local facing = math.clamp(-normal:Dot(ahead), 0, 1)
+	local corner = PROBE_WIDTH / 2 * (facing + math.sqrt(1 - facing * facing))
+	return if corner + hit.Distance * facing <= touching then normal else nil
+end
+
+local function hitWall(player: Player, character: Model, humanoid: Humanoid, root: BasePart, now: number): boolean
+	for _, before in recent(player, character, now) do
+		if before.Magnitude < GameConfig.Fall.CrashSpeed then
+			continue
+		end
+		local normal = wallAhead(character, humanoid, root, before.Unit)
+		if
+			normal
+			and Crash.isHeadOn(before, normal)
+			and Crash.wasStopped(before, root.AssemblyLinearVelocity, normal)
+		then
+			return not Sprint.inAir(humanoid:GetState()) and SlideState.hasFloor(humanoid, root)
+		end
+	end
+	return false
+end
+
+-- Whether a crash could knock this character down now.
+function CrashState.canCrash(player: Player, character: Model, root: BasePart, now: number): boolean
+	local role = (player:GetAttribute("Role") or "None") :: any
+	local status = (player:GetAttribute("Status") or "Lobby") :: any
+	local freeSince = character:GetAttribute("CrashFreeSince")
+	return Crash.canFall(role, status, root.Anchored)
+		and type(freeSince) == "number"
+		and not Crash.isProtected(freeSince, now)
+end
+
+-- How a character met another in this step, for Crash.haveMet.
+function CrashState.body(player: Player, character: Model, root: BasePart, now: number): Crash.Body
+	return { position = root.Position, radius = radiusOf(character), recent = recent(player, character, now) }
+end
+
+function CrashState.knock(character: Model, cause: Cause, now: number)
+	set(character, "KnockedBy", cause)
+	set(character, "KnockedUntil", now + GameConfig.Fall.KnockdownTime)
+end
+
+-- Starts or ends a knockdown. Returns whether the character is down on this step.
+function CrashState.step(
+	player: Player,
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	role: PlayerTypes.Role,
+	status: PlayerTypes.Status,
+	now: number
+): boolean
+	if character:GetAttribute("KnockedUntil") == nil then
+		set(character, "KnockedUntil", -1)
+		set(character, "KnockedBy", "")
+		set(character, "CrashFreeSince", -1)
+	end
+	if root.Anchored then
+		set(character, "CrashFreeSince", -1)
+	elseif character:GetAttribute("CrashFreeSince") == -1 then
+		set(character, "CrashFreeSince", now)
+	end
+	local velocity = root.AssemblyLinearVelocity
+	remember(player, character, Vector3.new(velocity.X, 0, velocity.Z), now)
+
+	if Knockdown.isDown(character) then
+		-- A grab ends it too.
+		if not Crash.canFall(role, status, root.Anchored) or Crash.isOver(Knockdown.untilTime(character), now) then
+			set(character, "KnockedUntil", -1)
+		end
+	elseif CrashState.canCrash(player, character, root, now) and hitWall(player, character, humanoid, root, now) then
+		CrashState.knock(character, "Wall", now)
+	end
+	return Knockdown.isDown(character)
+end
+
+-- For a character that has died.
+function CrashState.drop(character: Model)
+	if Knockdown.isDown(character) then
+		set(character, "KnockedUntil", -1)
+	end
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	memories[player] = nil
+end)
+
+return CrashState

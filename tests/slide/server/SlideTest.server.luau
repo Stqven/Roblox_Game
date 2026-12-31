@@ -660,13 +660,32 @@ local function walls(player: Player)
 			phase({ slide = true, ended = true }),
 			phase({ time = 0.5 }),
 		},
-	})
-	wall:Destroy()
+		-- The Chaser never falls, so this is the wall alone.
+	}, { role = "Chaser" })
 	local duration = measured(result.log)
 	local final = result.log[#result.log]
 	check(
 		"a wall ends the slide",
 		duration > 0 and duration < 0.6 and not final.low,
+		string.format("after %.3f s, standing: %s", duration, tostring(not final.low))
+	)
+
+	-- For a Student it is a crash as well, and the body stands up after that.
+	result = run(player, {
+		phases = {
+			phase({ sprint = false, time = 0.3 }),
+			phase({ z = -11 }),
+			phase({ slide = true, ended = true }),
+			phase({ time = 2 }),
+		},
+	})
+	wall:Destroy()
+	duration = measured(result.log)
+	final = result.log[#result.log]
+	local character = player.Character :: Model
+	check(
+		"a wall ends a Student's slide in a crash",
+		duration > 0 and duration < 0.6 and character:GetAttribute("KnockedBy") == "Wall" and not final.low,
 		string.format("after %.3f s, standing: %s", duration, tostring(not final.low))
 	)
 

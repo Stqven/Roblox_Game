@@ -75,6 +75,8 @@ local expected: { [string]: { [string]: string } } = {
 		KnockdownTime = "number",
 		PairCooldown = "number",
 		HardDropHeight = "number",
+		SpawnProtection = "number",
+		ViewTime = "number",
 	},
 	Body = {
 		Diameter = "number",
