@@ -519,6 +519,25 @@ local function promptRoom()
 	end
 end
 
+-- Roblox's own picture of a locker's prompt, as the client found it.
+local function realPicture(where: string, real: any)
+	check(
+		`Roblox's own prompt has the size and offset, {where}`,
+		real ~= nil and real.ok,
+		if real then real.detail else "none"
+	)
+	if real and not real.readable then
+		-- Not a pass: then only a person or a screenshot can tell where it is drawn.
+		say(`NOT CHECKED where Roblox draws the prompt, {where}: its position reads as 0, 0`)
+	else
+		check(
+			`Roblox draws the prompt where expected, {where}`,
+			real ~= nil and real.placed,
+			if real then real.detail else "none"
+		)
+	end
+end
+
 -- Rounds.
 
 local function secrets(entries: { Entry })
@@ -664,6 +683,7 @@ local function alone()
 			seen.shown and picture and picture.moved and picture.whole and picture.covered == 0,
 			if picture then picture.detail else "no prompt"
 		)
+		realPicture(`{away} studs`, seen.real)
 	end
 	arrive(one, spot)
 	local result = question(one, "press", { part, item.id })
@@ -835,6 +855,7 @@ local function pressed()
 		picture and picture.moved and picture.whole and picture.covered == 0,
 		if picture then picture.detail else "no prompt"
 	)
+	realPicture("against the locker", result.real)
 	finish()
 end
 
