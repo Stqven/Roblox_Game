@@ -11,6 +11,7 @@ local Simulation = require(ReplicatedStorage.Shared.Movement:WaitForChild("Simul
 local player = Players.LocalPlayer
 local client = script.Parent.Parent:WaitForChild("Client")
 local controllers = client:WaitForChild("Controllers")
+local BodyAnimator = require(controllers:WaitForChild("BodyAnimator") :: ModuleScript) :: any
 local ChaserLook = require(controllers:WaitForChild("ChaserLook") :: ModuleScript) :: any
 local InputController = require(controllers:WaitForChild("InputController") :: ModuleScript) :: any
 local PrincipalFigure = require(client:WaitForChild("PrincipalFigure") :: ModuleScript) :: any
@@ -303,7 +304,15 @@ RunService:BindToAnimation(function()
 end, Enum.StepFrequency.Hz60, 3100)
 
 -- What this screen shows of the real Chaser, every frame.
-type Frame = { t: number, run: number, mouth: number, chasing: boolean }
+type Frame = {
+	t: number,
+	run: number,
+	mouth: number,
+	chasing: boolean,
+	sneak: number,
+	spotting: boolean,
+	wall: boolean,
+}
 local frames: { Frame } = {}
 RunService:BindToRenderStep("RunTestWatch", Enum.RenderPriority.Camera.Value + 4, function()
 	for _, other in Players:GetPlayers() do
@@ -315,6 +324,9 @@ RunService:BindToRenderStep("RunTestWatch", Enum.RenderPriority.Camera.Value + 4
 				run = shown.run,
 				mouth = shown.mouth,
 				chasing = character:GetAttribute("SpottedChase") == true,
+				sneak = BodyAnimator.sneaking(character),
+				spotting = BodyAnimator.spotting(character),
+				wall = character:GetAttribute("WallRunning") == true,
 			})
 		end
 	end
@@ -335,8 +347,15 @@ ask.OnClientInvoke = function(question: string, value: any): any
 		task.wait(0.3)
 	elseif question == "press" then
 		pressing = value.way
-		fire({ Sprint = value.sprint })
+		fire({ Sprint = value.sprint, Slide = value.quiet == true })
 		return Workspace:GetServerTimeNow()
+	elseif question == "wall" then
+		-- On this screen only: the server leaves the attribute alone while it stays false there.
+		for _, other in Players:GetPlayers() do
+			if other ~= player and other.Character then
+				other.Character:SetAttribute("WallRunning", value)
+			end
+		end
 	elseif question == "frames" then
 		local seen = frames
 		frames = {}

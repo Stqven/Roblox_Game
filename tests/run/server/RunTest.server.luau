@@ -120,11 +120,19 @@ local function standIn()
 	model.Parent = Workspace
 end
 
-type Frame = { t: number, run: number, mouth: number, chasing: boolean }
+type Frame = {
+	t: number,
+	run: number,
+	mouth: number,
+	chasing: boolean,
+	sneak: number,
+	spotting: boolean,
+	wall: boolean,
+}
 
-local function press(chaser: Player, way: Vector3?, sprint: boolean): number
+local function press(chaser: Player, way: Vector3?, sprint: boolean, quiet: boolean?): number
 	directions[chaser] = way or Vector3.zero
-	return question(chaser, "press", { way = way or Vector3.zero, sprint = sprint })
+	return question(chaser, "press", { way = way or Vector3.zero, sprint = sprint, quiet = quiet == true })
 end
 
 local function begin(chaser: Player, student: Player)
@@ -239,6 +247,95 @@ local function chase(chaser: Player, student: Player, watcher: Player)
 	press(chaser, nil, false)
 end
 
+-- Her sneak and her reaction, as the other player sees them.
+local function clips(chaser: Player, student: Player, watcher: Player)
+	press(chaser, nil, false)
+	move(student, START - 40, TRACK)
+	move(chaser, START, TRACK)
+	task.wait(0.6)
+	question(watcher, "frames")
+	local at = press(chaser, FORWARD, false, true)
+	task.wait(1.5)
+	local speed = (rootOf(chaser).AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+	local released = press(chaser, FORWARD, false)
+	task.wait(1)
+	local frames: { Frame } = question(watcher, "frames")
+	local before, most, whole = 0, 0, math.huge
+	for _, frame in frames do
+		if frame.t < at then
+			before = math.max(before, frame.sneak)
+		else
+			most = math.max(most, frame.sneak)
+			if frame.sneak == 1 then
+				whole = math.min(whole, frame.t - at)
+			end
+		end
+	end
+	local last = frames[#frames]
+	check(
+		"Shift shows as the sneak on the other screen",
+		before == 0 and most == 1 and whole < 1 and math.abs(speed - GameConfig.Chaser.QuietSpeed) < 0.3,
+		string.format("%.2f before, %.2f after, all there in %.2f s, %.1f studs/s", before, most, whole, speed)
+	)
+	check(
+		"letting go ends it",
+		last.sneak == 0 and last.t > released,
+		string.format("%.2f after %.2f s", last.sneak, last.t - released)
+	)
+
+	for _, wall in { false, true } do
+		press(chaser, nil, false)
+		move(student, START - 40, TRACK)
+		move(chaser, START, TRACK)
+		-- Any chase is over.
+		waitFor(GameConfig.Chaser.ChaseMemory + 3, function()
+			return (chaser.Character :: Model):GetAttribute("SpottedChase") ~= true
+		end)
+		task.wait(1)
+		question(watcher, "wall", wall)
+		task.wait(0.3)
+		question(watcher, "frames")
+		move(student, START + 34, TRACK + 3)
+		local spotted = waitFor(5, function()
+			return VisionService.isSpotted(student)
+		end)
+		task.wait(1.5)
+		frames = question(watcher, "frames")
+		question(watcher, "wall", false)
+		local chased, started, ended, starts, flagged = nil :: number?, nil :: number?, nil :: number?, 0, 0
+		local was = false
+		for _, frame in frames do
+			if frame.chasing and not chased then
+				chased = frame.t
+			end
+			if frame.spotting and not was then
+				starts += 1
+				started = started or frame.t
+			elseif was and not frame.spotting then
+				ended = frame.t
+			end
+			was = frame.spotting
+			flagged += if frame.wall then 1 else 0
+		end
+		if wall then
+			check(
+				"a wall run holds the reaction back on the other screen",
+				spotted and chased ~= nil and starts == 0 and flagged == #frames,
+				`spotted {spotted}, {starts} reactions, the wall run was set in {flagged} of {#frames} frames`
+			)
+		else
+			local late = if chased and started then started - chased else math.huge
+			local lasted = if started and ended then ended - started else math.huge
+			check(
+				"a sighting starts the reaction on the other screen, once",
+				spotted and starts == 1 and math.abs(late) < 0.15 and lasted < 0.9,
+				string.format("%d times, %.2f s after the chase shows, for %.2f s", starts, late, lasted)
+			)
+		end
+	end
+	move(student, START - 40, TRACK)
+end
+
 local function testBinding(action: Instance)
 	local binding = Instance.new("InputBinding")
 	binding.Name = "Test"
@@ -291,10 +388,12 @@ local function run()
 	end
 	local context = chaser:WaitForChild("ChaserContext", 10) :: Instance
 	testBinding(context:FindFirstChild("Sprint") :: Instance)
+	testBinding(context:FindFirstChild("Slide") :: Instance)
 	task.wait(0.5)
 
 	begin(chaser, student)
 	chase(chaser, student, student)
+	clips(chaser, student, student)
 	RoundService.endRound(RoundState.getId(), "Test")
 end
 
