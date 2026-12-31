@@ -67,10 +67,10 @@ ready.OnServerEvent:Connect(function(player)
 	end
 end)
 
-local noises: { { kind: string, player: Player, t: number, position: Vector3 } } = {}
+local noises: { { kind: string, player: Player, t: number, position: Vector3, counted: boolean } } = {}
 -- Every call, also one that comes too soon after another to count. tests/noise checks which count.
-NoiseService.observer = function(kind: string, position: Vector3, player: Player)
-	table.insert(noises, { kind = kind, player = player, t = time(), position = position })
+NoiseService.observer = function(kind: string, position: Vector3, player: Player, counted: boolean)
+	table.insert(noises, { kind = kind, player = player, t = time(), position = position, counted = counted })
 end
 
 local logs: { [Player]: { any } } = {}
@@ -613,6 +613,11 @@ local function straight(player: Player)
 		`{countNoises("StudentCrash")} and {countNoises("StayingDown")}`
 	)
 	local crash, staying = noises[1], noises[2]
+	check(
+		"a real crash makes noises that count",
+		crash ~= nil and crash.counted and staying ~= nil and staying.counted,
+		`{#noises} noises`
+	)
 	check(
 		"the noises are 1 s apart, at the Student",
 		crash ~= nil

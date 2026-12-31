@@ -66,11 +66,11 @@ ready.OnServerEvent:Connect(function(player)
 	readyPlayers[player] = true
 end)
 
-local raised: { { position: Vector3, player: Player } } = {}
+local raised: { { position: Vector3, player: Player, counted: boolean } } = {}
 -- Every call, also one that comes too soon after another to count. tests/noise checks which count.
-NoiseService.observer = function(kind: string, position: Vector3, player: Player)
+NoiseService.observer = function(kind: string, position: Vector3, player: Player, counted: boolean)
 	if kind == "TaskMistake" then
-		table.insert(raised, { position = position, player = player })
+		table.insert(raised, { position = position, player = player, counted = counted })
 	end
 end
 
@@ -613,6 +613,7 @@ local function delivering()
 		end
 	end
 	check("AC1 no wrong locker completes", wrong == LOCKERS - 1 and kept == wrong, `{kept} of {wrong} kept the item`)
+	check("the first makes a noise that counts", raised[1] ~= nil and raised[1].counted, `{#raised} mistakes`)
 	check("AC2 one TaskMistake each, at the Student", near == wrong and #raised == wrong, `{#raised} for {wrong}`)
 
 	local wrongPart = lockers[wrongFor(item)]

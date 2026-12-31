@@ -60,12 +60,29 @@ ready.OnServerEvent:Connect(function(player)
 	readyPlayers[player] = true
 end)
 
-type Made = { id: number, kind: string, position: Vector3, radius: number, player: Player, roundId: number, at: number }
+type Made = {
+	id: number,
+	kind: string,
+	position: Vector3,
+	chaserPlace: Vector3,
+	radius: number,
+	player: Player,
+	roundId: number,
+	at: number,
+}
 type Call = { kind: string, player: Player, counted: boolean, at: number }
 
--- The first listener never comes back. The second must be told all the same.
+-- The first listener never comes back, and the second can be made to fail. The third must be told all
+-- the same.
 NoiseService.onEmitted(function()
 	coroutine.yield()
+end)
+local failing, failures = false, 0
+NoiseService.onEmitted(function()
+	if failing then
+		failures += 1
+		error("[NoiseTest] this error is part of the test")
+	end
 end)
 local made: { Made } = {}
 NoiseService.onEmitted(function(noise: Made)
@@ -168,8 +185,11 @@ local function begin(): { Entry }
 	PlayerState.setRole(chaser, "Chaser")
 	PlayerState.setRole(one, "Student")
 	PlayerState.setRole(two, "Student")
-	Workspace:SetAttribute("RoundSpeed", 60)
+	-- Slow enough to look into both states.
+	Workspace:SetAttribute("RoundSpeed", 20)
 	Workspace:SetAttribute("RoundMinPlayers", 1)
+	waitState("Intermission")
+	refusedNow("Intermission")
 	waitState("Preparing")
 	Workspace:SetAttribute("RoundSpeed", 1)
 	Workspace:SetAttribute("RoundMinPlayers", HELD)
@@ -259,6 +279,13 @@ local function isAt(noise: Made?, kind: string, player: Player, near: number): b
 		and (noise.position - rootOf(player).Position).Magnitude < near
 end
 
+-- Whether a place that the Chaser's client was told is the noise's one place for her: not the Student's,
+-- and at most 5 studs from it.
+local function hidden(place: Vector3, noise: Made): boolean
+	local off = (place - noise.position).Magnitude
+	return (place - noise.chaserPlace).Magnitude < 0.001 and off > 1 and off <= 5.001
+end
+
 -- Criterion 1, with the real makers. Nothing makes HardFall yet, so it is only sent.
 local function kinds(entry: Entry)
 	pickUp(one, entry)
@@ -275,12 +302,16 @@ local function kinds(entry: Entry)
 		`{#made} noises, {kindsOf(made)}`
 	)
 	check(
-		"the Chaser near it hears it once, there",
-		#told == 1 and told[1].kind == "TaskMistake" and (told[1].position - made[1].position).Magnitude < 0.01,
+		"the Chaser near it hears it once, and is told a place near it and not the Student's",
+		#told == 1 and told[1].kind == "TaskMistake" and hidden(told[1].position, made[1]),
 		kindsOf(told)
 	)
 	local own = heardBy(one, 1)
-	check("and so does the Student who made it", kindsOf(own) == "TaskMistake", kindsOf(own))
+	check(
+		"the Student who made it hears it where it was",
+		kindsOf(own) == "TaskMistake" and (own[1].position - made[1].position).Magnitude < 0.01,
+		kindsOf(own)
+	)
 
 	stand(one, HALL)
 	stand(chaser, HALL + Vector3.new(8, 0, 0))
@@ -311,6 +342,29 @@ local function kinds(entry: Entry)
 		"the Chaser hears both, and the one who is down neither",
 		kindsOf(told) == "StudentCrash, StayingDown" and #own == 0,
 		`Chaser: {kindsOf(told)}. Student: {kindsOf(own)}`
+	)
+
+	-- Down again as soon as they stand, within 2 s of the first fall.
+	task.wait(CLEAR)
+	clearLogs()
+	for _ = 1, 2 do
+		CrashState.knock(one.Character :: Model, "Student", time())
+		task.wait(0.2)
+		waitFor(4, function()
+			return not Knockdown.isDown(one.Character :: Model)
+		end)
+	end
+	local falls: { Call } = {}
+	for _, call in calls do
+		if call.kind == "StudentCrash" then
+			table.insert(falls, call)
+		end
+	end
+	gap = if falls[2] then falls[2].at - falls[1].at else -1
+	check(
+		"a second fall within 2 s of the first makes no StudentCrash",
+		#falls == 2 and falls[1].counted and not falls[2].counted and gap < 2,
+		string.format("%d falls, %.2f s apart, %s", #falls, gap, kindsOf(made))
 	)
 
 	clearLogs()
@@ -363,17 +417,23 @@ local function repeats(entry: Entry)
 
 	task.wait(CLEAR)
 	clearLogs()
+	failing, failures = true, 0
 	local begun = os.clock()
 	local a = NoiseService:Emit("TaskMistake", at, one)
 	local b = NoiseService:Emit("TaskMistake", rootOf(two).Position, two)
 	local c = NoiseService:Emit("StudentCrash", at, one)
 	local took = os.clock() - begun
+	failing = false
 	check(
 		"edge 1, noises of one moment are all passed on, by player and by kind",
 		a and b and c and #made == 3 and made[1].id < made[2].id and made[2].id < made[3].id,
 		`{a}, {b}, {c}, {#made} passed on`
 	)
-	check("a listener that waits holds up nobody", #made == 3 and took < 0.1, string.format("%.0f ms", took * 1000))
+	check(
+		"a listener that waits and one that fails hold up nobody",
+		#made == 3 and failures == 3 and took < 0.1,
+		string.format("%d failures, %.0f ms", failures, took * 1000)
+	)
 end
 
 -- Loaded, and removed at its end and not by the limit of 8 s that NoiseEffects sets.
@@ -405,10 +465,7 @@ local function hearing()
 		local sound = near[1] or {}
 		check(
 			`{kind} has a sound, there, that fades out at its radius`,
-			sound.sound == true
-				and sound.wired == true
-				and sound.reach == radius
-				and (sound.at - rootOf(one).Position).Magnitude < 0.01,
+			sound.sound == true and sound.wired == true and sound.reach == radius and hidden(sound.at, made[1]),
 			`sound {sound.sound}, wired {sound.wired}, silent from {sound.reach} studs`
 		)
 		waitFor(9, function()
@@ -438,6 +495,52 @@ local function hearing()
 			kindsOf(told)
 		)
 	end
+end
+
+-- Many noises at one point, as if each had another maker. She must hear all of them 1 stud inside the
+-- radius and none 1 stud outside, wherever each was moved to.
+local function places()
+	Workspace:SetAttribute("NoiseDebug", false)
+	stand(one, HALL)
+	stand(two, HALL + Vector3.new(0, 200, 0))
+	local maker = -1000000
+	for _, inside in { true, false } do
+		stand(chaser, HALL + Vector3.new(RADII.StayingDown, 0, 0))
+		-- At her own height, so that the distance is exact.
+		local ear = rootOf(chaser).Position
+		local at = ear - Vector3.new(RADII.StayingDown + (if inside then -1 else 1), 0, 0)
+		clearLogs()
+		for _ = 1, 40 do
+			maker -= 1
+			NoiseService:Emit("StayingDown", at, { UserId = maker })
+		end
+		local told = heardBy(chaser, if inside then 40 else 1)
+		if not inside then
+			check("1 stud outside, the Chaser is told of none of 40", #made == 40 and #told == 0, `{#told} told`)
+			continue
+		end
+		local good, least, most, spread = 0, math.huge, 0, 0
+		for index, entry in told do
+			local noise = made[index]
+			good += if noise and hidden(entry.position, noise) then 1 else 0
+			local off = (entry.position - at).Magnitude
+			least, most = math.min(least, off), math.max(most, off)
+			spread = math.max(spread, (entry.position - told[1].position).Magnitude)
+		end
+		check(
+			"1 stud inside, she is told of all 40, never of the true place and never over 5 studs off",
+			#made == 40 and #told == 40 and good == 40 and spread > 5,
+			string.format(
+				"%d told, %d right, %.2f to %.2f studs off, up to %.1f apart",
+				#told,
+				good,
+				least,
+				most,
+				spread
+			)
+		)
+	end
+	Workspace:SetAttribute("NoiseDebug", true)
 end
 
 local function markers(): { Model }
@@ -509,13 +612,24 @@ local function leaver(entry: Entry)
 	stand(chaser, floor + Vector3.new(8, 0, 0))
 	task.wait(4.5)
 	clearLogs()
+	-- How long the drawing of their noise stays, however long they take to be gone.
+	local folder = Workspace:FindFirstChild("NoiseDebug") :: Folder
+	local drawnAt: { [Instance]: number } = {}
+	local stayed = 0
+	local added = folder.ChildAdded:Connect(function(model)
+		drawnAt[model] = os.clock()
+	end)
+	local removed = folder.ChildRemoved:Connect(function(model)
+		if string.find(model.Name, "TaskMistake") and drawnAt[model] then
+			stayed = os.clock() - drawnAt[model]
+		end
+	end)
 	mistake(two, entry, part)
 	local at = rootOf(two).Position
 	two:Kick("test")
-	local left = waitFor(10, function()
+	local left = waitFor(30, function()
 		return two.Parent == nil
 	end)
-	local shown = #markers()
 	-- One that was on its way when they left, as CrashService sends its noises after the step.
 	local late = NoiseService:Emit("StudentCrash", at, two)
 	check(
@@ -523,7 +637,21 @@ local function leaver(entry: Entry)
 		left and #made == 2 and late and made[1].player == two and (made[1].position - at).Magnitude < 1,
 		`left {left}, {kindsOf(made)}`
 	)
-	check("edge 2, the debug view keeps the noise", shown == 1, `{shown} drawn just after they left`)
+	task.wait(0.1)
+	local lateDrawn = false
+	for _, model in markers() do
+		lateDrawn = lateDrawn or string.find(model.Name, "StudentCrash") ~= nil
+	end
+	waitFor(6, function()
+		return stayed > 0
+	end)
+	added:Disconnect()
+	removed:Disconnect()
+	check(
+		"edge 2, the debug view draws both, for as long as any other",
+		lateDrawn and stayed > 3.8,
+		string.format("the first for %.1f s, the late one drawn: %s", stayed, tostring(lateDrawn))
+	)
 	local done: { any } = {}
 	waitFor(12, function()
 		done = question(chaser, "heard")
@@ -580,6 +708,7 @@ local function run()
 	finish()
 	entries = begin()
 	hearing()
+	places()
 	finish()
 	entries = begin()
 	debugView()

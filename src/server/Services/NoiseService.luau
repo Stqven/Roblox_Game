@@ -2,12 +2,14 @@
 -- listens with onEmitted. It also tells the players in range, whose screens play the sound.
 --
 -- The position is always the server's own. No client can reach this: NoiseMade only goes to clients.
+-- The Chaser's client is never told a Student's position, only a place near it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local PlayerState = require(script.Parent.PlayerState)
 local RoundState = require(script.Parent.RoundState)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
 local Noise = require(ReplicatedStorage.Shared.Noise)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -17,10 +19,14 @@ local NoiseService = {}
 export type Kind = Noise.Kind
 -- A noise that counts. id only goes up, so it tells apart two noises of the same moment. at is on the
 -- clock of time(). The player may have left since.
+--
+-- position is where it really was, for deciding who is in range. chaserPlace is the only place that the
+-- Chaser's client may be told. It is picked once, as two of them would give the real one away.
 export type Made = {
 	id: number,
 	kind: Kind,
 	position: Vector3,
+	chaserPlace: Vector3,
 	radius: number,
 	player: Player,
 	roundId: number,
@@ -34,6 +40,7 @@ local BEAT_SLACK = 0.1
 -- For test places only: told of every call to Emit, and whether it counted.
 NoiseService.observer = nil :: ((kind: Kind, position: Vector3, player: Player, counted: boolean) -> ())?
 
+local random = Random.new()
 local callbacks: { Callback } = {}
 local remote: RemoteEvent? = nil
 local lastId = 0
@@ -52,6 +59,13 @@ local function mayRepeat(kind: Kind, player: Player, now: number): boolean
 	end
 	readyAt[key] = now + Noise.delay(kind) - if kind == "StayingDown" then BEAT_SLACK else 0
 	return true
+end
+
+-- Moved along the floor in any direction, by at most Noise.MarkerOffset and at least half of that.
+local function near(position: Vector3): Vector3
+	local most = GameConfig.Noise.MarkerOffset
+	local angle, distance = random:NextNumber(0, 2 * math.pi), random:NextNumber(most / 2, most)
+	return position + Vector3.new(math.cos(angle), 0, math.sin(angle)) * distance
 end
 
 -- Players in the round, the Chaser too, who are close enough. Someone who is down hears no falls: their
@@ -91,6 +105,7 @@ function NoiseService:Emit(kind: Kind, position: Vector3, player: Player): boole
 			id = lastId,
 			kind = kind,
 			position = position,
+			chaserPlace = near(position),
 			radius = Noise.radius(kind),
 			player = player,
 			roundId = RoundState.getId(),
@@ -103,7 +118,8 @@ function NoiseService:Emit(kind: Kind, position: Vector3, player: Player): boole
 		local sender = remote
 		for _, other in Players:GetPlayers() do
 			if sender and hears(other, noise) then
-				sender:FireClient(other, kind, position)
+				local isStudent = PlayerState.getRole(other) == "Student"
+				sender:FireClient(other, kind, if isStudent then position else noise.chaserPlace)
 			end
 		end
 	end
