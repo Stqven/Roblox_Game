@@ -672,8 +672,8 @@ local function walls(player: Player)
 
 	-- For a Student it is a crash as well, and the body stands up after that. Cleared, so that an earlier
 	-- crash can't pass for this one.
-	local character = player.Character :: Model
-	character:SetAttribute("KnockedBy", "")
+	local root = (player.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart
+	root:SetAttribute("KnockedBy", "")
 	result = run(player, {
 		phases = {
 			phase({ sprint = false, time = 0.3 }),
@@ -687,7 +687,7 @@ local function walls(player: Player)
 	final = result.log[#result.log]
 	check(
 		"a wall ends a Student's slide in a crash",
-		duration > 0 and duration < 0.6 and character:GetAttribute("KnockedBy") == "Wall" and not final.low,
+		duration > 0 and duration < 0.6 and root:GetAttribute("KnockedBy") == "Wall" and not final.low,
 		string.format("after %.3f s, standing: %s", duration, tostring(not final.low))
 	)
 

@@ -7,6 +7,7 @@
 -- GrabStartedAt and GrabReadyTime, on the clock of time(), are the Chaser's last swing and when the
 -- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
 -- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
+-- GrabReadyTime is on the root, as the engine caps all the attributes of one instance at 1024 bytes.
 -- SlideState adds the slide, and while it lasts, the speed and direction are its own.
 -- CrashState adds crashes. A Student who is down can only look round.
 -- WallRunState adds the wall run, and while it lasts, the way walked follows the wall.
@@ -152,9 +153,9 @@ local function read(character: Model, inputs: { [string]: boolean }): Actions.St
 	}
 end
 
-local function set(character: Model, name: string, value: string | number)
-	if character:GetAttribute(name) ~= value then
-		character:SetAttribute(name, value)
+local function set(instance: Model | BasePart, name: string, value: string | number)
+	if instance:GetAttribute(name) ~= value then
+		instance:SetAttribute(name, value)
 	end
 end
 
@@ -186,7 +187,7 @@ local function step(player: Player, delta: number)
 
 	local now = time()
 	local grabStartedAt = (character:GetAttribute("GrabStartedAt") or -1) :: any
-	local grabReadyTime = (character:GetAttribute("GrabReadyTime") or 0) :: any
+	local grabReadyTime = (root:GetAttribute("GrabReadyTime") or 0) :: any
 	-- A swing can't be spun round: its aim turns slowly until it is over.
 	local swinging = Swing.isSwinging(grabStartedAt, now)
 	local aim = (character:GetAttribute("GrabAim") or 0) :: any
@@ -254,7 +255,7 @@ local function step(player: Player, delta: number)
 	end
 	set(character, "GrabAim", aim)
 	set(character, "GrabStartedAt", grabStartedAt)
-	set(character, "GrabReadyTime", grabReadyTime)
+	set(root, "GrabReadyTime", grabReadyTime)
 
 	-- Before the sprint, which it holds, and for a held Student too, so that a grab ends a slide.
 	local sliding, low, slideSpeed = SlideState.step(character, humanoid, root, {

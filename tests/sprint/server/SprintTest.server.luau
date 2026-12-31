@@ -295,10 +295,10 @@ local function stairs(player: Player)
 		for attempt = 1, 3 do
 			local route = { duration = 4, segments = { at(0, { yaw = yaw }) } }
 			-- It stays after a fall, so it is cleared first. A build without crashes never sets it.
-			local character = player.Character :: Model
-			character:SetAttribute("KnockedBy", "")
+			local root = (player.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart
+			root:SetAttribute("KnockedBy", "")
 			local log = run(player, route, -28, from)
-			local knockedBy = character:GetAttribute("KnockedBy")
+			local knockedBy = root:GetAttribute("KnockedBy")
 			-- The lowest speed over each step, with one stretch as long before the foot and after the top.
 			local lowest = table.create(STEPS + 2, math.huge)
 			local least: any, slow, before, crossed = nil, 0, 0, false

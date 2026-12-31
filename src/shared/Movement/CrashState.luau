@@ -6,7 +6,7 @@
 -- no floor underneath, by the same test that a crash needs one. Only the server knows where two
 -- players met: see CrashService.
 --
--- It leaves these attributes on the character: KnockedUntil, read through Knockdown; KnockedBy, "Wall"
+-- It leaves these attributes on the character's root: KnockedUntil, read through Knockdown; KnockedBy, "Wall"
 -- or "Student", the last crash's cause, and "" before one; and CrashFreeSince, when the character
 -- was first free to move, -1 before that.
 local Players = game:GetService("Players")
@@ -46,9 +46,9 @@ local STEEPEST = 0.5 -- the most that a wall's normal may point up or down
 type Memory = { character: Model, ticks: { number }, moments: { Crash.Moment } }
 local memories: { [Player]: Memory } = {}
 
-local function set(character: Model, name: string, value: number | string)
-	if character:GetAttribute(name) ~= value then
-		character:SetAttribute(name, value)
+local function set(root: BasePart, name: string, value: number | string)
+	if root:GetAttribute(name) ~= value then
+		root:SetAttribute(name, value)
 	end
 end
 
@@ -142,10 +142,10 @@ local function hitWall(player: Player, character: Model, humanoid: Humanoid, roo
 end
 
 -- Whether a crash could knock this character down now.
-function CrashState.canCrash(player: Player, character: Model, root: BasePart, now: number): boolean
+function CrashState.canCrash(player: Player, root: BasePart, now: number): boolean
 	local role = (player:GetAttribute("Role") or "None") :: any
 	local status = (player:GetAttribute("Status") or "Lobby") :: any
-	local freeSince = character:GetAttribute("CrashFreeSince")
+	local freeSince = root:GetAttribute("CrashFreeSince")
 	return Crash.canFall(role, status, root.Anchored)
 		and type(freeSince) == "number"
 		and not Crash.isProtected(freeSince, now)
@@ -157,8 +157,11 @@ function CrashState.body(player: Player, character: Model, root: BasePart, now: 
 end
 
 function CrashState.knock(character: Model, cause: Cause, now: number)
-	set(character, "KnockedBy", cause)
-	set(character, "KnockedUntil", now + GameConfig.Fall.KnockdownTime)
+	local root = Knockdown.rootOf(character)
+	if root then
+		set(root, "KnockedBy", cause)
+		set(root, "KnockedUntil", now + GameConfig.Fall.KnockdownTime)
+	end
 end
 
 -- Starts or ends a knockdown. Returns whether the character is down on this step.
@@ -171,15 +174,15 @@ function CrashState.step(
 	status: PlayerTypes.Status,
 	now: number
 ): boolean
-	if character:GetAttribute("KnockedUntil") == nil then
-		set(character, "KnockedUntil", -1)
-		set(character, "KnockedBy", "")
-		set(character, "CrashFreeSince", -1)
+	if root:GetAttribute("KnockedUntil") == nil then
+		set(root, "KnockedUntil", -1)
+		set(root, "KnockedBy", "")
+		set(root, "CrashFreeSince", -1)
 	end
 	if root.Anchored then
-		set(character, "CrashFreeSince", -1)
-	elseif character:GetAttribute("CrashFreeSince") == -1 then
-		set(character, "CrashFreeSince", now)
+		set(root, "CrashFreeSince", -1)
+	elseif root:GetAttribute("CrashFreeSince") == -1 then
+		set(root, "CrashFreeSince", now)
 	end
 	local velocity = root.AssemblyLinearVelocity
 	local gain = character:GetAttribute("SprintGain")
@@ -194,9 +197,9 @@ function CrashState.step(
 	if Knockdown.isDown(character) then
 		-- A grab ends it too.
 		if not Crash.canFall(role, status, root.Anchored) or Crash.isOver(Knockdown.untilTime(character), now) then
-			set(character, "KnockedUntil", -1)
+			set(root, "KnockedUntil", -1)
 		end
-	elseif CrashState.canCrash(player, character, root, now) and hitWall(player, character, humanoid, root, now) then
+	elseif CrashState.canCrash(player, root, now) and hitWall(player, character, humanoid, root, now) then
 		CrashState.knock(character, "Wall", now)
 	end
 	return Knockdown.isDown(character)
@@ -204,8 +207,9 @@ end
 
 -- For a character that has died.
 function CrashState.drop(character: Model)
-	if Knockdown.isDown(character) then
-		set(character, "KnockedUntil", -1)
+	local root = Knockdown.rootOf(character)
+	if root and Knockdown.isDown(character) then
+		set(root, "KnockedUntil", -1)
 	end
 end
 

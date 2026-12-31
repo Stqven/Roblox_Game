@@ -164,7 +164,7 @@ RunService:BindToAnimation(function()
 		table.insert(log, {
 			t = time(),
 			down = Knockdown.isDown(character),
-			by = character:GetAttribute("KnockedBy"),
+			by = Knockdown.cause(character),
 			walk = humanoid.WalkSpeed,
 			jump = humanoid.JumpHeight,
 			gain = character:GetAttribute("SprintGain") or 0,
@@ -749,7 +749,8 @@ local function refusals(player: Player)
 	task.wait(1)
 	record({ player })
 	-- As if the character had only just been set free.
-	characterOf(player):SetAttribute("CrashFreeSince", time())
+	local _, _, body = characterOf(player)
+	body:SetAttribute("CrashFreeSince", time())
 	go(player, NORTH, true)
 	task.wait(1.9)
 	local log = finish({ player })[1]
@@ -1428,6 +1429,102 @@ local function sameStep(player: Player, other: Player?, chaser: Player?)
 	end
 end
 
+-- What the test's own bots leave on a character. The game never does.
+local BOTS = { TestJumped = true }
+
+local function numbers(names: string, into: { [string]: any })
+	for name in string.gmatch(names, "%a+") do
+		into[name] = 0
+	end
+end
+
+-- The engine caps all the attributes of one instance at 1024 bytes, and a write past that throws, which
+-- stops the movement step. So the most that src ever puts on a character and on its root is put on live
+-- ones, with the longest strings, and 20 bytes more must still fit. This runs last, when the players have
+-- run, slid, crashed and been grabbed, so an attribute that src sets and these lists leave out is there to
+-- be found. StandUp belongs to the slide cancel, and is counted here so that both changes fit together.
+local function attributeRoom(...: Player)
+	local onCharacter: { [string]: any } = {
+		ClickOwner = "Ignored",
+		ShiftOwner = "Ignored",
+		StaminaRole = "Student",
+		SlideBoxGroup = "Default",
+		SpawnLook = Vector3.zero,
+	}
+	numbers(
+		"ActionsDown ActionsHeld ActionsPressed HoldingSince GrabAim GrabStartedAt SlideStartedAt SlideEndedAt "
+			.. "SlideYaw SprintGain WallRunStartedAt WallRunYaw WallRunSide Stamina StaminaRecoverTime "
+			.. "StaminaRefusedAt ViewHeldFor SpawnRound StandUp",
+		onCharacter
+	)
+	for name in string.gmatch("Sliding SlideLow WallRunning StaminaTired WallClosed ViewLeads SpottedChase", "%a+") do
+		onCharacter[name] = false
+	end
+	for index = 1, 6 do
+		onCharacter[`Look{index}`] = Vector3.zero
+	end
+	for index = 1, 3 do
+		onCharacter[`WallUsed{index}`] = Vector3.zero
+	end
+	local onRoot: { [string]: any } = { KnockedBy = "Student" }
+	numbers("KnockedUntil CrashFreeSince GrabReadyTime", onRoot)
+
+	for _, player in { ... } do
+		waitForBody(player)
+		local character, _, root = characterOf(player)
+		for _, case in { { "character", character, onCharacter }, { "root", root, onRoot } } do
+			local name, instance, worst = case[1] :: string, case[2] :: any, case[3] :: any
+			-- Nothing from here to the end yields, so no step runs between the changes and their undoing.
+			local before = instance:GetAttributes()
+			local unknown = {}
+			for each in before do
+				if BOTS[each] then
+					instance:SetAttribute(each, nil)
+				elseif worst[each] == nil then
+					table.insert(unknown, each)
+				end
+			end
+			local put, problem = pcall(function()
+				for each, value in worst do
+					instance:SetAttribute(each, value)
+				end
+			end)
+			-- By the count that developers have worked out: the name, 6 bytes, and the value.
+			local total = 0
+			for each, value in instance:GetAttributes() do
+				local size = if type(value) == "number"
+					then 8
+					elseif type(value) == "boolean" then 1
+					elseif type(value) == "string" then 4 + #value
+					else 12
+				total += #each + 6 + size
+			end
+			-- 6 for its name and 14 for a number: 20.
+			local spare = put and pcall(instance.SetAttribute, instance, "Probe6", 0)
+			instance:SetAttribute("Probe6", nil)
+			-- The shorter values go back first, so that there is always room.
+			for each in instance:GetAttributes() do
+				if before[each] == nil then
+					instance:SetAttribute(each, nil)
+				end
+			end
+			for each, value in before do
+				instance:SetAttribute(each, value)
+			end
+			check(
+				`the attributes on the {name} leave 20 bytes free at the worst, {player.Name}`,
+				put and spare,
+				if put then `{total} of 1024 bytes, 20 more accepted: {spare}` else `not all fit: {problem}`
+			)
+			check(
+				`the test knows every attribute on the {name}, {player.Name}`,
+				#unknown == 0,
+				if #unknown == 0 then "none missing" else `missing: {table.concat(unknown, ", ")}`
+			)
+		end
+	end
+end
+
 local function addBindings(player: Player)
 	for _, contextName in { "StudentContext", "ChaserContext" } do
 		local context = player:WaitForChild(contextName, 10) :: Instance
@@ -1465,6 +1562,7 @@ local function start()
 		{ "askew", askew },
 		{ "together", together },
 		{ "same step", sameStep },
+		{ "attributes", attributeRoom },
 	}
 	for _, section in sections do
 		say(`--- {section[1]}`)

@@ -51,7 +51,7 @@ local function meet(now: number)
 	local runners: { Runner } = {}
 	for _, player in Players:GetPlayers() do
 		local character, root = living(player)
-		if character and root and CrashState.canCrash(player, character, root, now) then
+		if character and root and CrashState.canCrash(player, root, now) then
 			local body = CrashState.body(player, character, root, now)
 			table.insert(runners, { player = player, character = character, body = body })
 		end

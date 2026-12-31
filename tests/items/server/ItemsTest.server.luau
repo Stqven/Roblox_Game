@@ -714,12 +714,12 @@ local function fallen()
 		local character = one.Character :: Model
 		CrashState.knock(character, "Student", time())
 		if seconds then
-			character:SetAttribute("KnockedUntil", time() + seconds)
+			(rootOf(one) :: BasePart):SetAttribute("KnockedUntil", time() + seconds)
 		end
 	end
 	local function getUp()
 		if isDown() then
-			(one.Character :: Model):SetAttribute("KnockedUntil", time())
+			(rootOf(one) :: BasePart):SetAttribute("KnockedUntil", time())
 		end
 		check(
 			"stands up again",

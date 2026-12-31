@@ -41,7 +41,7 @@ function CrashEffects.start()
 	RunService.PreRender:Connect(function()
 		local character = player.Character
 		local untilTime = if character then Knockdown.untilTime(character) else -1
-		if not character or untilTime < 0 or untilTime == heard or character:GetAttribute("KnockedBy") ~= "Student" then
+		if not character or untilTime < 0 or untilTime == heard or Knockdown.cause(character) ~= "Student" then
 			return
 		end
 		heard = untilTime
