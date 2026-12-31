@@ -350,6 +350,20 @@ distances, and compares that with the prompt Roblox really drew, in `PlayerGui.P
 Whether the number is easy to read while running, and how the labels and symbols look, is for people to
 judge.
 
+## Noise test
+
+It makes each kind of noise in a real round and checks that it counts once, where the Student is, and not
+too soon after another. It also checks who hears it, that a leaver's noise goes on, and that no remote
+makes one, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients. Whether the sounds
+fit, and how loud they should be, is for people to judge.
+
+```
+.tools/rojo build noise.project.json --output build/noise.rbxl
+```
+
+In Studio only, set the `NoiseDebug` attribute on Workspace to `true` to draw where each noise was, its
+kind and how far it carries, for 4 seconds. Every player sees it, so clear it again afterwards.
+
 ## Vision test
 
 The server decides which Students the Chaser can see. Everyone else sees her sight as a solid cone,
