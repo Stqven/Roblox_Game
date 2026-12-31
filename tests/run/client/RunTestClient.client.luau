@@ -12,6 +12,7 @@ local player = Players.LocalPlayer
 local client = script.Parent.Parent:WaitForChild("Client")
 local controllers = client:WaitForChild("Controllers")
 local BodyAnimator = require(controllers:WaitForChild("BodyAnimator") :: ModuleScript) :: any
+local BodyMotion = require(client:WaitForChild("BodyMotion") :: ModuleScript) :: any
 local ChaserLook = require(controllers:WaitForChild("ChaserLook") :: ModuleScript) :: any
 local InputController = require(controllers:WaitForChild("InputController") :: ModuleScript) :: any
 local PrincipalFigure = require(client:WaitForChild("PrincipalFigure") :: ModuleScript) :: any
@@ -336,6 +337,94 @@ RunService:BindToRenderStep("RunTestWatch", Enum.RenderPriority.Camera.Value + 4
 	end
 end)
 
+local ARM_JOINTS: { [string]: string } = {
+	LeftUpperArm = "LeftShoulder",
+	LeftLowerArm = "LeftElbow",
+	RightUpperArm = "RightShoulder",
+	RightLowerArm = "RightElbow",
+}
+
+local function jointOf(character: Model, part: string, name: string): any
+	local found: any = nil
+	for _, child in (character:FindFirstChild(part) :: Instance):GetChildren() do
+		if child.Name == name and (child:IsA("AnimationConstraint") or child:IsA("Motor6D")) then
+			if child:IsA("AnimationConstraint") or not found then
+				found = child
+			end
+		end
+	end
+	return found
+end
+
+local function between(a: CFrame, b: CFrame): number
+	local _, angle = (a:Inverse() * b):ToAxisAngle()
+	return math.deg(math.abs(angle))
+end
+
+-- Swings the real Chaser's arm on this screen only, while she sneaks. BodyAnimator starts it and writes the
+-- joints. They are compared with the grab's blend from a whole sneak, and with the quick one from a walk,
+-- at the same moment, so the frame rate doesn't matter. Also what her model is asked to show.
+local function swing(): { [string]: any }
+	local character: Model? = nil
+	for _, other in Players:GetPlayers() do
+		if other ~= player and other.Character then
+			character = other.Character
+		end
+	end
+	assert(character, "no Chaser")
+	local act, draw = BodyMotion.act, PrincipalFigure.pose
+	local latest: { turns: { [string]: CFrame }, elapsed: number, stride: number? }? = nil
+	local seen = { frames = 0, off = 0, quick = 0, sneak = 1, drawn = 0, model = 1 }
+
+	BodyMotion.act = function(pose: any, name: string, elapsed: number, stride: number?, sneak: number?): boolean
+		if name == "Grab" then
+			latest = { turns = table.clone(pose.turns), elapsed = elapsed, stride = stride }
+		end
+		return act(pose, name, elapsed, stride, sneak)
+	end
+	PrincipalFigure.pose = function(figure: any, at: CFrame, pose: any)
+		local shown = ChaserLook.shown(character)
+		if shown and shown.figure == figure then
+			local whole = pose.feet and pose.feet.Left and pose.feet.Right
+			seen.drawn += 1
+			seen.model = math.min(seen.model, if whole then pose.quiet or 0 else 0)
+		end
+		return draw(figure, at, pose)
+	end
+	local ok, problem = pcall(function()
+		for _ = 1, 4 do
+			BodyAnimator.act(character, "Grab")
+			local over = os.clock() + 1
+			while os.clock() < over do
+				RunService.PreRender:Wait()
+				local now = latest
+				latest = nil
+				-- Where the two blends differ.
+				if not now or now.elapsed <= 0.02 or now.elapsed >= 0.1 then
+					continue
+				end
+				local slow, fast = { turns = table.clone(now.turns) }, { turns = table.clone(now.turns) }
+				act(slow, "Grab", now.elapsed, now.stride, 1)
+				act(fast, "Grab", now.elapsed, now.stride, 0)
+				seen.frames += 1
+				seen.sneak = math.min(seen.sneak, BodyAnimator.sneaking(character))
+				for part, name in ARM_JOINTS do
+					local turn = jointOf(character :: Model, part, name).Transform
+					seen.off = math.max(seen.off, between(slow.turns[part], turn))
+					seen.quick = math.max(seen.quick, between(slow.turns[part], fast.turns[part]))
+				end
+			end
+			if seen.frames >= 6 then
+				break
+			end
+		end
+	end)
+	BodyMotion.act, PrincipalFigure.pose = act, draw
+	BodyAnimator.act(character, nil)
+	assert(ok, problem)
+	return seen
+end
+
 ask.OnClientInvoke = function(question: string, value: any): any
 	if question == "figure" then
 		return figureChecks()
@@ -349,6 +438,8 @@ ask.OnClientInvoke = function(question: string, value: any): any
 		pressing = value.way
 		fire({ Sprint = value.sprint, Slide = value.quiet == true })
 		return Workspace:GetServerTimeNow()
+	elseif question == "swing" then
+		return swing()
 	elseif question == "wall" then
 		-- On this screen only: the server leaves the attribute alone while it stays false there.
 		for _, other in Players:GetPlayers() do

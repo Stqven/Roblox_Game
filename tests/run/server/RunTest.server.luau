@@ -257,6 +257,7 @@ local function clips(chaser: Player, student: Player, watcher: Player)
 	local at = press(chaser, FORWARD, false, true)
 	task.wait(1.5)
 	local speed = (rootOf(chaser).AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+	local swing = question(watcher, "swing")
 	local released = press(chaser, FORWARD, false)
 	task.wait(1)
 	local frames: { Frame } = question(watcher, "frames")
@@ -276,6 +277,22 @@ local function clips(chaser: Player, student: Player, watcher: Player)
 		"Shift shows as the sneak on the other screen",
 		before == 0 and most == 1 and whole < 1 and math.abs(speed - GameConfig.Chaser.QuietSpeed) < 0.3,
 		string.format("%.2f before, %.2f after, all there in %.2f s, %.1f studs/s", before, most, whole, speed)
+	)
+	check(
+		"a grab from the sneak blends slowly on the other screen",
+		swing.frames >= 3 and swing.sneak == 1 and swing.off < 1 and swing.quick > 10,
+		string.format(
+			"arms within %.2f degrees of it, the quick blend is up to %.1f away, sneak %.2f, %d frames",
+			swing.off,
+			swing.quick,
+			swing.sneak,
+			swing.frames
+		)
+	)
+	check(
+		"her model is drawn in the sneak",
+		swing.drawn > 0 and swing.model == 1,
+		string.format("%.2f at least, drawn %d times", swing.model, swing.drawn)
 	)
 	check(
 		"letting go ends it",
