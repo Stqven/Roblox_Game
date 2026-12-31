@@ -29,6 +29,7 @@ local LOCKERS = 22
 local PICKUP, DELIVER = GameConfig.Tasks.PickupHold, GameConfig.Tasks.LockerHold
 
 local passed, failed = 0, 0
+local lockerTime = "locker check not timed"
 
 local function say(text: string)
 	print(`[ItemsTest] {text}`)
@@ -113,6 +114,18 @@ local function stand(player: Player, floor: Vector3, free: boolean?)
 	root.Anchored = free ~= true
 end
 
+-- Stands a player there and waits until their own client agrees, before it is asked to press anything.
+local function arrive(player: Player, floor: Vector3)
+	stand(player, floor)
+	local settled = waitFor(20, function()
+		local seen = question(player, "where")
+		return seen ~= nil and (seen - rootOf(player).Position).Magnitude < 0.5
+	end)
+	if not settled then
+		check(`{player.Name} settles`, false, "the client never agreed where it is")
+	end
+end
+
 type Entry = { id: number, folder: Folder, number: number }
 
 local function bodyOf(entry: Entry): BasePart?
@@ -133,13 +146,15 @@ for _, part in CollectionService:GetTagged("Locker") do
 	lockers[part:GetAttribute("Number") :: number] = part :: BasePart
 end
 
--- The floor point a player would deliver from, on the hall side of a locker.
-local function before(number: number): Vector3
+-- The floor point a player would deliver from, on the hall side of a locker. along is how far to one
+-- side of it.
+local function before(number: number, along: number?): Vector3
 	local part = lockers[number]
 	for _, plate: any in CollectionService:GetTagged("LockerPlate") do
 		local apart = (part.Position - plate.Position) * Vector3.new(1, 0, 1)
 		if apart.Magnitude < 2 then
-			return part.Position * Vector3.new(1, 0, 1) + apart.Unit * 2
+			local out = apart.Unit
+			return part.Position * Vector3.new(1, 0, 1) + out * 2 + out:Cross(Vector3.yAxis) * (along or 0)
 		end
 	end
 	error(`Locker {number} has no plate`)
@@ -259,6 +274,7 @@ local function lockerRules()
 	for _ in ReachCheck.from(start.Position - Vector3.new(0, start.Size.Y / 2, 0)) do
 		points += 1
 	end
+	lockerTime = `locker check {math.round(slowest * 1000)} ms at most of 5`
 	check("the locker check is quick", slowest < 0.25, `{math.round(slowest * 1000)} ms at most of 5, {points} points`)
 
 	local part = lockers[701]
@@ -434,14 +450,57 @@ local function delivering()
 	finish()
 end
 
--- Through real clients and the engine's prompts.
+-- One Student alone, with the engine's prompts: a wrong delivery at a bank of each facing, then the
+-- right one.
+local function alone()
+	everyone()
+	local entries = begin()
+	local item = entries[1]
+	arrive(two, Vector3.new(-20, 0, -38))
+	besideItem(one, item)
+	local took = question(one, "press", { bodyOf(item), item.id })
+	check("AC1 client picks up", took.pressed and carrierOf(item) == one.UserId, took.detail)
+
+	local tried: { [string]: boolean } = {}
+	local count = 0
+	table.clear(raised)
+	for number, part in lockers do
+		local apart = before(number) - part.Position
+		local side = if math.abs(apart.X) > math.abs(apart.Z)
+			then (if apart.X > 0 then "east" else "west")
+			else (if apart.Z > 0 then "south" else "north")
+		if number == item.number or tried[side] then
+			continue
+		end
+		tried[side] = true
+		count += 1
+		arrive(one, before(number))
+		local result = question(one, "press", { part, item.id })
+		check(
+			`AC2 client delivers wrongly, facing {side}`,
+			result.shown and result.pressed and #raised == count and done() == 0 and carrierOf(item) == one.UserId,
+			`locker {number}, {#raised} of {count} TaskMistake, {result.detail}`
+		)
+	end
+	check("a bank of each facing", count == 4, `{count} facings`)
+	arrive(one, before(item.number))
+	local result = question(one, "press", { lockers[item.number], item.id })
+	check(
+		"AC1 client delivers",
+		result.shown and done() == 1 and #raised == count and not carrierOf(item),
+		`done {done()}, {result.detail}`
+	)
+	finish()
+end
+
+-- Two carriers, through real clients and the engine's prompts.
 local function clients()
 	everyone()
 	local entries = begin()
 	local first, second = entries[1], entries[2]
 	besideItem(one, first)
 	local took = question(one, "press", { bodyOf(first), first.id })
-	check("AC1 client picks up", took.pressed and carrierOf(first) == one.UserId, `shown {took.shown}`)
+	check("the first of two picks up", took.pressed and carrierOf(first) == one.UserId, took.detail)
 	local idle = question(two, "lockers")
 	check("empty hands see no locker prompt", next(idle) == nil, `{next(idle)}`)
 
@@ -462,9 +521,10 @@ local function clients()
 		`{mine[tostring(first.id)]} and {theirs[tostring(second.id)]}`
 	)
 
-	-- Both at the locker of the first, whose prompt the second one's client forces.
-	stand(one, before(first.number))
-	stand(two, before(first.number))
+	-- Both at the locker of the first, side by side, as two bodies stand. The second one's client forces
+	-- the first one's prompt.
+	arrive(one, before(first.number, 1.5))
+	arrive(two, before(first.number, -1.5))
 	local locker = lockers[first.number]
 	table.clear(raised)
 	local forced = question(two, "press", { locker, first.id, true })
@@ -472,16 +532,25 @@ local function clients()
 	check(
 		"another's prompt is refused",
 		not direct and done() == 0 and #raised == 0 and carrierOf(first) == one.UserId,
-		`forced on the client {forced.pressed}, on the server {direct}`
+		`on the server {direct}, on the client: {forced.detail}`
 	)
-	question(two, "press", { locker, second.id })
+	local tried = question(two, "press", { locker, second.id })
 	check(
-		"AC2 client delivers wrongly",
-		#raised == 1 and done() == 0 and carrierOf(second) == two.UserId,
-		`{#raised} TaskMistake`
+		"AC2 one of two at a locker delivers wrongly",
+		tried.shown and #raised == 1 and done() == 0 and carrierOf(second) == two.UserId,
+		`{#raised} TaskMistake, {tried.detail}`
 	)
-	question(one, "press", { locker, first.id })
-	check("AC1 client delivers", done() == 1 and #raised == 1, `done {done()}`)
+	tried = question(one, "press", { locker, first.id })
+	check(
+		"AC1 the other of two delivers",
+		tried.shown and done() == 1 and #raised == 1,
+		`done {done()}, {tried.detail}`
+	)
+	-- Side by side at the second one's locker, where the first now has empty hands.
+	arrive(one, before(second.number, 1.5))
+	arrive(two, before(second.number, -1.5))
+	tried = question(two, "press", { lockers[second.number], second.id })
+	check("AC1 the second of two delivers", done() == 2 and #raised == 1, `done {done()}, {tried.detail}`)
 	finish()
 end
 
@@ -740,6 +809,7 @@ local function run()
 	lockerRules()
 	heldRoom()
 	delivering()
+	alone()
 	clients()
 	race()
 	walking()
@@ -751,4 +821,4 @@ local ok, err = xpcall(run :: () -> ...any, debug.traceback)
 if not ok then
 	check("test run", false, tostring(err))
 end
-say(`DONE {passed} passed, {failed} failed`)
+say(`DONE {passed} passed, {failed} failed, {lockerTime}`)

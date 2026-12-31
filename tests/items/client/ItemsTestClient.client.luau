@@ -1,6 +1,7 @@
 -- Test only, built by items.project.json and never published. Presses prompts through the engine and
 -- reports which prompts, labels and carried item this screen shows.
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -34,6 +35,24 @@ RunService:BindToRenderStep("ItemsTest", Enum.RenderPriority.Camera.Value + 1, f
 	end
 end)
 
+local shownNow: { [ProximityPrompt]: boolean } = {}
+ProximityPromptService.PromptShown:Connect(function(prompt)
+	shownNow[prompt] = true
+end)
+ProximityPromptService.PromptHidden:Connect(function(prompt)
+	shownNow[prompt] = nil
+end)
+
+-- What stands between the view and a point, other than the player's own body.
+local function between(point: Vector3): string
+	local camera = Workspace.CurrentCamera :: Camera
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { player.Character :: Instance }
+	local from = camera.CFrame.Position
+	local hit = Workspace:Raycast(from, point - from, params)
+	return if hit then hit.Instance:GetFullName() else "nothing"
+end
+
 local function promptOf(part: Instance, taskId: number): ProximityPrompt?
 	for _, child in part:GetChildren() do
 		if child:IsA("ProximityPrompt") and child:GetAttribute("TaskId") == taskId then
@@ -44,7 +63,7 @@ local function promptOf(part: Instance, taskId: number): ProximityPrompt?
 end
 
 -- Holds E on a task's prompt through the engine. force switches it on first, as a changed client could.
-local function press(value: any): { found: boolean, shown: boolean, pressed: boolean }
+local function press(value: any): any
 	local part, taskId, force = value[1] :: BasePart, value[2] :: number, value[3] == true
 	InputController.setForced(true)
 	aim = part.Position
@@ -58,10 +77,16 @@ local function press(value: any): { found: boolean, shown: boolean, pressed: boo
 	if not found then
 		aim = nil
 		InputController.setForced(false)
-		return { found = false, shown = false, pressed = false }
+		return { found = false, shown = false, pressed = false, detail = "found false" }
 	end
-	task.wait(0.4)
-	local shown = found.Enabled
+	-- As a player would, only once it is on the screen. A forced one may never be.
+	local shownBy = os.clock() + (if force then 0.4 else 8)
+	while not shownNow[found] and os.clock() < shownBy do
+		RunService.Heartbeat:Wait()
+	end
+	local shown = shownNow[found] == true
+	local enabled, blocker = found.Enabled, between(part.Position)
+	local away = ((Workspace.CurrentCamera :: Camera).CFrame.Position - part.Position).Magnitude
 	local pressed = false
 	local connection = found.Triggered:Connect(function()
 		pressed = true
@@ -88,7 +113,19 @@ local function press(value: any): { found: boolean, shown: boolean, pressed: boo
 	end
 	aim = nil
 	InputController.setForced(false)
-	return { found = true, shown = shown, pressed = pressed }
+	return {
+		found = true,
+		shown = shown,
+		pressed = pressed,
+		detail = string.format(
+			"found true, enabled %s, shown %s, pressed %s, %.1f studs away, in the way: %s",
+			tostring(enabled),
+			tostring(shown),
+			tostring(pressed),
+			away,
+			blocker
+		),
+	}
 end
 
 -- The prompts this screen may show at the lockers, by the task they are for.
