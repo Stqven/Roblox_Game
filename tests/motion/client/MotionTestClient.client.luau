@@ -350,7 +350,11 @@ local function sneak()
 		readings > 60 and slip < quietSpeed * 0.15,
 		string.format("off by %.2f studs a second at most, %d readings", slip, readings)
 	)
-	check("one of her feet is always flat on the floor", tipped < 6, string.format("tipped %.1f degrees at most", tipped))
+	check(
+		"one of her feet is always flat on the floor",
+		tipped < 6,
+		string.format("tipped %.1f degrees at most", tipped)
+	)
 	check("her knees stay inside her skirt", through > 0.25, string.format("%.2f studs inside at least", through))
 	check("her skirt stays off the floor", hem > 0, string.format("%.2f studs above it at least", hem))
 
