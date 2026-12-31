@@ -2,7 +2,7 @@
 -- listens with onEmitted. It also tells the players in range, whose screens play the sound.
 --
 -- The position is always the server's own. No client can reach this: NoiseMade only goes to clients.
--- The Chaser's client is never told a Student's position, only a place near it.
+-- This never tells the Chaser's client where a Student is, only a place near it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")

@@ -520,11 +520,13 @@ local function places()
 			continue
 		end
 		local good, least, most, spread = 0, math.huge, 0, 0
+		local sum = Vector3.zero
 		for index, entry in told do
 			local noise = made[index]
 			good += if noise and hidden(entry.position, noise) then 1 else 0
 			local off = (entry.position - at).Magnitude
 			least, most = math.min(least, off), math.max(most, off)
+			sum += entry.position - at
 			spread = math.max(spread, (entry.position - told[1].position).Magnitude)
 		end
 		check(
@@ -538,6 +540,14 @@ local function places()
 				most,
 				spread
 			)
+		)
+		-- With no side favoured the average is about 0.6 studs, and over 2 once in 60,000 runs. Kept to one
+		-- half of the circle it would be about 2.4.
+		local mean = (sum / math.max(#told, 1)).Magnitude
+		check(
+			"the place she is told favours no side",
+			#told == 40 and mean < 2,
+			string.format("%.2f studs off on average", mean)
 		)
 	end
 	Workspace:SetAttribute("NoiseDebug", true)
