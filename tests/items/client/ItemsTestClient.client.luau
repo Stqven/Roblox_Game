@@ -217,7 +217,7 @@ local function press(value: any): any
 	if not found then
 		aim = nil
 		InputController.setForced(false)
-		return { found = false, shown = false, pressed = false, detail = "found false" }
+		return { found = false, shown = false, pressed = false, hold = "no prompt", detail = "found false" }
 	end
 	local restore = if force then steal(found) else nil
 	-- As a player would, only once it is on the screen.
@@ -236,10 +236,15 @@ local function press(value: any): any
 	local connection = found.Triggered:Connect(function()
 		pressed = true
 	end)
+	-- Why a press may not fire: the engine ends a hold when its prompt goes away, even for a frame.
+	local goneFrames, offFrames, frames = 0, 0, 0
 	found:InputHoldBegin()
 	local untilTime = os.clock() + found.HoldDuration + 2
 	while not pressed and os.clock() < untilTime do
 		RunService.Heartbeat:Wait()
+		frames += 1
+		goneFrames += if shownNow[found] then 0 else 1
+		offFrames += if ProximityPromptService.Enabled and found.Enabled then 0 else 1
 	end
 	found:InputHoldEnd()
 	task.wait(0.3)
@@ -253,6 +258,7 @@ local function press(value: any): any
 		found = true,
 		shown = shown,
 		pressed = pressed,
+		hold = `of {frames} frames gone in {goneFrames} and off in {offFrames}`,
 		picture = picture,
 		real = real,
 		detail = string.format(
@@ -477,10 +483,12 @@ local function answer(question: string, value: any): any
 	elseif question == "fall" then
 		return watchFall(value)
 	elseif question == "deny" then
-		-- As a changed client could: it never believes that anyone is down, so its prompts stay on.
+		-- As a changed client could: its prompts stay on while it is down. Only the prompts are told so. Told to
+		-- the movement step too, it would mispredict the body on every step while the prompt is held.
 		Knockdown.isDown = if value
-			then function()
-				return false
+			then function(character)
+				local caller = debug.info(2, "s") :: string
+				return string.find(caller, "TaskController", 1, true) == nil and isDown(character)
 			end
 			else isDown
 	elseif question == "look" then

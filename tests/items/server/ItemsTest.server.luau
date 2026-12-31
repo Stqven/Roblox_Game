@@ -913,8 +913,10 @@ local function fallen()
 		began = true
 		fall(5)
 	end)
+	local whileDown = 0
 	prompt.Triggered:Connect(function()
 		triggers += 1
+		whileDown += if isDown() then 1 else 0
 	end)
 	arrive(one, Vector3.new(target.Position.X + 3, 0, target.Position.Z))
 	letLoose()
@@ -927,22 +929,25 @@ local function fallen()
 	getUp()
 
 	-- A changed client that keeps its prompts on.
-	triggers = 0
+	triggers, whileDown = 0, 0
 	question(one, "deny", true)
-	fall(25)
-	-- Now and then the engine drops a forced hold on the client, and then the server had nothing to refuse.
-	-- Only that is tried again: a press that fired is judged as it is.
-	local tries = 0
+	fall(60)
+	-- Pressed again only if no press fired, as the server then had nothing to refuse.
+	local fellAt, tries = os.clock(), {}
 	repeat
-		tries += 1
 		result = question(one, "press", { target, second.id })
-	until result.pressed or triggers > 0 or carrierOf(second) or tries == 3
+		table.insert(
+			tries,
+			string.format("%.1f s pressed %s, %s", os.clock() - fellAt, tostring(result.pressed), result.hold)
+		)
+	until result.pressed or triggers > 0 or carrierOf(second) or #tries == 3
 	local stillDown = isDown()
 	question(one, "deny", false)
 	check(
 		"a prompt forced on the client while down is refused",
-		result.pressed and triggers == 1 and stillDown and not carrierOf(second),
-		`{triggers} triggers reached the server, try {tries}, {result.detail}`
+		result.pressed and triggers == 1 and whileDown == 1 and stillDown and not carrierOf(second),
+		`{triggers} triggers reached the server, {whileDown} while down, still down {stillDown}, `
+			.. `carrier {carrierOf(second)}, tries: {table.concat(tries, "; ")}, {result.detail}`
 	)
 	getUp()
 	task.wait(0.3)
