@@ -1196,7 +1196,7 @@ local function cancels(player: Player)
 
 	-- A full slide, let go of just after its end and 0.3 s later.
 	for _, later in { 0, 0.3 } do
-		local good, worstRise = 0, 0
+		local paused, bars, short, worstRise = 0, 0, 0, 0
 		for _ = 1, RUNS do
 			local route = slideRoute(23.5, phase({ time = 1 }))
 			if later > 0 then
@@ -1210,7 +1210,9 @@ local function cancels(player: Player)
 				began = began or sample.sliding
 				if began and not sample.sliding then
 					ended = ended or sample.t
-					if not level and sample.eyeHeight and math.abs(sample.eyeHeight - STAND_EYE) <= 0.05 then
+					-- The sprint goes on from a full slide, and its bob moves the view.
+					local near = 0.05 + GameConfig.View.BobHeight
+					if not level and sample.eyeHeight and math.abs(sample.eyeHeight - STAND_EYE) <= near then
 						level = sample.t
 					end
 				end
@@ -1218,14 +1220,19 @@ local function cancels(player: Player)
 			local took = if ended and level then level - ended else 99
 			worstRise = math.max(worstRise, took)
 			local duration = measured(result.log)
-			if neverPaused(result.log) and not barShown and duration >= 0.95 and took <= 0.2 then
-				good += 1
-			end
+			paused += if neverPaused(result.log) then 0 else 1
+			bars += if barShown then 1 else 0
+			short += if duration >= 0.95 then 0 else 1
 		end
 		check(
 			`cancel AC2 a full slide let go {later} s after its end has no pause`,
-			good == RUNS,
-			string.format("%d of %d, view level %.3f s after at most", good, RUNS, worstRise)
+			paused == 0 and bars == 0 and short == 0,
+			`of {RUNS} runs, {paused} paused, {bars} showed the bar, {short} were cut short`
+		)
+		check(
+			`cancel a full slide let go {later} s after its end, the view rises quickly`,
+			worstRise <= 0.15,
+			string.format("level %.3f s after at most", worstRise)
 		)
 	end
 
@@ -1687,7 +1694,8 @@ local function start()
 			end,
 		},
 	}
-	-- To run some sections only, set SlideTestOnly on Workspace to their names.
+	-- To run some sections only, set SlideTestOnly on Workspace to their names, in 50 characters at
+	-- most: Play drops a longer one.
 	local only = Workspace:GetAttribute("SlideTestOnly")
 	for _, section in sections do
 		if type(only) == "string" and only ~= "" and not string.find(only, section[1], 1, true) then
