@@ -1642,7 +1642,8 @@ end
 
 -- The engine caps all the attributes of one instance at 1024 bytes, and a write past that throws, which
 -- stops the movement step. So the most the game ever puts on a character is put on the live one: every
--- attribute that src sets, with its longest string. Anything else the character already has stays on it.
+-- attribute that src sets, with its longest string. Anything else the character already has stays on it,
+-- except what the test's bot adds.
 local function attributeRoom(player: Player)
 	place(player, "Student", LANE_X, START_Z)
 	local character = player.Character :: Model
@@ -1680,6 +1681,12 @@ local function attributeRoom(player: Player)
 
 	-- Nothing from here to the end yields, so no step runs between the changes and their undoing.
 	local before = character:GetAttributes()
+	-- The test's own bot leaves these, and the game never does.
+	for name in before do
+		if string.find(name, "SprintBot", 1, true) then
+			character:SetAttribute(name, nil)
+		end
+	end
 	local put, problem = pcall(function()
 		for name, value in worst do
 			character:SetAttribute(name, value)
