@@ -89,22 +89,44 @@ local function hasPlate(part: BasePart, text: string, floor: number): boolean
 	return false
 end
 
--- The lockers an item may belong to: numbered, with a readable plate, and reached on foot from where
--- Students start.
+-- By name, because GetTagged gives no fixed order.
+local function taggedParts(tag: string): { BasePart }
+	local found: { BasePart } = {}
+	for _, part in CollectionService:GetTagged(tag) do
+		if part:IsA("BasePart") and part:IsDescendantOf(Workspace) then
+			table.insert(found, part)
+		end
+	end
+	table.sort(found, function(a: BasePart, b: BasePart)
+		return a.Name < b.Name
+	end)
+	return found
+end
+
+local function floorPoint(part: BasePart): Vector3
+	return part.Position - Vector3.new(0, part.Size.Y / 2, 0)
+end
+
+-- The lockers an item may belong to: numbered, with a readable plate, and reached on foot from every
+-- place where Students start.
 function LostItemService.findLockers(): { Locker }
 	local found: { Locker } = {}
-	local start = CollectionService:GetTagged("StudentSpawn")[1]
-	if not start or not start:IsA("BasePart") then
+	local starts = taggedParts("StudentSpawn")
+	if #starts == 0 then
 		warn("Lost items: there is no StudentSpawn to walk from")
 		return found
 	end
-	local floor = start.Position.Y - start.Size.Y / 2
-	local reach = ReachCheck.from(Vector3.new(start.Position.X, floor, start.Position.Z))
-	local seen: { [number]: boolean } = {}
-	for _, part in CollectionService:GetTagged("Locker") do
-		if not part:IsA("BasePart") or not part:IsDescendantOf(Workspace) then
-			continue
+	local floor = floorPoint(starts[1]).Y
+	local reach = ReachCheck.from(floorPoint(starts[1]))
+	-- One walk is enough while it comes by every start. If not, no locker can be reached from them all.
+	for _, start in starts do
+		if not ReachCheck.includes(reach, floorPoint(start)) then
+			warn(`Lost items: nobody can walk between {starts[1].Name} and {start.Name}, so no locker is used`)
+			return found
 		end
+	end
+	local seen: { [number]: boolean } = {}
+	for _, part in taggedParts("Locker") do
 		local number, symbol = part:GetAttribute("Number"), part:GetAttribute("Symbol")
 		local problem: string? = nil
 		if type(number) ~= "number" or type(symbol) ~= "string" or symbol == "" then

@@ -264,16 +264,50 @@ local function lockerRules()
 	local found = LostItemService.findLockers()
 	check("edge 6, every locker is numbered, readable and reached", #found == LOCKERS, `{#found} of {LOCKERS}`)
 
-	local start = CollectionService:GetTagged("StudentSpawn")[1] :: BasePart
+	local pads: { any } = CollectionService:GetTagged("StudentSpawn")
+	local hall = Vector3.new(-20, 0, -38)
 	local slowest, points = 0, 0
 	for _ = 1, 5 do
 		local from = os.clock()
 		LostItemService.findLockers()
 		slowest = math.max(slowest, os.clock() - from)
 	end
-	for _ in ReachCheck.from(start.Position - Vector3.new(0, start.Size.Y / 2, 0)) do
-		points += 1
+	local bad = {}
+	for _, pad in pads do
+		local reach = ReachCheck.from(pad.Position - Vector3.new(0, pad.Size.Y / 2, 0))
+		local count, near = 0, 0
+		for _ in reach do
+			count += 1
+		end
+		for _, part in lockers do
+			near += if ReachCheck.isNear(reach, part.Position, GameConfig.Tasks.PromptDistance) then 1 else 0
+		end
+		points = if points == 0 then count else points
+		if count ~= points or near ~= LOCKERS or not ReachCheck.includes(reach, hall) then
+			table.insert(bad, `{pad.Name} {count} points, {near} lockers`)
+		end
 	end
+	check(
+		"edge 6, every start reaches the hall and every locker",
+		#pads == 20 and #bad == 0,
+		`{#pads} starts, {points} points each, wrong: {table.concat(bad, "; ")}`
+	)
+
+	-- Tagging again moves a part in the list.
+	local least = LOCKERS
+	local firsts: { [string]: boolean } = {}
+	for _ = 1, #pads do
+		local first = CollectionService:GetTagged("StudentSpawn")[1]
+		firsts[first.Name] = true
+		CollectionService:RemoveTag(first, "StudentSpawn")
+		CollectionService:AddTag(first, "StudentSpawn")
+		least = math.min(least, #LostItemService.findLockers())
+	end
+	local orders = 0
+	for _ in firsts do
+		orders += 1
+	end
+	check("edge 6, in any order of the list", least == LOCKERS, `{least} lockers at least, {orders} different firsts`)
 	lockerTime = `locker check {math.round(slowest * 1000)} ms at most of 5`
 	check("the locker check is quick", slowest < 0.25, `{math.round(slowest * 1000)} ms at most of 5, {points} points`)
 
@@ -305,6 +339,25 @@ local function lockerRules()
 		end
 		error("no plate")
 	end)
+	local function cutOff(): () -> ()
+		-- Around one pad, so that its Students could get to no locker.
+		local walls = Instance.new("Folder")
+		for _, side in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+			local wall = Instance.new("Part")
+			wall.Anchored = true
+			wall.Size = if side.X ~= 0 then Vector3.new(1, 14, 17) else Vector3.new(17, 14, 1)
+			wall.CFrame = CFrame.new(pads[1].Position + side * 8)
+			wall.Parent = walls
+		end
+		walls.Parent = Workspace:FindFirstChild("Map")
+		return function()
+			walls:Destroy()
+		end
+	end
+	local open = cutOff()
+	local none = #LostItemService.findLockers()
+	open()
+	check("edge 6, a start that is walled in is noticed", none == 0, `{none} lockers`)
 	without("behind a wall", function()
 		local wall = Instance.new("Part")
 		wall.Anchored = true
