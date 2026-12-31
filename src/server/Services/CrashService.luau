@@ -3,13 +3,13 @@
 -- knockdown: see Movement.CrashState. No client says what it hit.
 --
 -- StudentCrash is raised once for each Student who falls, and StayingDown every
--- Noise.StayingDownRepeat while they are down, through NoiseEvents and only during Playing.
+-- Noise.StayingDownRepeat while they are down, through NoiseService and only during Playing.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local NoiseEvents = require(script.Parent.NoiseEvents)
+local NoiseService = require(script.Parent.NoiseService)
 local PlayerState = require(script.Parent.PlayerState)
 local RoundState = require(script.Parent.RoundState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -25,7 +25,7 @@ local SLACK = 1e-6
 
 type Runner = { player: Player, character: Model, body: Crash.Body }
 type Down = { character: Model, untilTime: number, nextNoise: number }
-type Noise = { kind: NoiseEvents.Kind, position: Vector3, player: Player }
+type Noise = { kind: NoiseService.Kind, position: Vector3, player: Player }
 
 -- When each pair last crashed, by Crash.pairKey.
 local pairTimes: { [string]: number } = {}
@@ -76,7 +76,7 @@ local function meet(now: number)
 	end
 end
 
-local function queue(kind: NoiseEvents.Kind, player: Player, root: BasePart)
+local function queue(kind: NoiseService.Kind, player: Player, root: BasePart)
 	table.insert(waiting, { kind = kind, position = root.Position, player = player })
 end
 
@@ -121,7 +121,7 @@ local function raise()
 		return
 	end
 	for _, noise in noises do
-		NoiseEvents.raise(noise.kind, noise.position, noise.player)
+		NoiseService:Emit(noise.kind, noise.position, noise.player)
 	end
 end
 

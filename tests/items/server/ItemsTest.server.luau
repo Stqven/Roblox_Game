@@ -18,7 +18,7 @@ local Server = ServerScriptService:WaitForChild("Server")
 local ReachCheck = require(Server:WaitForChild("ReachCheck") :: ModuleScript) :: any
 local Services = Server:WaitForChild("Services")
 local LostItemService = require(Services:WaitForChild("LostItemService") :: ModuleScript) :: any
-local NoiseEvents = require(Services:WaitForChild("NoiseEvents") :: ModuleScript) :: any
+local NoiseService = require(Services:WaitForChild("NoiseService") :: ModuleScript) :: any
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScript) :: any
 local RoundState = require(Services:WaitForChild("RoundState") :: ModuleScript) :: any
@@ -66,12 +66,13 @@ ready.OnServerEvent:Connect(function(player)
 	readyPlayers[player] = true
 end)
 
-local raised: { { position: Vector3, player: Player } } = {}
-NoiseEvents.onRaised(function(kind: string, position: Vector3, player: Player)
+local raised: { { position: Vector3, player: Player, counted: boolean } } = {}
+-- Every call, also one that comes too soon after another to count. tests/noise checks which count.
+NoiseService.observer = function(kind: string, position: Vector3, player: Player, counted: boolean)
 	if kind == "TaskMistake" then
-		table.insert(raised, { position = position, player = player })
+		table.insert(raised, { position = position, player = player, counted = counted })
 	end
-end)
+end
 
 local chaser: Player
 local one: Player
@@ -612,6 +613,7 @@ local function delivering()
 		end
 	end
 	check("AC1 no wrong locker completes", wrong == LOCKERS - 1 and kept == wrong, `{kept} of {wrong} kept the item`)
+	check("the first makes a noise that counts", raised[1] ~= nil and raised[1].counted, `{#raised} mistakes`)
 	check("AC2 one TaskMistake each, at the Student", near == wrong and #raised == wrong, `{#raised} for {wrong}`)
 
 	local wrongPart = lockers[wrongFor(item)]
@@ -911,8 +913,10 @@ local function fallen()
 		began = true
 		fall(5)
 	end)
+	local whileDown = 0
 	prompt.Triggered:Connect(function()
 		triggers += 1
+		whileDown += if isDown() then 1 else 0
 	end)
 	arrive(one, Vector3.new(target.Position.X + 3, 0, target.Position.Z))
 	letLoose()
@@ -925,16 +929,25 @@ local function fallen()
 	getUp()
 
 	-- A changed client that keeps its prompts on.
-	triggers = 0
+	triggers, whileDown = 0, 0
 	question(one, "deny", true)
-	fall(25)
-	result = question(one, "press", { target, second.id })
+	fall(60)
+	-- Pressed again only if no press fired, as the server then had nothing to refuse.
+	local fellAt, tries = os.clock(), {}
+	repeat
+		result = question(one, "press", { target, second.id })
+		table.insert(
+			tries,
+			string.format("%.1f s pressed %s, %s", os.clock() - fellAt, tostring(result.pressed), result.hold)
+		)
+	until result.pressed or triggers > 0 or carrierOf(second) or #tries == 3
 	local stillDown = isDown()
 	question(one, "deny", false)
 	check(
 		"a prompt forced on the client while down is refused",
-		result.pressed and triggers == 1 and stillDown and not carrierOf(second),
-		`{triggers} triggers reached the server, {result.detail}`
+		result.pressed and triggers == 1 and whileDown == 1 and stillDown and not carrierOf(second),
+		`{triggers} triggers reached the server, {whileDown} while down, still down {stillDown}, `
+			.. `carrier {carrierOf(second)}, tries: {table.concat(tries, "; ")}, {result.detail}`
 	)
 	getUp()
 	task.wait(0.3)
