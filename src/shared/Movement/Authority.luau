@@ -30,7 +30,12 @@ function Authority.viewYaw(player: Player): number?
 	if typeof(frame) ~= "CFrame" then
 		return nil
 	end
-	-- From the right vector, which stays level when looking up or down.
+	-- From the look vector, which the lean of a wall run doesn't roll. Looking almost straight up or
+	-- down it says nothing, and the right vector stays level then.
+	local look = frame.LookVector
+	if look.X * look.X + look.Z * look.Z > 0.01 then
+		return math.atan2(-look.X, -look.Z)
+	end
 	local right = frame.RightVector
 	return math.atan2(-right.Z, right.X)
 end

@@ -11,6 +11,8 @@
 -- Default group pass through it and find the character's own parts. Anything solid that a player
 -- should slide around has to be in Workspace.Map.
 --
+-- Every root also gets the constraint that holds a wall run up: see Movement.WallRunState.
+--
 -- To lie low, as in a slide, the movement step swaps the colliders: see Movement.LowBody. The low
 -- body is in the round body's group, so it meets the same things. The engine's box does not lower,
 -- so while low it is put in a group that meets nothing.
@@ -21,6 +23,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local WallRunState = require(ReplicatedStorage.Shared.Movement.WallRunState)
 
 local BodyService = {}
 
@@ -29,6 +32,7 @@ local COLLIDER_GROUP = "BodyCollider"
 local MAP_GROUP = "Map"
 local THROWN_GROUP = "Thrown" -- the limp copies that clients make of a thrown Student
 local WORN_GROUP = "ThrownLook" -- what those copies wear, which meets nothing
+local SINK_FORCE = 20000 -- enough to hold up the heaviest avatar
 -- The parts of an R6 or R15 character that can collide.
 local BODY_PARTS = { "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "Head" }
 
@@ -126,6 +130,26 @@ local function addSlideCollider(character: Model, root: BasePart, humanoid: Huma
 	collider.Parent = character
 end
 
+-- Holds the fall of a wall run to its sink speed. The movement step turns it on, on both sides.
+local function addWallRunSink(root: BasePart)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "WallRunAttachment"
+	attachment.Parent = root
+
+	local sink = Instance.new("LinearVelocity")
+	sink.Name = WallRunState.SINK_NAME
+	sink.Attachment0 = attachment
+	sink.RelativeTo = Enum.ActuatorRelativeTo.World
+	-- Up and down only, so that the humanoid still steers across.
+	sink.VelocityConstraintMode = Enum.VelocityConstraintMode.Line
+	sink.LineDirection = Vector3.yAxis
+	sink.LineVelocity = -GameConfig.Wall.SinkSpeed
+	sink.ForceLimitsEnabled = true
+	sink.MaxForce = SINK_FORCE
+	sink.Enabled = false
+	sink.Parent = root
+end
+
 local function avatarRules()
 	local body = GameConfig.Body
 	return {
@@ -184,6 +208,7 @@ local function onCharacterAdded(player: Player, character: Model)
 	end
 
 	addCollider(character, root)
+	addWallRunSink(root)
 	if humanoid and humanoid:IsA("Humanoid") then
 		addSlideCollider(character, root, humanoid)
 	end
