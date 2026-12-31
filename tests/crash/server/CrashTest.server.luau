@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local CrashBot = require(ReplicatedStorage:WaitForChild("CrashBot") :: ModuleScript) :: any
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
+local Authority = require(ReplicatedStorage.Shared.Movement.Authority)
 local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
 local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
 local Sprint = require(ReplicatedStorage.Shared.Movement.Sprint)
@@ -145,6 +146,23 @@ local function stand(player: Player, x: number, z: number, way: Vector3)
 	character:PivotTo(CFrame.lookAlong(Vector3.new(x, root.Size.Y / 2 + humanoid.HipHeight + 0.1, z), way))
 end
 
+-- Waits for the player's view to face this way. A screen that is off, or a window that isn't drawn, never
+-- turns it, and then nothing that follows would test anything: nobody sprints backwards.
+local function waitForView(player: Player, way: Vector3)
+	local wanted = math.atan2(-way.X, -way.Z)
+	local deadline = os.clock() + 10
+	while true do
+		local yaw = Authority.viewYaw(player)
+		if yaw and math.abs(math.atan2(math.sin(yaw - wanted), math.cos(yaw - wanted))) < math.rad(5) then
+			return
+		end
+		if os.clock() > deadline then
+			error(`INVALID RUN: {player.Name}'s view doesn't turn. Is the computer's screen on?`)
+		end
+		RunService.Heartbeat:Wait()
+	end
+end
+
 -- Stands a player still, with a full stamina bar.
 local function place(player: Player, role: string, x: number, z: number, way: Vector3)
 	player:SetAttribute("TestWalk", nil)
@@ -158,6 +176,7 @@ local function place(player: Player, role: string, x: number, z: number, way: Ve
 	-- Only a chase lets the Chaser run.
 	characterOf(player):SetAttribute("SpottedChase", role == "Chaser")
 	stand(player, x, z, way)
+	waitForView(player, way)
 end
 
 local function go(player: Player, way: Vector3?, sprint: boolean)
@@ -226,6 +245,21 @@ local function stillFor(log: { any }): (number, number)
 		end
 	end
 	return -1, -1
+end
+
+-- The top speed before the first fall, and before the push of the crash itself.
+local function speedBefore(log: { any }): number
+	local most = 0
+	for index, entry in log do
+		if entry.down then
+			break
+		end
+		local later = log[index + 3]
+		if later and not later.down then
+			most = math.max(most, entry.speed)
+		end
+	end
+	return most
 end
 
 local function countNoises(kind: string, player: Player?): number
@@ -410,7 +444,7 @@ local function judge(name: string, log: { any }, falls: number, more: boolean?, 
 end
 
 -- Whether a runner who jumped at the straight wall was fast and off the floor when they reached it, and
--- what happened, so that a jump that never came or a run that stopped short can't pass for one.
+-- was stopped by it, so that a jump that never came, or went over the wall, can't pass for one.
 local function metInAir(log: { any }): (boolean, string)
 	local floor, highest = log[1].position.Y, -math.huge
 	-- The front of the body this close to the wall's face.
@@ -420,12 +454,13 @@ local function metInAir(log: { any }): (boolean, string)
 		if entry.position.Z > reach or index == 1 then
 			continue
 		end
-		local before, speeds = log[index - 1], {}
+		local before, speeds, slowest = log[index - 1], {}, math.huge
 		for step = index - 1, math.min(index + 4, #log) do
 			table.insert(speeds, string.format("%.0f", log[step].speed))
+			slowest = math.min(slowest, log[step].speed)
 		end
 		local up = entry.position.Y - floor
-		return entry.air and up > 1 and before.speed > 22,
+		return entry.air and up > 1 and before.speed > 22 and slowest < 12,
 			string.format(
 				", reached the wall %.1f studs up, in the air: %s, jumped to %.1f, speeds %s",
 				up,
@@ -451,7 +486,9 @@ local function angles(player: Player)
 	local log = run(player, { role = "Chaser", seconds = 3.5 })
 	judge("the Chaser does not fall", log, 0, topSpeed(log) > 22)
 
-	-- 9 studs before it: well off the floor when the body arrives.
+	-- 9 studs before a wall too high to jump over: well off the floor when the body arrives.
+	wall:Destroy()
+	wall = solid("CrashTestWall", CFrame.new(LANE_X, 15, WALL_Z), Vector3.new(40, 30, 2))
 	log = run(player, { jumpAt = WALL_Z + 1 + 9, seconds = 3.5 })
 	local met, how = metInAir(log)
 	judge("a wall met in the air does nothing", log, 0, met, how)
@@ -826,8 +863,8 @@ local function bodies(player: Player, other: Player?, third: Player?)
 	taken = meet({ ahead, { player = other, z = 18, way = NORTH } }, 5)
 	check(
 		"sprinting into the back of someone walking, both fall",
-		falls(taken) == "1, 1" and topSpeed(taken[1]) > 22 and topSpeed(taken[2]) < 16,
-		string.format("%s falls, at up to %.1f and %.1f", falls(taken), topSpeed(taken[1]), topSpeed(taken[2]))
+		falls(taken) == "1, 1" and speedBefore(taken[1]) > 22 and speedBefore(taken[2]) < 15,
+		string.format("%s falls, at up to %.1f and %.1f", falls(taken), speedBefore(taken[1]), speedBefore(taken[2]))
 	)
 	taken = meet({ ahead, { player = other, z = 18, way = NORTH } }, 2.5, function()
 		waitFor(6, function()
@@ -841,8 +878,14 @@ local function bodies(player: Player, other: Player?, third: Player?)
 	end
 	check(
 		"sliding into the back of someone walking, both fall",
-		falls(taken) == "1, 1" and slidInto and topSpeed(taken[2]) < 16,
-		`{falls(taken)} falls, from a slide: {slidInto}`
+		falls(taken) == "1, 1" and slidInto and speedBefore(taken[2]) < 15,
+		string.format(
+			"%s falls, from a slide: %s, at up to %.1f and %.1f before it",
+			falls(taken),
+			tostring(slidInto),
+			speedBefore(taken[1]),
+			speedBefore(taken[2])
+		)
 	)
 	taken = meet({ { player = player, z = 6, way = NORTH, sprint = true }, standing }, 2)
 	check(
@@ -1006,19 +1049,21 @@ local function fallsOf(taken: { { any } }): { Fall }
 				and ahead > 0
 				and aside <= 0.87
 				and between.Magnitude <= touching + 0.25
+				and math.abs(apart.Y) <= GameConfig.Body.BoxHeight + 0.1
 			if not best or (best.breaks and fits) then
 				best = {
 					cause = "Student",
 					t = one.t - first[1].t,
 					z = one.position.Z,
 					text = string.format(
-						"speeds %.1f and %.1f, %.0f degrees apart, so %.1f different, met %.0f%% to the side, %.2f apart",
+						"speeds %.1f and %.1f, %.0f degrees apart, so %.1f different, met %.0f%% to the side, %.2f apart, %.2f up or down",
 						a.speed,
 						b.speed,
 						angle,
 						size,
 						aside * 100,
-						between.Magnitude
+						between.Magnitude,
+						math.abs(apart.Y)
 					),
 					breaks = not fits,
 					difference = size,
@@ -1115,8 +1160,9 @@ local function together(player: Player, other: Player?)
 		{ "the front one stops in the way", { 0, 0 }, { 0.3, 5 }, false, true },
 	}
 	local places: { { any } } = {
-		{ "a doorway", Vector3.new(LANE_X, 0, WALL_Z + 1), 24, NORTH },
-		{ "stairs", Vector3.new(STAIR_X, 0, -127), -160, SOUTH },
+		-- The last is where the front one stops: in the door, and halfway up.
+		{ "a doorway", Vector3.new(LANE_X, 0, WALL_Z + 1), 24, NORTH, WALL_Z + 1 },
+		{ "stairs", Vector3.new(STAIR_X, 0, -127), -160, SOUTH, -121 },
 	}
 	for _, spot in places do
 		local gate, startZ, way = spot[2] :: Vector3, spot[3] :: number, spot[4] :: Vector3
@@ -1129,7 +1175,7 @@ local function together(player: Player, other: Player?)
 		end
 		for _, case in ways do
 			local name = `{spot[1]}, {case[1]}`
-			local fell, broken, sprinted = 0, 0, true
+			local fell, broken, slowest = 0, 0, math.huge
 			for number = 1, RUNS do
 				local starts = {}
 				for index, runner in { player, other } do
@@ -1148,7 +1194,7 @@ local function together(player: Player, other: Player?)
 						return
 					end
 					waitFor(4, function()
-						return (zOf(player) - gate.Z) * way.Z >= 0
+						return (zOf(player) - (if case[5] then spot[5] :: number else gate.Z)) * way.Z >= 0
 					end)
 					if case[5] then
 						go(player, nil, false)
@@ -1156,7 +1202,7 @@ local function together(player: Player, other: Player?)
 				end)
 				local list = fallsOf(taken)
 				fell += if #list > 0 then 1 else 0
-				sprinted = sprinted and math.max(topSpeed(taken[1]), topSpeed(taken[2])) > 20
+				slowest = math.min(slowest, topSpeed(taken[1]), topSpeed(taken[2]))
 				for _, fall in list do
 					broken += if fall.breaks then 1 else 0
 					say(
@@ -1178,8 +1224,15 @@ local function together(player: Player, other: Player?)
 			end
 			check(
 				`together, {name}: only falls that the rule allows`,
-				broken == 0 and sprinted,
-				`fell in {fell} of {RUNS} runs, {broken} against the rule`
+				-- Running into someone who has stopped is always a crash.
+				broken == 0 and slowest > 20 and (not case[5] or fell == RUNS),
+				string.format(
+					"fell in %d of %d runs, %d against the rule, both sprinted at %.1f or more",
+					fell,
+					RUNS,
+					broken,
+					slowest
+				)
 			)
 		end
 		for _, pillar in pillars do
@@ -1235,7 +1288,8 @@ local function sameStep(player: Player, other: Player?, chaser: Player?)
 		task.wait(0.3)
 		return metAt, taken[1], taken[2]
 	end
-	-- The number of steps after the meeting on which this first came true, -1 if it never did.
+	-- The number of steps after the meeting on which this first came true. -1 if it never did, or if the
+	-- two never came close at a sprint, so that no meeting was set up.
 	local function stepsUntil(log: { any }, from: number?, found: (any) -> boolean): number
 		if from then
 			for _, entry in log do
@@ -1258,7 +1312,7 @@ local function sameStep(player: Player, other: Player?, chaser: Player?)
 	check(
 		"with no grab, the two placed in touch fall on that very step",
 		first == 0 and second == 0,
-		`{first} and {second} steps later`
+		`{first} and {second} steps later, set up: {at ~= nil}`
 	)
 	for number = 1, 3 do
 		at, one, two = attempt(true)
@@ -1267,7 +1321,7 @@ local function sameStep(player: Player, other: Player?, chaser: Player?)
 		check(
 			`a grab on the step of a crash wins, run {number}`,
 			math.max(mine, theirs) == 0 and math.min(mine, theirs) == -1 and fallsIn(caught) == 0,
-			`grabbed {math.max(mine, theirs)} steps later, {fallsIn(caught)} falls for them, `
+			`set up: {at ~= nil}, grabbed {math.max(mine, theirs)} steps later, {fallsIn(caught)} falls for them, `
 				.. `{fallsIn(if caught == one then two else one)} for the other`
 		)
 	end

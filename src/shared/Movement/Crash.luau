@@ -12,9 +12,11 @@ Crash.STOPPED_SHARE = 0.3
 
 local SNAP = 1e-6
 local ANGLE_SNAP = 1e-3 -- radians
--- Two bodies meet within this much of touching, and only if one isn't above the other.
+-- Two bodies meet within this much of touching, and only if one isn't above the other. As high as the
+-- box that collides for an avatar: two steps of the school's stairs are 2 studs, which two people one
+-- behind the other can be apart, and a floor is 16.
 local TOUCH = 0.2 -- studs
-local LEVEL = 2 -- studs
+local LEVEL = GameConfig.Body.BoxHeight
 -- They meet if their paths would bring their middles within this share of touching. Further to the side
 -- is a brush or a near miss.
 local SQUARE_SHARE = 0.85

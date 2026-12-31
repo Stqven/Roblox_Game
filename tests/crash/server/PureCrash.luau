@@ -97,7 +97,19 @@ return function(check: Check)
 	check("pure hit from the side", met(north * 24, Vector3.new(14, 0, 0)), "crash")
 	check("pure moving apart", not met(south * 24, north * 24), "no crash")
 	check("pure out of touch", not met(north * 24, south * 24, Vector3.new(0, 0, -3)), "no crash")
-	check("pure a floor above", not met(north * 24, south * 24, Vector3.new(0, 10, -1)), "no crash")
+	check(
+		"pure two steps up the stairs, with a hair more",
+		met(north * 24, Vector3.zero, Vector3.new(0, 2.1, -2.4))
+			and met(north * 24, Vector3.zero, Vector3.new(0, -2.1, -2.4))
+			and met(north * 24, Vector3.zero, Vector3.new(0, 1, -1.4)),
+		"crash, going up or down"
+	)
+	check(
+		"pure a floor above, and well over someone's head",
+		not met(north * 24, south * 24, Vector3.new(0, 16, -1))
+			and not met(north * 24, south * 24, Vector3.new(0, 3.1, -1)),
+		"no crash"
+	)
 
 	check("pure the pair, either way round", Crash.pairKey(5, 12) == Crash.pairKey(12, 5), Crash.pairKey(12, 5))
 	check(
