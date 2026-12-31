@@ -868,23 +868,78 @@ local function stairsAndSeams(player: Player)
 		table.insert(built, wedge)
 	end
 	block(0.2, -25.4, 8)
-	overFloor(player, "up and down a slope", { 13, 8, 4, 0, -24, -29, -33 }, 12, -40)
-	for _, at in { 13, -22 } do
-		local crossing = run(player, {
+	overFloor(player, "up and down a slope", {}, 12, -40)
+	-- Pressed by place and not by speed, as waiting for a speed would put the press on a flat part.
+	local under = 0
+	for _, case: { any } in
+		{
+			{ "up", 9, 11.4, 0.2 },
+			{ "up", 7, 11.4, 0.2 },
+			{ "up", 4, 11.4, 0.2 },
+			{ "down", -29, -25.4, -36.6 },
+			{ "down", -31, -25.4, -36.6 },
+			{ "down", -33, -25.4, -36.6 },
+		}
+	do
+		local at, from, to = case[2] :: number, case[3] :: number, case[4] :: number
+		local slid = run(player, {
 			phases = {
 				phase({ sprint = false, time = 0.3 }),
-				phase({ z = at, speed = 23 }),
+				phase({ z = at }),
 				phase({ slide = true, ended = true }),
-				phase({ z = -40 }),
+				phase({ z = -42 }),
 			},
 		})
-		local last = crossing.log[#crossing.log]
+		local press: any = nil
+		for _, entry in slid.log do
+			if entry.shift then
+				press = entry
+				break
+			end
+		end
+		local first = slideIn(slid.log)
+		local began: any = if first then slid.log[first] else nil
+		local final = slid.log[#slid.log]
+		local function onSlope(entry: any): boolean
+			return entry ~= nil and entry.position.Z < from and entry.position.Z > to
+		end
+		under += if press and press.speed < SLIDE.MinEntrySpeed then 1 else 0
 		check(
-			`KAN-79 a slide from z {at} gets over the slope and off it`,
-			not crossing.timedOut and slidesIn(crossing.log) == 1 and last ~= nil and not last.sliding,
-			`{slidesIn(crossing.log)} slides, timed out {crossing.timedOut}`
+			`KAN-79 a press going {case[1]} the slope at z {at} slides there, and on over it`,
+			onSlope(press) and onSlope(began) and slidesIn(slid.log) == 1 and not slid.timedOut and not final.sliding,
+			string.format(
+				"pressed at z %.2f at %.2f studs/s over the ground, %s, slide from z %.2f, %d slides, timed out %s",
+				if press then press.position.Z else 0,
+				if press then press.speed else -1,
+				if press then press.state else "never pressed",
+				if began then began.position.Z else 0,
+				slidesIn(slid.log),
+				tostring(slid.timedOut)
+			)
 		)
 	end
+	check(
+		"KAN-79 those presses came too slow over the ground for a flat floor",
+		under >= 4,
+		`{under} of 6 below {SLIDE.MinEntrySpeed}, or this doesn't test the slope`
+	)
+	local walked = run(player, {
+		phases = {
+			phase({ sprint = false, z = 7 }),
+			phase({ sprint = false, slide = true, time = 0.4 }),
+		},
+	})
+	local pressed, atZ = false, 0
+	for _, entry in walked.log do
+		if entry.shift and not pressed then
+			pressed, atZ = true, entry.position.Z
+		end
+	end
+	check(
+		"KAN-79 a walker can't slide on the slope",
+		pressed and atZ < 11.4 and atZ > 0.2 and slidesIn(walked.log) == 0,
+		string.format("pressed at z %.2f, %d slides", atZ, slidesIn(walked.log))
+	)
 	for _, part in built do
 		part:Destroy()
 	end

@@ -15,7 +15,7 @@ import sys
 # Importing the school generator must not leave a __pycache__ in the repo.
 sys.dont_write_bytecode = True
 
-from build_map import EPS, ROOT, Box, number, overlap, part, read_config  # noqa: E402
+from build_map import EPS, ROOT, Box, number, overlap, part, read_config, slope_steepest  # noqa: E402
 
 # Its own folder: map/ is published, and the school generator rejects files it did not write.
 GYM_DIR = ROOT / "tests" / "gym" / "map"
@@ -476,6 +476,8 @@ def check_parts(model, floor, config):
         fail("the slope on the stairs is not an invisible wedge with an invisible landing")
     if abs(landing.high[1] - stair.high[1]) > EPS or abs(slope.high[1] - stair.high[1]) > EPS:
         fail("the slope and the landing are not as high as the top step")
+    if math.degrees(math.atan2(slope.size[1], slope.size[2])) > slope_steepest(config):
+        fail("the slope on the stairs is steeper than %.1f degrees" % slope_steepest(config))
     for n in range(1, STEPS + 1):
         step, near = boxes["Stair_%d" % n], 0.02
         if step.collides or step.props.get("CanQuery") is False:

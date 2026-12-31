@@ -386,7 +386,7 @@ STAIR_STEPS = 16
 STAIR_RISE = 1
 STAIR_DEPTH = 1.4
 GALLERY_HEADROOM = 10  # least clear height under the gallery
-SLOPE_STEEPEST = 45  # degrees. A crash counts anything steeper than 60 as a wall
+SLOPE_LEAST_SPEED = 19  # studs/s over the ground that a sprinter keeps on the slope
 SLOPE_RUN_UP = 6  # studs kept clear in front of the foot of a slope
 
 # name: (axis the face runs along, plane, from, to, side it faces, text). "x" faces run east-west
@@ -1923,7 +1923,12 @@ def check_jukes(walk_blockers, layout, doorways, fail):
             fail("%s is not a two-doorway room" % room)
 
 
-def check_stairs(boxes, fail):
+def slope_steepest(config):
+    """In degrees. Roblox applies a walking speed along a slope, so over the ground the cosine is left."""
+    return math.degrees(math.acos(SLOPE_LEAST_SPEED / config["sprint_speed"]))
+
+
+def check_stairs(boxes, config, fail):
     named = {b.name: b for b in boxes}
     gallery = named.get("Gallery")
     if not gallery:
@@ -1951,12 +1956,12 @@ def check_stairs(boxes, fail):
             top, at = step.high[1], step.high[2]
         if not steps or abs(top - gallery.high[1]) > EPS or abs(at - gallery.low[2]) > 1e-3:
             fail("the %s stair does not reach the gallery" % side)
-        check_slope(boxes, side, steps, gallery, fail)
+        check_slope(boxes, side, steps, gallery, config, fail)
     if gallery.low[1] < GALLERY_HEADROOM:
         fail("there is only %g under the gallery" % gallery.low[1])
 
 
-def check_slope(boxes, side, steps, gallery, fail):
+def check_slope(boxes, side, steps, gallery, config, fail):
     """What a body walks on touches the front edge of every step, and has no lip, gap or hollow."""
     named = {b.name: b for b in boxes if b.group == "Slopes"}
     slope, landing = named.get("Slope_%s" % side), named.get("Landing_%s" % side)
@@ -1977,8 +1982,11 @@ def check_slope(boxes, side, steps, gallery, fail):
     if slope.class_name != "WedgePart":
         fail("%s is not a wedge" % slope.name)
     angle = math.degrees(math.atan2(slope.size[1], slope.size[2]))
-    if angle > SLOPE_STEEPEST:
-        fail("%s rises at %.1f degrees, over %g" % (slope.name, angle, SLOPE_STEEPEST))
+    if angle > slope_steepest(config):
+        fail(
+            "%s rises at %.1f degrees, over %.1f: a sprinter would drop below %g studs/s"
+            % (slope.name, angle, slope_steepest(config), SLOPE_LEAST_SPEED)
+        )
 
     # The top of the slope and the landing is the gallery's floor, with no gap on the way.
     if abs(slope.high[2] - landing.low[2]) > 1e-3 or abs(landing.high[2] - gallery.low[2]) > 1e-3:
@@ -2552,7 +2560,7 @@ def check_parts(boxes, layout, config):
             fail("room %s has %d windows, not %d" % (room, count, wanted))
 
     check_gaps(boxes, layout, config, fail)
-    check_stairs(boxes, fail)
+    check_stairs(boxes, config, fail)
     check_decor(boxes, layout, config, doorways, grid, fail)
     check_plates(boxes, fail)
     check_jukes(
