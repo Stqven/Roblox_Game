@@ -14,10 +14,14 @@ PrincipalFigure.LOOP = RUN_SPEED * Frames.seconds -- studs that one loop covers
 local DOWN = -Vector3.yAxis
 local ANKLE = 0.35 -- studs above the floor
 local LUNGE = 1.3 -- studs her hips may sink in a throw
+local SINK, QUIET_SINK = 0.6, 1 -- studs they may sink in her steps, and in her sneak
 PrincipalFigure.LEG = 3.25 -- studs, from her hip to her ankle
 local LEG_ROOM = 0.42 -- from the middle of her leg to the cloth
 -- How far to its side a leg pushes the cloth: fully, and then less and less.
 local LEG_WIDE, LEG_FADE = 0.55, 0.7
+-- In her sneak the knees come up high, so the cloth goes round them: from the middle of a leg to the
+-- cloth, how it hangs with no leg near it, and the furthest it goes out, in studs and radians.
+local ROUND, HANG, MOST = 0.7, 0.07, 1.75
 local COLUMNS = 10 -- chains of bones round the skirt
 -- Lying low: tipped back round her feet, raised so that her back is on the floor.
 local LOW = CFrame.new(0, 0.9, -3) * CFrame.Angles(math.rad(82), 0, 0)
@@ -35,6 +39,8 @@ export type Pose = {
 	turn: CFrame, -- the avatar's head
 	hips: CFrame?, -- how far her hips turn and move, for a throw
 	limbs: { [string]: Vector3 }, -- by bone, the way the avatar's limb points
+	quiet: number?, -- how much of her sneak is in it, from 0 to 1
+	feet: { [string]: CFrame }?, -- by side, how the avatar's foot is turned, for the sneak
 	reach: { [string]: Aimed }, -- by side
 	hang: { [string]: Aimed }, -- the same, but a wall still draws the arm in
 	tuck: { [string]: number }, -- by side, from 0 to 1
@@ -168,6 +174,7 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 	end
 
 	-- As the avatar moves.
+	local quiet = pose.quiet or 0
 	local hips = pose.hips or CFrame.identity
 	turns[index.Root] = hips
 	turns[index.UpperTorso] = hips.Rotation:Inverse() * pose.lean
@@ -189,7 +196,7 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 		lowest = math.min(lowest, height)
 	end
 	-- Her legs are longer than the avatar's, so she is lowered or raised until a foot is on the floor.
-	local settle = math.clamp(ANKLE - lowest, if pose.hips then -LUNGE else -0.6, 0.6)
+	local settle = math.clamp(ANKLE - lowest, if pose.hips then -LUNGE else -(SINK + (QUIET_SINK - SINK) * quiet), 0.6)
 	turns[index.Root] = CFrame.new(0, settle, 0) * hips
 	placeAll()
 	for _, side in { "Left", "Right" } do
@@ -198,6 +205,11 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 		-- Flat on the floor, and hanging as it lifts.
 		local lift = (world[index[foot]].Position.Y - ANKLE) / 0.6
 		aim(foot, rest, math.clamp(1 - lift, 0.3, 1))
+		local turned = pose.feet and pose.feet[side]
+		if turned and quiet > 0 then
+			-- She sneaks on her toes.
+			aim(foot, turned * rest, quiet)
+		end
 	end
 
 	if pose.run > 0 then
@@ -219,8 +231,21 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 				local top = world[index[name]]
 				local rest = top.UpVector
 				local angle = math.atan2(rest:Dot(out), -rest.Y)
-				local wanted = angle
+				local wanted, sneak = angle, HANG
 				for _, side in { "Left", "Right" } do
+					if quiet > 0 then
+						local knee, ankle =
+							world[index[side .. "LowerLeg"]].Position, world[index[side .. "Foot"]].Position
+						for _, spot in if half[1] == "A" then { knee } else { knee:Lerp(ankle, 0.5), ankle } do
+							local way = spot - top.Position
+							local far = Vector2.new(way:Dot(out), way.Y).Magnitude
+							local round = math.asin(math.min(ROUND / math.max(far, 0.01), 1))
+							local clear = math.min(math.atan2(way:Dot(out), -way.Y) + round, MOST)
+							local aside = math.max(0, math.abs((spot - hips.Position):Dot(across)) - LEG_WIDE)
+								/ LEG_FADE
+							sneak = math.max(sneak, HANG + (clear - HANG) * math.exp(-aside * aside))
+						end
+					end
 					local joint = world[index[side .. half[2]]].Position
 					local offset = joint - top.Position
 					local aside = math.max(0, math.abs((joint - hips.Position):Dot(across)) - LEG_WIDE) / LEG_FADE
@@ -229,7 +254,8 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 						wanted = math.max(wanted, angle + (needed - angle) * math.exp(-aside * aside))
 					end
 				end
-				if wanted > angle then
+				wanted += (sneak - wanted) * quiet
+				if wanted > angle or quiet > 0 then
 					aim(name, out * math.sin(wanted) + DOWN * math.cos(wanted), 1 - pose.run)
 				end
 			end
