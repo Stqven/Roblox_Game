@@ -8,6 +8,7 @@
 -- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
 -- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
 -- SlideState adds the slide, and while it lasts, the speed and direction are its own.
+-- WallRunState adds the wall run, and while it lasts, the way walked follows the wall.
 -- Stamina adds its own attributes, and a tired character can't run.
 -- SpottedChase is the one attribute here that the step only reads. ChaseService sets it on the server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +21,7 @@ local Speed = require(script.Parent.Speed)
 local SprintState = require(script.Parent.SprintState)
 local Stamina = require(script.Parent.Stamina)
 local Swing = require(script.Parent.Swing)
+local WallRunState = require(script.Parent.WallRunState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local Simulation = {}
@@ -172,6 +174,7 @@ local function step(player: Player, delta: number)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if humanoid and humanoid.Health <= 0 then
 		SlideState.drop(character, time())
+		WallRunState.drop(character)
 		return
 	end
 	if not humanoid or not root or not root:IsA("BasePart") then
@@ -261,6 +264,21 @@ local function step(player: Player, delta: number)
 		now = now,
 	})
 
+	local wallRunning = WallRunState.step(character, humanoid, root, {
+		role = role,
+		allowed = allowed,
+		held = held,
+		holding = holding,
+		rooted = rooted,
+		sliding = sliding,
+		low = low,
+		quiet = Actions.has(state.held, "Quiet"),
+		jumpPressed = Actions.has(state.pressed, "Jump"),
+		move = move,
+		look = look,
+		now = now,
+	})
+
 	local speed, spending = SprintState.step(player, character, humanoid, root, {
 		role = role,
 		allowed = allowed,
@@ -270,6 +288,7 @@ local function step(player: Player, delta: number)
 		sliding = sliding,
 		low = low,
 		sprintHeld = Actions.has(state.held, "Sprint"),
+		wallRunning = wallRunning,
 		move = move,
 		look = look,
 	})

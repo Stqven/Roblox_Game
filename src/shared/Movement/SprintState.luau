@@ -35,6 +35,7 @@ export type Step = {
 	sliding: boolean,
 	low: boolean,
 	sprintHeld: boolean,
+	wallRunning: boolean,
 	move: Vector3,
 	look: Vector3,
 }
@@ -108,8 +109,8 @@ function SprintState.step(
 			backing = Sprint.isBackingAway(step.move, step.look),
 			blocked = blocked,
 			sharp = sharp,
-			-- A tired character slows down in the air too.
-			airborne = Sprint.inAir(humanoid:GetState()) and not step.tired,
+			-- A tired character slows down in the air too, but not on a wall, where a run is paid for.
+			airborne = step.wallRunning or (Sprint.inAir(humanoid:GetState()) and not step.tired),
 			running = step.running,
 		}, Authority.STEP)
 		local override = SprintState.gainOverride
@@ -137,8 +138,8 @@ function SprintState.step(
 		and not root.Anchored
 		and Vector3.new(step.move.X, 0, step.move.Z).Magnitude >= 0.1
 		and not blocked
-		-- A slide drains only while the sprint key is held.
-		and (if step.sliding then step.sprintHeld else step.running or new > 0)
+		-- A slide or wall run drains only while the sprint key is held.
+		and (if step.sliding or step.wallRunning then step.sprintHeld else step.running or new > 0)
 	return Speed.current(step.role, new, step.quiet), spending
 end
 

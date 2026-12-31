@@ -1,0 +1,94 @@
+-- Test only. Checks the wall run's rules with made-up inputs, so it needs no character.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Movement = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Movement")
+local WallRun = require(Movement:WaitForChild("WallRun") :: ModuleScript) :: any
+local Speed = require(Movement:WaitForChild("Speed") :: ModuleScript) :: any
+
+type Check = (name: string, ok: boolean, detail: string) -> ()
+
+local function leaning(degrees: number): Vector3
+	return Vector3.new(math.cos(math.rad(degrees)), math.sin(math.rad(degrees)), 0)
+end
+
+return function(check: Check)
+	check(
+		"pure upright up to 15 degrees of lean",
+		WallRun.isUpright(leaning(0))
+			and WallRun.isUpright(leaning(14))
+			and WallRun.isUpright(leaning(-14))
+			and not WallRun.isUpright(leaning(16))
+			and not WallRun.isUpright(leaning(-16)),
+		"14 yes, 16 no"
+	)
+
+	local normal = Vector3.new(-1, 0, 0)
+	local north = WallRun.along(normal, Vector3.new(0.3, 0, -1))
+	local south = WallRun.along(normal, Vector3.new(0.3, 0, 1))
+	check(
+		"pure along the wall goes the way of the look",
+		north:Dot(-Vector3.zAxis) > 0.999 and south:Dot(Vector3.zAxis) > 0.999,
+		`{north} and {south}`
+	)
+
+	local function can(changes: { [string]: any }): boolean
+		local situation: { [string]: any } = {
+			blocked = false,
+			grounded = false,
+			verticalSpeed = 0,
+			closed = false,
+			forward = true,
+			commanded = 15,
+			speed = 15,
+		}
+		for key, value in changes do
+			situation[key] = value
+		end
+		return WallRun.canStart(situation)
+	end
+	check("pure may start at 15, falling or level", can({}) and can({ verticalSpeed = -10 }), "allowed")
+	local refused: { [string]: { [string]: any } } = {
+		["blocked"] = { blocked = true },
+		["grounded"] = { grounded = true },
+		["rising"] = { verticalSpeed = 1 },
+		["closed"] = { closed = true },
+		["not forward"] = { forward = false },
+		["measured slow"] = { speed = 14.9 },
+		["commanded 14 but measured 16"] = { commanded = 14, speed = 16 },
+		["a walking Student"] = { commanded = Speed.current("Student", 0, false), speed = 16 },
+		["a walking Chaser"] = { commanded = Speed.current("Chaser", 0, false), speed = 16 },
+	}
+	for name, changes in refused do
+		check(`pure refused when {name}`, not can(changes), "refused")
+	end
+
+	check("pure over at 1.2 s", WallRun.isOver(0, 1.2) and not WallRun.isOver(0, 1.2 - 1 / 60), "72 steps")
+
+	local key = WallRun.wallKey(normal, Vector3.new(5, 3, -10))
+	local same = WallRun.wallKey(normal, Vector3.new(5, 9, -60))
+	local back = WallRun.wallKey(-normal, Vector3.new(6, 3, -10))
+	local beyond = WallRun.wallKey(normal, Vector3.new(6, 3, -10))
+	check(
+		"pure one plane is one wall",
+		WallRun.sameWall(key, same)
+			and not WallRun.sameWall(key, back)
+			and not WallRun.sameWall(key, beyond)
+			and not WallRun.sameWall(Vector3.zero, Vector3.zero),
+		`{key}, {same}, {back}, {beyond}`
+	)
+	local turned = WallRun.wallKey(Vector3.new(0, 0, -1), Vector3.zero)
+	local nearly = WallRun.wallKey(CFrame.Angles(0, math.rad(-5), 0) * Vector3.new(0, 0, -1), Vector3.zero)
+	check("pure yaws either side of 0 are alike", WallRun.sameWall(turned, nearly), `{turned}, {nearly}`)
+
+	local look, along = -Vector3.zAxis, -Vector3.zAxis
+	local follow = WallRun.steer(look, look, along, normal, 1.3)
+	local reach = WallRun.steer(look, look, along, normal, 2)
+	local out = CFrame.Angles(0, math.rad(45), 0) * look
+	local leave = WallRun.steer(out, look, along, normal, 1.3)
+	local stop = WallRun.steer(Vector3.zero, look, along, normal, 1.3)
+	check(
+		"pure steering follows, heads in, leaves or stops",
+		follow == along and reach:Dot(-normal) > 0.1 and leave == out and stop == Vector3.zero,
+		`{follow}, {reach}, {leave}, {stop}`
+	)
+end
