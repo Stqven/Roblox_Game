@@ -1061,7 +1061,7 @@ local function fallsOf(taken: { { any } }): { Fall }
 				and ahead > 0
 				and aside <= 0.87
 				and between.Magnitude <= touching + 0.25
-				and math.abs(apart.Y) <= GameConfig.Body.BoxHeight + 0.1
+				and math.abs(apart.Y) <= 2.6
 			if not best or (best.breaks and fits) then
 				best = {
 					index = index,

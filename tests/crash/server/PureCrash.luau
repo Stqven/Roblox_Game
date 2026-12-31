@@ -110,6 +110,12 @@ return function(check: Check)
 			and not met(north * 24, south * 24, Vector3.new(0, 3.1, -1)),
 		"no crash"
 	)
+	check(
+		"pure one on a table, 3 studs up, and one on the floor",
+		not met(north * 24, south * 24, Vector3.new(0, 3, -1))
+			and not met(north * 24, south * 24, Vector3.new(0, -3, -1)),
+		"no crash"
+	)
 
 	check("pure the pair, either way round", Crash.pairKey(5, 12) == Crash.pairKey(12, 5), Crash.pairKey(12, 5))
 	check(
