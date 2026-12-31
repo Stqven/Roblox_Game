@@ -643,8 +643,9 @@ local function slides(player: Player)
 	ask:InvokeClient(player, "record")
 	record({ player })
 	go(player, NORTH, true)
+	-- Early enough that it is low before the ceiling, which begins at z 3, with a slow connection too.
 	waitFor(6, function()
-		return zOf(player) < 8
+		return zOf(player) < 12
 	end)
 	ask:InvokeClient(player, "slide", true)
 	waitFor(3, function()
