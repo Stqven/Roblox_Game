@@ -120,11 +120,15 @@ local function slideTurn(character: Model, root: BasePart): number
 	return yaw - math.atan2(-right.Z, right.X)
 end
 
--- Whether she does her quiet walk. The step sets it on her character, so every screen can see it. Nobody
--- sneaks with a Student in their hand: the hold has its own pose.
-local function isQuiet(player: Player, character: Model): boolean
+-- What the attributes on a player and their character say for BodyMotion: whether she does her quiet walk,
+-- has spotted someone, and is too busy to show it. The server sets them, so every screen can see them.
+-- Nobody sneaks with a Student in their hand: the hold has its own pose.
+function BodyAnimator.read(player: Instance, character: Instance, acting: boolean): (boolean, boolean, boolean)
 	local held = character:GetAttribute("ActionsHeld")
-	return type(held) == "number" and Actions.has(held, "Quiet") and player:GetAttribute("Holding") ~= true
+	local holding = player:GetAttribute("Holding") == true
+	local quiet = type(held) == "number" and Actions.has(held, "Quiet") and not holding
+	local chasing = character:GetAttribute("SpottedChase") == true
+	return quiet, chasing, acting or holding or character:GetAttribute("WallRunning") == true
 end
 
 -- How far a body has got up from a cancelled slide, or nil if it isn't at it. Another player's pause
@@ -171,6 +175,7 @@ local function update(player: Player)
 		end
 		body.at, body.time = root.Position, now
 		local low = LowBody.isLow(character)
+		local quiet, chasing, busy = BodyAnimator.read(player, character, body.act ~= nil)
 		local made = BodyMotion.step(body.state, {
 			velocity = root.CFrame:VectorToObjectSpace(velocity),
 			low = low,
@@ -180,14 +185,15 @@ local function update(player: Player)
 			held = player:GetAttribute("Status") == "Grabbed",
 			own = player == Players.LocalPlayer,
 			standUp = standingUp(character, body, player == Players.LocalPlayer, now),
-			quiet = isQuiet(player, character),
-			chasing = character:GetAttribute("SpottedChase") == true,
-			busy = body.act ~= nil
-				or player:GetAttribute("Holding") == true
-				or character:GetAttribute("WallRunning") == true,
+			quiet = quiet,
+			chasing = chasing,
+			busy = busy,
 		}, math.max(delta, 0))
-		if body.act and not BodyMotion.act(made, body.act, os.clock() - body.actAt, body.stride) then
-			body.act = nil
+		if body.act then
+			local sneak = BodyMotion.sneaking(body.state)
+			if not BodyMotion.act(made, body.act, os.clock() - body.actAt, body.stride, sneak) then
+				body.act = nil
+			end
 		end
 		body.pose = made
 	end
@@ -212,6 +218,12 @@ end
 function BodyAnimator.sneaking(character: Model): number
 	local body = bodies[character]
 	return if body then BodyMotion.sneaking(body.state) else 0
+end
+
+-- For test places only: whether a body is reacting to someone she spotted.
+function BodyAnimator.spotting(character: Model): boolean
+	local body = bodies[character]
+	return body ~= nil and BodyMotion.spotting(body.state)
 end
 
 -- Starts a grab or a throw on a body, or stops it with nil. stride, from 0 to 1, is how much room a

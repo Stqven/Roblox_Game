@@ -7,6 +7,8 @@ local GameConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Sh
 local client = script.Parent.Parent:WaitForChild("Client")
 local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
 local GrabEffects = require(client:WaitForChild("Controllers"):WaitForChild("GrabEffects") :: ModuleScript) :: any
+local Actions = require(game:GetService("ReplicatedStorage").Shared.Movement.Actions)
+local BodyAnimator = require(client:WaitForChild("Controllers"):WaitForChild("BodyAnimator") :: ModuleScript) :: any
 local BodyMotion = require(client:WaitForChild("BodyMotion") :: ModuleScript) :: any
 local PrincipalFigure = require(client:WaitForChild("PrincipalFigure") :: ModuleScript) :: any
 
@@ -525,7 +527,7 @@ local function reacts()
 	local over, clip = 0, BodyMotion.sample("Grab", GameConfig.Grab.WindUp / 0.9)
 	for index = 0, math.round(GameConfig.Grab.WindUp / STEP) do
 		local pose = BodyMotion.step(grabbing, inputOf(0, { chasing = true, busy = true }), STEP)
-		BodyMotion.act(pose, "Grab", index * STEP)
+		BodyMotion.act(pose, "Grab", index * STEP, nil, BodyMotion.sneaking(grabbing))
 		if index * STEP > 0.19 then
 			for name in upper do
 				local _, angle = (clip.turns[name]:Inverse() * pose.turns[name]):ToAxisAngle()
@@ -534,6 +536,73 @@ local function reacts()
 		end
 	end
 	check("a grab takes over from it", over < 3, string.format("%.1f degrees from the grab as it counts", over))
+
+	-- From her sneak, where her arms are far from where each of these begins. At every point of a step.
+	local windUp = GameConfig.Grab.WindUp
+	-- With letGo, Shift comes up as it begins.
+	local function from(name: string, speed: number, quiet: boolean, letGo: boolean?): (number, string, number, { any })
+		local jump, which, strike = 0, "", 0
+		local counts = {}
+		for start = 0, 9 do
+			local body = BodyMotion.new()
+			body.phase = start / 10
+			local spots = name == "Spot"
+			local before: any = nil
+			for _ = 1, 60 do
+				before = BodyMotion.step(body, inputOf(speed, { quiet = quiet }), STEP)
+			end
+			for index = 0, 60 do
+				local goes = if letGo then GameConfig.Chaser.WalkSpeed else speed
+				local input = inputOf(goes, { quiet = quiet and not letGo, chasing = spots, busy = not spots })
+				local pose = BodyMotion.step(body, input, STEP)
+				local elapsed = index * STEP
+				if not spots then
+					BodyMotion.act(pose, name, elapsed, nil, BodyMotion.sneaking(body))
+				end
+				local angle, part = apart(before, pose)
+				-- The arm shoots out in a grab from 0.12 s until it counts, as quickly from her walk.
+				if name == "Grab" and elapsed > 0.12 + STEP / 2 and elapsed < windUp + STEP * 1.5 then
+					strike = math.max(strike, angle)
+				elseif angle > jump then
+					jump, which = angle, `{part} at {math.round(elapsed * 1000)} ms`
+				end
+				if name == "Grab" and math.abs(elapsed - windUp) < STEP / 2 then
+					table.insert(counts, pose)
+				end
+				before = pose
+			end
+		end
+		return jump, which, strike, counts
+	end
+	for name, does in { Spot = "spotting someone", Notice = "noticing a noise", Grab = "a grab's wind-up" } do
+		for _, letGo in { false, true } do
+			local angle, which = from(name, GameConfig.Chaser.QuietSpeed, true, letGo)
+			check(
+				`from the sneak, {does} is smooth{if letGo then ", letting go of Shift" else ""}`,
+				angle < 30,
+				string.format("%.1f degrees a frame at most, %s", angle, which)
+			)
+		end
+	end
+	local _, _, strike, counts = from("Grab", GameConfig.Chaser.QuietSpeed, true)
+	local _, _, walkStrike, walkCounts = from("Grab", GameConfig.Chaser.WalkSpeed, false)
+	check(
+		"a grab from the sneak strikes no quicker than from her walk",
+		strike < walkStrike + NOISE,
+		string.format("%.1f degrees a frame, and %.1f from her walk", strike, walkStrike)
+	)
+	local off = 0
+	for index, pose in counts do
+		for name in upper do
+			local _, turned = (walkCounts[index].turns[name]:Inverse() * pose.turns[name]):ToAxisAngle()
+			off = math.max(off, math.deg(math.abs(turned)))
+		end
+	end
+	check(
+		"and her arms are in the same place as it counts",
+		#counts == 10 and off < NOISE,
+		string.format("%.3f degrees apart, %d grabs", off, #counts)
+	)
 
 	-- Noticing a noise. Nothing in the game starts it yet.
 	local state = BodyMotion.new()
@@ -560,6 +629,46 @@ local function reacts()
 		left > 25 and right < -25 and jump < 25 and leg < 0.5 and ended,
 		string.format("%.0f and %.0f degrees, %.1f a frame, legs %.2f", left, -right, jump, leg)
 	)
+end
+
+-- What the attributes on a player and their character do to the body.
+local function wiring()
+	local someone, character = Instance.new("Configuration"), Instance.new("Configuration")
+	local quietKeys = 0
+	for bit = 0, 6 do
+		if Actions.has(2 ^ bit, "Quiet") then
+			quietKeys = 2 ^ bit
+		end
+	end
+	local function shows(changes: { [string]: any }, holding: boolean, acting: boolean): (boolean, boolean)
+		character:SetAttribute("ActionsHeld", 0)
+		character:SetAttribute("SpottedChase", false)
+		character:SetAttribute("WallRunning", false)
+		someone:SetAttribute("Holding", holding)
+		local body = BodyMotion.new()
+		local function go(steps: number)
+			for _ = 1, steps do
+				local quiet, chasing, busy = BodyAnimator.read(someone, character, acting)
+				BodyMotion.step(body, inputOf(7, { quiet = quiet, chasing = chasing, busy = busy }), STEP)
+			end
+		end
+		go(30)
+		for name, value in changes do
+			character:SetAttribute(name, value)
+		end
+		go(20)
+		return BodyMotion.sneaking(body) == 1, BodyMotion.spotting(body)
+	end
+	local sneaks, spots = shows({ ActionsHeld = quietKeys }, false, false)
+	check("the quiet walk starts the sneak", quietKeys > 0 and sneaks and not spots, `{sneaks}, {spots}`)
+	sneaks = shows({ ActionsHeld = quietKeys }, true, false)
+	check("not with a Student in her hand", not sneaks, `{sneaks}`)
+	sneaks, spots = shows({ SpottedChase = true }, false, false)
+	check("a chase starts the reaction", spots and not sneaks, `{spots}, {sneaks}`)
+	local _, wall = shows({ SpottedChase = true, WallRunning = true }, false, false)
+	local _, hold = shows({ SpottedChase = true }, true, false)
+	local _, act = shows({ SpottedChase = true }, false, true)
+	check("not in a wall run, a hold or a grab", not (wall or hold or act), `{wall}, {hold}, {act}`)
 end
 
 -- The view of a Student at full speed, from the numbers SprintFeel gives for each moment.
@@ -671,6 +780,7 @@ standingUp()
 acts()
 sneak()
 reacts()
+wiring()
 view()
 own()
 say(`DONE: {passed} passed, {failed} failed`)

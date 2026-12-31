@@ -27,6 +27,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `wall.project.json` | The wall run test place, with `tests/wall`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
+| `items.project.json` | The lost item test place, with `tests/items`, on the school map: run it as a multiplayer test with 3 players. It kicks a player. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
@@ -140,6 +141,7 @@ In Studio only, these change who gets which role:
   Preparing until cleared and counts as a turn. If everyone is forced to Student there is no Chaser.
 - For one against one, set `RoundMinPlayers` on Workspace to 2. With 1, a lone player is the Chaser
   unless forced.
+- `LostItems = false` on Workspace leaves the lost items out, for tests that count tasks.
 - `RoundAutoRoles = false` on Workspace stops roles being assigned, for tests that set them.
 
 ## Movement test gym
@@ -201,7 +203,9 @@ In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of 
 ## Movement clips
 
 Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a walk, a
-jog, a sprint, a slide, standing up from a cancelled slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
+jog, a sprint, a slide, standing up from a cancelled slide, a jump, a fall, a landing, and the Chaser's
+grab, throw and quiet walk, and how she spots a Student or notices a noise. Nothing starts that last one
+yet. They are written as numbers in `tools/body/clips.py`:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
@@ -209,8 +213,13 @@ jog, a sprint, a slide, standing up from a cancelled slide, a jump, a fall, a la
 ```
 
 This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
-fits the gaps, palms that reach the floor in standing up) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
-fails, and nothing has to be uploaded. Add `--video` for a film of a chase, or `--chaser` for her walk, grab and throw, in `build/body`.
+fits the gaps, palms that reach the floor in standing up) and then writes
+`src/shared/Movement/BodyClips.luau`. Nothing is written if a check
+fails, and nothing has to be uploaded. In `build/body`, `--video` films a chase, `--chaser` her walk,
+grab and throw, and `--quiet` her own model in her walk and quiet walk, noticing a noise and spotting a Student.
+
+`tools/body/figure.py` poses her model as `PrincipalFigure` and `ChaserLook` do in the game, to check and film
+the quiet walk. Change them together.
 
 - `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
 - `src/client/Controllers/BodyAnimator.luau` puts them on each body. Every screen does this by itself,
@@ -228,9 +237,9 @@ that the joints of the real body follow. The result is in the output as `[Motion
 ## Chase run test
 
 It checks the wild run: when it starts and ends, that her feet stay put on the floor, and that no part of
-her goes through a wall. Press Play to check the figure on its own, in about 30 seconds. For the rest, run
-a multiplayer test with 2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it
-back to 0 afterwards.
+her goes through a wall. It also checks that the other player sees her quiet walk and how she spots them.
+Press Play to check the figure on its own, in about 30 seconds. For the rest, run a multiplayer test with
+2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it back to 0 afterwards.
 
 ```
 .tools/rojo build run.project.json --output build/run.rbxl
@@ -317,6 +326,20 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 ```
 .tools/rojo build hold.project.json --output build/hold.rbxl
 ```
+
+## Lost item test
+
+It picks up, carries, returns and drops items between three players, forces another carrier's prompt, has
+the Chaser grab a carrier, and prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see
+that no item is given to it, and walls in a start to see that the other Students keep their lockers.
+Use a multiplayer test with 3 clients.
+
+```
+.tools/rojo build items.project.json --output build/items.rbxl
+```
+
+Whether the number is easy to read while running, and how the labels and symbols look, is for people to
+judge.
 
 ## Vision test
 

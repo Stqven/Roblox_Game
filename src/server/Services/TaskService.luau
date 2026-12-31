@@ -14,6 +14,7 @@ local RateLimiter = require(script.Parent.Parent.RateLimiter)
 local PlayerState = require(script.Parent.PlayerState)
 local RoundService = require(script.Parent.RoundService)
 local RoundState = require(script.Parent.RoundState)
+local SpawnService = require(script.Parent.SpawnService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local SlideState = require(ReplicatedStorage.Shared.Movement.SlideState)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -28,8 +29,12 @@ export type Task = {
 	roundId: number,
 	spot: BasePart,
 	folder: Folder,
-	data: { [string]: any }, -- the type's own state
+	data: { [string]: any }, -- the type's own state, emptied whenever the task is built again
+	place: Vector3, -- where Students are told it is: the spot, unless the type moves it
+	clue: TaskTypes.Clue?, -- sent to Students with the place, and never to the Chaser
 	-- One prompt for each part. hold is how long E is held, in seconds.
+	-- With the attribute OnlyFor set to a UserId, only that player is shown it, and only while they
+	-- carry this task: the type sets Carrier on task.folder to the UserId of whoever carries it.
 	addPrompt: (part: BasePart, actionText: string, hold: number) -> ProximityPrompt,
 }
 
@@ -37,7 +42,8 @@ export type TaskType = {
 	name: string,
 	spotTag: string, -- the CollectionService tag of the parts a task may stand at
 	-- True if a step puts something in the worker's hands. They then keep the task wherever they go,
-	-- and can do no other, until they finish it, are caught or leave. For any other type, whoever
+	-- and can do no other, until they finish it, are caught, leave or fall out of the map. The task is
+	-- then built again: cleanup, then setup. For any other type, whoever
 	-- comes next carries on from the finished steps.
 	carried: boolean,
 	setup: (task: Task) -> (), -- must call addPrompt at least once
@@ -101,8 +107,9 @@ local function listPlaces(): { TaskTypes.TaskPlace }
 		table.insert(places, {
 			id = id,
 			typeName = record.taskType.name,
-			position = record.task.spot.Position,
+			position = record.task.place,
 			state = record.state,
+			clue = record.task.clue,
 		})
 	end
 	table.sort(places, function(a: TaskTypes.TaskPlace, b: TaskTypes.TaskPlace)
@@ -152,6 +159,8 @@ local function addPrompt(record: Record, part: BasePart, actionText: string, hol
 	prompt.MaxActivationDistance = GameConfig.Tasks.PromptDistance
 	prompt.RequiresLineOfSight = true
 	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OneGlobally
+	prompt:SetAttribute("TaskId", record.task.id)
+	CollectionService:AddTag(prompt, "TaskPrompt")
 	wirePrompt(prompt, record.task.id, part)
 	record.prompts[part] = prompt
 	prompt.Parent = part
@@ -194,7 +203,7 @@ local function free(record: Record)
 	record.worker = nil
 end
 
--- For a worker who was grabbed, left or lost their character, and for an interaction that failed. A
+-- For a worker who was grabbed, left, fell or lost their character, and for an interaction that failed. A
 -- task that had moved on is built again. Anything else that ends a worker's turn uses free, which keeps the finished steps.
 local function release(record: Record)
 	local progressed = record.progressed
@@ -357,9 +366,14 @@ function TaskService.tryInteract(player: Player, taskId: number, part: BasePart)
 	return true
 end
 
--- Whether a worker was grabbed, left or lost their character.
+-- Whether a worker was grabbed, left, lost their character or fell out of the map. SpawnService brings
+-- back someone who fell, still Alive, but without what they carried.
 local function lost(player: Player): boolean
-	return player.Parent ~= Players or not rootOf(player) or PlayerState.getStatus(player) ~= "Alive"
+	local root = rootOf(player)
+	return player.Parent ~= Players
+		or not root
+		or root.Position.Y < SpawnService.FALL_HEIGHT
+		or PlayerState.getStatus(player) ~= "Alive"
 end
 
 -- Whether a hold is over without a trigger: E let go, the worker out of reach or standing up from a
@@ -450,6 +464,8 @@ local function newRecord(taskType: TaskType, roundId: number, spot: BasePart, pa
 			spot = spot,
 			folder = own,
 			data = {},
+			place = spot.Position,
+			clue = nil :: TaskTypes.Clue?,
 			addPrompt = function(part: BasePart, actionText: string, hold: number): ProximityPrompt
 				return addPrompt(record, part, actionText, hold)
 			end,

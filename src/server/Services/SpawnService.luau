@@ -27,6 +27,7 @@ local SpawnService = {}
 
 -- Below this a character has fallen out of the map. The baseplate's underside is at -16.
 local FALL_HEIGHT = -20
+SpawnService.FALL_HEIGHT = FALL_HEIGHT
 -- The most a Chaser who leaves may delay Playing past its scheduled start. Real time.
 local LEAVE_DELAY = 1 -- s
 

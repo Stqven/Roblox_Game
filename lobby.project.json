@@ -13,6 +13,9 @@
       }
     },
     "Workspace": {
+      "$attributes": {
+        "LostItems": false
+      },
       "$properties": {
         "FilteringEnabled": true,
         "StreamingEnabled": true,
