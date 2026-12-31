@@ -849,13 +849,47 @@ local function overFloor(player: Player, name: string, presses: { number }, from
 	end
 end
 
--- Steps like the gym's and the school's, up and down again, and low steps with seams between.
+-- A slope like the one over the gym's and the school's steps, up and down again. Then steps, and low
+-- steps with seams between.
 local function stairsAndSeams(player: Player)
-	local built = {}
+	local built: { BasePart } = {}
 	local function block(z0: number, z1: number, height: number)
 		local size = Vector3.new(10, height, z0 - z1)
 		table.insert(built, solid("SlideTestStep", CFrame.new(LANE_X, height / 2, (z0 + z1) / 2), size))
 	end
+	-- A wedge is high at its own +Z, so the way up is turned round.
+	for _, frame in { CFrame.new(LANE_X, 4, 5.8) * CFrame.Angles(0, math.pi, 0), CFrame.new(LANE_X, 4, -31) } do
+		local wedge = Instance.new("WedgePart")
+		wedge.Name = "SlideTestSlope"
+		wedge.Anchored = true
+		wedge.Size = Vector3.new(10, 8, 11.2)
+		wedge.CFrame = frame
+		wedge.Parent = Workspace:FindFirstChild("Map")
+		table.insert(built, wedge)
+	end
+	block(0.2, -25.4, 8)
+	overFloor(player, "up and down a slope", { 13, 8, 4, 0, -24, -29, -33 }, 12, -40)
+	for _, at in { 13, -22 } do
+		local crossing = run(player, {
+			phases = {
+				phase({ sprint = false, time = 0.3 }),
+				phase({ z = at, speed = 23 }),
+				phase({ slide = true, ended = true }),
+				phase({ z = -40 }),
+			},
+		})
+		local last = crossing.log[#crossing.log]
+		check(
+			`KAN-79 a slide from z {at} gets over the slope and off it`,
+			not crossing.timedOut and slidesIn(crossing.log) == 1 and last ~= nil and not last.sliding,
+			`{slidesIn(crossing.log)} slides, timed out {crossing.timedOut}`
+		)
+	end
+	for _, part in built do
+		part:Destroy()
+	end
+	table.clear(built)
+
 	for index = 1, 8 do
 		block(10 - 1.4 * (index - 1), 10 - 1.4 * index, index)
 		block(-24 - 1.4 * (index - 1), -24 - 1.4 * index, 9 - index)

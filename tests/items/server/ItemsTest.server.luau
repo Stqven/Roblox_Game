@@ -1029,6 +1029,85 @@ local function walking()
 	finish()
 end
 
+-- What a player stands on over the middle of a step: the slope, or the step itself in a map without one.
+local function overStep(name: string): Vector3
+	local map = Workspace:FindFirstChild("Map") :: Instance
+	local step = map:FindFirstChild(name, true) :: BasePart
+	local params = RaycastParams.new()
+	params.IncludeInstances = { map }
+	params.RespectCanCollide = true
+	local above = Vector3.new(step.Position.X, 20, step.Position.Z)
+	local hit = Workspace:Raycast(above, Vector3.new(0, -30, 0), params)
+	return if hit then hit.Position else error(`Nothing to stand on over {name}`)
+end
+
+-- KAN-79: walks and sprints up and down both flights of the gym's stairs.
+local function flights()
+	everyone()
+	begin()
+	local LOW, HIGH = 72.5, 126 -- z, on the gym floor and on the gallery
+	local FOOT, TOP = 94.2, 118 -- z, where the slope starts and where the gallery does
+	for side, x in { West = -56, East = -18 } do
+		for _, up in { true, false } do
+			for _, sprint in { false, true } do
+				-- Long enough for a full bar of stamina.
+				task.wait(if sprint then GameConfig.Stamina.Max / GameConfig.Stamina.RecoverRate + 1 else 0)
+				local from = if up then Vector3.new(x, 0, LOW) else Vector3.new(x, 16, HIGH)
+				local way = if up then Vector3.zAxis else -Vector3.zAxis
+				local feet = legs(one)
+				stand(one, from, true)
+				question(one, "aim", Vector3.new(x, 5, way.Z * 1000))
+				task.wait(0.5)
+				question(one, "hold", { "StudentContext", "Sprint", sprint })
+				one:SetAttribute("TestWalk", way)
+				local entry, lowest, along, atZ, steps, inAir = 0, math.huge, math.huge, 0, 0, 0
+				local crossed = waitFor(8, function()
+					local root = rootOf(one)
+					local position, velocity = root.Position, root.AssemblyLinearVelocity
+					local level = (velocity * Vector3.new(1, 0, 1)).Magnitude
+					if position.Z >= FOOT and position.Z <= TOP then
+						steps += 1
+						local humanoid = (one.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
+						inAir += if humanoid.FloorMaterial == Enum.Material.Air then 1 else 0
+						if level < lowest then
+							lowest, atZ = level, position.Z
+						end
+						along = math.min(along, velocity.Magnitude)
+					elseif steps == 0 then
+						entry = level
+					end
+					return if up then position.Z > TOP + 2 else position.Z < FOOT - 4
+				end)
+				one:SetAttribute("TestWalk", nil)
+				question(one, "hold", { "StudentContext", "Sprint", false })
+				question(one, "aim", nil)
+				task.wait(0.5)
+				local height = rootOf(one).Position.Y - feet
+				local name =
+					`{if sprint then "sprinting" else "walking"} {if up then "up" else "down"} the {side} stairs`
+				local detail = string.format(
+					"%.1f before, least %.1f over the floor at z %.1f, least %.1f along the slope, %d of %d steps in the air",
+					entry,
+					lowest,
+					atZ,
+					along,
+					inAir,
+					steps
+				)
+				check(
+					`KAN-79 AC3 {name}`,
+					crossed and math.abs(height - (if up then 16 else 0)) < 0.5,
+					string.format("ended %.2f high, %s", height, detail)
+				)
+				if sprint and up then
+					check(`KAN-79 AC1 {name} stays at 20 or more`, lowest >= 20, detail)
+				end
+			end
+		end
+	end
+	finish()
+end
+
 -- AC4 and edge 5.
 local function drops()
 	everyone()
@@ -1064,8 +1143,7 @@ local function drops()
 	check("AC4 another Student takes and delivers it", saved, how)
 
 	-- On the stairs of the gym.
-	local step = (Workspace:FindFirstChild("Map") :: Instance):FindFirstChild("Stair_West_08", true) :: BasePart
-	local top = step.Position + Vector3.new(0, step.Size.Y / 2, 0)
+	local top = overStep("Stair_West_08")
 	pickUp(one, entries[2])
 	stand(one, top)
 	PlayerState.setStatus(one, "Grabbed")
@@ -1075,8 +1153,7 @@ local function drops()
 	PlayerState.setStatus(one, "Alive")
 	-- Off the item, so that they don't hide it.
 	stand(one, floor)
-	local lower = (Workspace:FindFirstChild("Map") :: Instance):FindFirstChild("Stair_West_06", true) :: BasePart
-	arrive(two, lower.Position + Vector3.new(0, lower.Size.Y / 2, 0))
+	arrive(two, overStep("Stair_West_06"))
 	local took = question(two, "press", { bodyOf(entries[2]), entries[2].id })
 	check("edge 5, taken again from the stairs with E", took.shown and carrierOf(entries[2]) == two.UserId, took.detail)
 	local count = done()
@@ -1191,6 +1268,7 @@ local function run()
 	stale()
 	race()
 	walking()
+	flights()
 	drops()
 	grabbed()
 	leaver()
