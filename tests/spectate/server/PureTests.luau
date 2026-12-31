@@ -23,7 +23,7 @@ return function(check: Check)
 	)
 	check(
 		"pure a grabbed Student is kept until the throw",
-		Spectating.canKeep("Student", "Grabbed", false)
+		Spectating.canKeep("Student", "Grabbed", false) == true
 			and Spectating.canKeep("Student", "Grabbed", nil)
 			and not Spectating.canKeep("Student", "Grabbed", true)
 			and not Spectating.canKeep("Student", "Spectating", false)
@@ -51,7 +51,9 @@ return function(check: Check)
 	local rules = Remotes.list.Spectate.fromClient
 	check(
 		"pure the remote is only for a caught Student",
-		rules.needsRound and table.concat(rules.statuses) == "Spectating" and table.concat(rules.roles) == "Student",
+		rules.needsRound == true
+			and table.concat(rules.statuses) == "Spectating"
+			and table.concat(rules.roles) == "Student",
 		table.concat(rules.statuses)
 	)
 end

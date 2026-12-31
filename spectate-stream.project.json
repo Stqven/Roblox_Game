@@ -14,6 +14,7 @@
     },
     "Workspace": {
       "$attributes": {
+        "LostItems": false,
         "RoundSpeed": 60,
         "RoundMinPlayers": 1,
         "RoundAutoRoles": false,
@@ -53,6 +54,9 @@
       "Shared": {
         "$path": "src/shared"
       },
+      "SpectateSeen": {
+        "$path": "tests/spectate/shared/Seen.luau"
+      },
       "SprintBot": {
         "$path": "tests/sprint/shared/SprintBot.luau"
       },
@@ -65,7 +69,10 @@
         "$path": "src/server"
       },
       "SpectateTest": {
-        "$path": "tests/spectate/server"
+        "$path": "tests/spectate/server",
+        "DummyTask": {
+          "$path": "tests/tasks/server/DummyTask.luau"
+        }
       }
     },
     "StarterPlayer": {
