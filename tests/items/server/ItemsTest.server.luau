@@ -1259,7 +1259,7 @@ local function flights()
 				question(one, "hold", { "StudentContext", "Sprint", sprint })
 				one:SetAttribute("TestWalk", way)
 				local entry, lowest, along, atZ, share = 0, math.huge, math.huge, 0, math.huge
-				local airTime, seenAt = 0, time()
+				local airTime, seenAt, slowestWalk = 0, time(), math.huge
 				local humanoid = (one.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 				local crossed = waitFor(8, function()
 					local root = rootOf(one)
@@ -1274,6 +1274,7 @@ local function flights()
 						-- The sprint is still building up at the foot, so it is judged against the speed
 						-- the body is made to walk at there.
 						share = math.min(share, level / humanoid.WalkSpeed)
+						slowestWalk = math.min(slowestWalk, humanoid.WalkSpeed)
 						if level < lowest then
 							lowest, atZ = level, position.Z
 						end
@@ -1292,12 +1293,13 @@ local function flights()
 					`{if sprint then "sprinting" else "walking"} {if up then "up" else "down"} the {side} stairs`
 				local detail = string.format(
 					"%.1f before, least %.1f over the ground at z %.1f, least %.1f along the slope, at a full sprint %.1f, "
-						.. "%.3f s in the air",
+						.. "made to walk at %.1f or more, %.3f s in the air",
 					entry,
 					lowest,
 					atZ,
 					along,
 					share * full,
+					slowestWalk,
 					airTime
 				)
 				check(
@@ -1306,7 +1308,12 @@ local function flights()
 					string.format("ended %.2f high, %s", height, detail)
 				)
 				if sprint and up then
-					check(`KAN-79 AC1 {name} stays at {LEAST} or more`, share * full >= LEAST, detail)
+					-- Someone who only walks isn't sprinting up, however well they keep their speed.
+					check(
+						`KAN-79 AC1 {name} stays at {LEAST} or more`,
+						slowestWalk >= 20 and share * full >= LEAST,
+						detail
+					)
 				end
 				-- A body that runs off the top edge at this speed and falls freely meets the slope again
 				-- after 2 * speed * steepness / gravity: 0.17 s at a sprint. Going up it is less. Nothing

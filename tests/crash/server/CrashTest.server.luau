@@ -1403,7 +1403,8 @@ local function trace(taken: { { any } }, at: number)
 end
 
 -- Two friends who run away together. Whether their falls feel fair is for people to judge, so this
--- prints them all, and fails only on one that the rule doesn't allow.
+-- prints them all, and fails only on one that the rule doesn't allow. But the stairs brake nobody, so
+-- there one just behind the other must not fall at all.
 local function together(player: Player, other: Player?)
 	if not other then
 		say("SKIPPED two running together: needs a second player")
@@ -1486,6 +1487,9 @@ local function together(player: Player, other: Player?)
 					say(string.format("no fall %s, run %d: closest %.2f apart", name, number, nearest(taken)))
 				end
 			end
+			if way == SOUTH and case[1] == "one just behind the other" then
+				check(`KAN-79 AC2 {name}: nobody falls`, fell == 0, string.format("fell in %d of %d runs", fell, RUNS))
+			end
 			check(
 				`together, {name}: only falls that the rule allows`,
 				-- Running into someone who has stopped, or at a wide angle, is always a crash.
@@ -1502,6 +1506,85 @@ local function together(player: Player, other: Player?)
 		for _, pillar in pillars do
 			pillar:Destroy()
 		end
+	end
+end
+
+-- A slide that starts on the stairs close behind a friend who sprints up them. It starts at 28, and they
+-- have about 19.5 over the ground, so for a moment the two differ by just over the limit of 8. Whether
+-- that should knock them down is for people to judge, so this prints it.
+local function slideBehind(player: Player, other: Player?)
+	if not other then
+		say("SKIPPED a slide behind a sprinter: needs a second player")
+		return
+	end
+	local RUNS = 3
+	local FOOT, TOP = -128.6, -117.4 -- z, of the slope
+	for _, gap in { 2.7, 3.2, 4 } do
+		local fell, broken, slid = 0, 0, 0
+		for number = 1, RUNS do
+			local taken = meet(
+				{
+					{ player = player, x = STAIR_X, z = -160, way = SOUTH, sprint = true },
+					{ player = other, x = STAIR_X, z = -160 - gap, way = SOUTH, sprint = true },
+				},
+				1.2,
+				function()
+					waitFor(4, function()
+						return zOf(other) >= FOOT + 2
+					end)
+					ask:InvokeClient(other, "slide", true)
+				end
+			)
+			ask:InvokeClient(other, "slide", false)
+			local list = fallsOf(taken)
+			fell += if #list > 0 then 1 else 0
+			local start: number? = nil
+			for index = 2, math.min(#taken[1], #taken[2]) do
+				if taken[2][index].sliding and not taken[2][index - 1].sliding then
+					start = index
+					break
+				end
+			end
+			local how = "never slid"
+			if start then
+				local front, back = taken[1][start], taken[2][start]
+				local onSlope = back.position.Z > FOOT and back.position.Z < TOP
+				slid += if onSlope then 1 else 0
+				local most = 0
+				for index = start, math.min(start + 60, #taken[1], #taken[2]) do
+					if not taken[2][index].sliding then
+						break
+					end
+					most = math.max(most, taken[2][index].speed - taken[1][index].speed)
+				end
+				how = string.format(
+					"slid from z %.1f, %.2f behind, at %.1f against %.1f, at most %.1f faster",
+					back.position.Z,
+					front.position.Z - back.position.Z,
+					back.speed,
+					front.speed,
+					most
+				)
+			end
+			say(
+				string.format(
+					"REPORT a slide %.1f behind a sprinter on the stairs, run %d: %s, %s",
+					gap,
+					number,
+					how,
+					if #list > 0 then "FELL" else "no fall"
+				)
+			)
+			for _, fall in list do
+				broken += if fall.breaks then 1 else 0
+				say(string.format("FELL at z %.1f, %s: %s", fall.z, fall.cause, fall.text))
+			end
+		end
+		check(
+			`KAN-79 a slide {gap} behind a sprinter on the stairs: only falls that the rule allows`,
+			slid == RUNS and broken == 0,
+			`fell in {fell} of {RUNS} runs, {broken} against the rule, {slid} slides began on the slope`
+		)
 	end
 end
 
@@ -1756,6 +1839,7 @@ local function start()
 		{ "bodies", bodies },
 		{ "askew", askew },
 		{ "together", together },
+		{ "a slide behind", slideBehind },
 		{ "same step", sameStep },
 		{ "attributes", attributeRoom },
 	}
