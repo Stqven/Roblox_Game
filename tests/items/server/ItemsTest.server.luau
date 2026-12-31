@@ -22,11 +22,12 @@ local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScri
 local RoundState = require(Services:WaitForChild("RoundState") :: ModuleScript) :: any
 local TaskService = require(Services:WaitForChild("TaskService") :: ModuleScript) :: any
 local clientScripts = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("Client")
+local PromptPlace = require(clientScripts:WaitForChild("PromptPlace") :: ModuleScript) :: any
 local HeldItemPlace = require(clientScripts:WaitForChild("HeldItemPlace") :: ModuleScript) :: any
 
 local HELD = 100 -- a minimum no test reaches, so no round starts
 local LOCKERS = 22
-local STAND_OFF = 2.85 -- studs from a locker's point, so 3 from the bank
+local STAND_OFF = 2.8 -- studs from a locker's point, so 3 from the bank
 local PICKUP, DELIVER = GameConfig.Tasks.PickupHold, GameConfig.Tasks.LockerHold
 
 local passed, failed = 0, 0
@@ -437,6 +438,87 @@ local function heldRoom()
 	)
 end
 
+-- The locker prompt's picture against every plate, for screens the test windows don't have: from pressed
+-- against the lockers out to the farthest the prompt shows, and from the side.
+local function promptRoom()
+	local plates: { any } = CollectionService:GetTagged("LockerPlate")
+	local half = Vector2.new(170, 72) / 2 -- pixels
+	local number = Vector2.new(1.27, 0.32) -- studs, half the writing on a plate, as measured
+	for name, screen in
+		{
+			["desktop window"] = Vector2.new(812, 663),
+			["full screen"] = Vector2.new(1920, 1080),
+			["phone"] = Vector2.new(844, 390),
+			["small phone"] = Vector2.new(667, 375),
+		}
+	do
+		local offset = PromptPlace.offset(screen.Y)
+		local pixels = screen.Y / 2 / math.tan(math.rad(GameConfig.View.FieldOfView) / 2)
+		local views, off, covered, others, lowest = 0, 0, 0, 0, 0
+		for id, part in lockers do
+			local out = (before(id) - part.Position) * Vector3.new(1, 0, 1)
+			out = out.Unit
+			local side = out:Cross(Vector3.yAxis)
+			for _, away in { 1, 1.25, 1.5, 2, 3, 4.5, 6, 7.75 } do
+				for _, along in { -4, -1.5, 0, 1.5, 4 } do
+					if math.abs(along) > away * 1.5 or Vector2.new(away, along).Magnitude > 8 then
+						continue
+					end
+					local eye = part.Position + out * away + side * along
+					local view = CFrame.lookAt(eye, part.Position)
+					local function seen(point: Vector3): Vector2?
+						local at = view:PointToObjectSpace(point)
+						return if at.Z < -0.1 then screen / 2 + Vector2.new(at.X, -at.Y) / -at.Z * pixels else nil
+					end
+					local middle = (seen(part.Position) :: Vector2) + Vector2.new(offset.X, -offset.Y)
+					local low, high = middle - half, middle + half
+					views += 1
+					off += if low.X < 0 or low.Y < 0 or high.X > screen.X or high.Y > screen.Y then 1 else 0
+					lowest = math.max(lowest, high.Y / screen.Y)
+					for _, plate in plates do
+						local own = (plate.Position - part.Position).Magnitude < 1
+						if not own and (plate.Position - eye).Magnitude > 40 then
+							continue
+						end
+						local wide = if plate.Size.X > plate.Size.Z then Vector3.xAxis else Vector3.zAxis
+						-- All of a neighbour's plate, but only the writing on its own.
+						local reach = if own then number else Vector2.new(1.5, 0.5)
+						local hit = false
+						for x = -1, 1, 0.05 do
+							for y = -1, 1, 0.5 do
+								local at = seen(plate.Position + wide * x * reach.X + Vector3.yAxis * y * reach.Y)
+								hit = hit
+									or at ~= nil
+										and at.X > low.X
+										and at.X < high.X
+										and at.Y > low.Y
+										and at.Y < high.Y
+							end
+						end
+						if hit and own then
+							covered += 1
+						elseif hit then
+							others += 1
+						end
+					end
+				end
+			end
+		end
+		check(
+			`the locker prompt leaves the number free, {name}`,
+			views > 0 and off == 0 and covered == 0 and others == 0,
+			string.format(
+				"%d views: %d off the screen, %d over the number, %d over another plate, down to %.2f",
+				views,
+				off,
+				covered,
+				others,
+				lowest
+			)
+		)
+	end
+end
+
 -- Rounds.
 
 local function secrets(entries: { Entry })
@@ -571,8 +653,20 @@ local function alone()
 		)
 	end
 	check("a bank of each facing", count == 4, `{count} facings`)
-	arrive(one, before(item.number))
-	local result = question(one, "press", { lockers[item.number], item.id })
+	local spot, part = before(item.number), lockers[item.number]
+	local out = ((spot - part.Position) * Vector3.new(1, 0, 1)).Unit
+	for _, away in { 7, 4.5, 3 } do
+		arrive(one, spot + out * (away - STAND_OFF))
+		local seen = question(one, "picture", { part, item.id })
+		local picture = seen.picture
+		check(
+			`the number is free of the prompt from {away} studs`,
+			seen.shown and picture and picture.moved and picture.whole and picture.covered == 0,
+			if picture then picture.detail else "no prompt"
+		)
+	end
+	arrive(one, spot)
+	local result = question(one, "press", { part, item.id })
 	check(
 		"AC1 client delivers",
 		result.shown and done() == 1 and #raised == count and not carrierOf(item),
@@ -734,6 +828,12 @@ local function pressed()
 		"AC1 delivers against the locker, looking at the plate",
 		result.shown and result.pressed and done() == 1,
 		`done {done()}, {result.detail}`
+	)
+	local picture = result.picture
+	check(
+		"the whole prompt is on the screen there, off the number",
+		picture and picture.moved and picture.whole and picture.covered == 0,
+		if picture then picture.detail else "no prompt"
 	)
 	finish()
 end
@@ -1062,6 +1162,7 @@ local function run()
 
 	lockerRules()
 	heldRoom()
+	promptRoom()
 	delivering()
 	alone()
 	pressed()

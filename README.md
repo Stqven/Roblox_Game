@@ -323,6 +323,9 @@ Use a multiplayer test with 3 clients.
 .tools/rojo build items.project.json --output build/items.rbxl
 ```
 
+It works out where the locker's prompt is drawn against the number on the plate, for several screens and
+distances. Roblox's own picture of it can't be read by a script, so look at it once too.
+
 Whether the number is easy to read while running, and how the labels and symbols look, is for people to
 judge.
 

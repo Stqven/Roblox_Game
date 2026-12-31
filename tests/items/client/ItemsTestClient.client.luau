@@ -29,6 +29,9 @@ end)
 
 -- While set, the view is kept on this point, as prompts are only shown on screen.
 local aim: Vector3? = nil
+-- Pixels. Roblox's own prompt is 72 high, and 162 wide with "Put away", as measured.
+local PROMPT_SIZE = Vector2.new(170, 72)
+local NUMBER_HALF = Vector2.new(1.27, 0.32) -- studs, half the writing on a plate, as measured
 -- After ViewController has put the eyes in place, as up close that changes the direction.
 RunService:BindToRenderStep("ItemsTest", Enum.RenderPriority.Camera.Value + 3, function()
 	local camera = Workspace.CurrentCamera
@@ -62,6 +65,44 @@ local function promptOf(part: Instance, taskId: number): ProximityPrompt?
 		end
 	end
 	return nil
+end
+
+-- Where Roblox draws a locker's prompt on this screen, and whether all of it is on the screen and off the
+-- number behind it. Worked out from the prompt's point, as the picture itself can't be read.
+local function pictureOf(prompt: ProximityPrompt): any
+	local camera = Workspace.CurrentCamera :: Camera
+	local screen = camera.ViewportSize
+	local part = prompt.Parent :: BasePart
+	local at, ahead = camera:WorldToViewportPoint(part.Position)
+	local middle = Vector2.new(at.X + prompt.UIOffset.X, at.Y - prompt.UIOffset.Y)
+	local low, high = middle - PROMPT_SIZE / 2, middle + PROMPT_SIZE / 2
+	local covered = 0
+	for _, plate: any in CollectionService:GetTagged("LockerPlate") do
+		if (plate.Position - part.Position).Magnitude > 1 then
+			continue
+		end
+		local along = if plate.Size.X > plate.Size.Z then Vector3.xAxis else Vector3.zAxis
+		for x = -1, 1, 0.05 do
+			for y = -1, 1, 0.25 do
+				local point = plate.Position + along * x * NUMBER_HALF.X + Vector3.yAxis * y * NUMBER_HALF.Y
+				local seen = camera:WorldToViewportPoint(point)
+				local inside = seen.X > low.X and seen.X < high.X and seen.Y > low.Y and seen.Y < high.Y
+				covered += if seen.Z > 0 and inside then 1 else 0
+			end
+		end
+	end
+	return {
+		whole = ahead and low.X >= 0 and low.Y >= 0 and high.X <= screen.X and high.Y <= screen.Y,
+		covered = covered,
+		moved = prompt.UIOffset.Y < 0,
+		detail = string.format(
+			"picture y %.0f to %.0f of %.0f, over %d points of the number",
+			low.Y,
+			high.Y,
+			screen.Y,
+			covered
+		),
+	}
 end
 
 -- Makes this screen treat another Student's prompt as its own, as a changed client could, and hides its
@@ -136,6 +177,7 @@ local function press(value: any): any
 	local eye = (Workspace.CurrentCamera :: Camera).CFrame
 	local away = (eye.Position - part.Position).Magnitude
 	local at, onScreen = (Workspace.CurrentCamera :: Camera):WorldToViewportPoint(part.Position)
+	local picture = pictureOf(found)
 	local pressed = false
 	local connection = found.Triggered:Connect(function()
 		pressed = true
@@ -157,6 +199,7 @@ local function press(value: any): any
 		found = true,
 		shown = shown,
 		pressed = pressed,
+		picture = picture,
 		detail = string.format(
 			"found true, enabled %s, shown %s, pressed %s, %.1f studs away, %.2f down the screen, on it %s, in the way: %s",
 			tostring(enabled),
@@ -348,6 +391,13 @@ local function answer(question: string, value: any): any
 		return { on = lockerPrompts(), here = here }
 	elseif question == "look" then
 		return look(value)
+	elseif question == "picture" then
+		local shown = look(value)
+		local prompt = promptOf(value[1], value[2])
+		local picture = if prompt then pictureOf(prompt) else nil
+		aim = nil
+		InputController.setForced(false)
+		return { shown = shown, picture = picture }
 	elseif question == "item" then
 		return itemPrompts(value)
 	elseif question == "clipping" then
