@@ -65,6 +65,8 @@ local worn: Model? = nil
 local wornName: Enum.HumanoidDisplayDistanceType? = nil
 -- Its limbs that are too near the view.
 local near: { [BasePart]: boolean } = {}
+-- What they carry for a task, while it is hidden.
+local hiddenItem: Instance? = nil
 -- The Chaser holding the watched Student, and since when.
 local holder: Model? = nil
 local heldSince = 0
@@ -84,11 +86,45 @@ local function yawOf(frame: CFrame): number
 	return math.atan2(-right.Z, right.X)
 end
 
+local function showItem(item: Instance, shown: boolean)
+	for _, instance in item:GetDescendants() do
+		if instance:IsA("BasePart") then
+			instance.LocalTransparencyModifier = if shown then 0 else 1
+		elseif instance:IsA("BillboardGui") then
+			instance.Enabled = shown
+		end
+	end
+end
+
+-- Leaves out what the watched Student carries, with the number over it. It is joined to their hand, which
+-- can swing up into the view, and it isn't part of their body. They don't see it there themselves either.
+-- Every frame, because LostItemView, which runs before this, shows it again.
+local function hideItem(target: Player)
+	local made = Workspace:FindFirstChild("Tasks")
+	local carried: Instance? = nil
+	for _, folder in if made then made:GetChildren() else {} do
+		if folder:GetAttribute("Carrier") == target.UserId then
+			carried = folder
+		end
+	end
+	if hiddenItem and hiddenItem ~= carried then
+		showItem(hiddenItem, true)
+	end
+	hiddenItem = carried
+	if carried then
+		showItem(carried, false)
+	end
+end
+
 -- Shows a body whole again. A throw that is on show keeps its own hiding.
 local function takeOff()
 	local character = worn
 	worn = nil
 	table.clear(near)
+	if hiddenItem then
+		showItem(hiddenItem, true)
+		hiddenItem = nil
+	end
 	if not character then
 		return
 	end
@@ -279,6 +315,7 @@ local function viewOf(target: Player?, delta: number): CFrame?
 	local frame = throughEyes(character, humanoid, root, delta)
 	clearView(character, frame.Position)
 	hideWallArm(character, root)
+	hideItem(target)
 	return frame
 end
 

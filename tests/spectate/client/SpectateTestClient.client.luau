@@ -1,6 +1,7 @@
 -- Test only, built by spectate.project.json and never published. Presses keys, sends bad requests as a
 -- cheating client would, and reports what this screen shows.
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -455,6 +456,32 @@ local function unload(userId: number): Seen.Unloaded
 	return out
 end
 
+-- What another Student carries, as it is drawn on this screen.
+local function itemOf(userId: number): Seen.Item
+	local out = { parts = 0, shown = 0, label = false, prompts = ProximityPromptService.Enabled }
+	local made: Instance? = Workspace:FindFirstChild("Tasks")
+	local tasks: { Instance } = if made then made:GetChildren() else {}
+	RunService:BindToRenderStep("SpectateItem", Enum.RenderPriority.Last.Value, function()
+		out.parts, out.shown, out.label = 0, 0, false
+		for _, folder in tasks do
+			if folder:GetAttribute("Carrier") ~= userId then
+				continue
+			end
+			for _, instance in folder:GetDescendants() do
+				if instance:IsA("BasePart") and instance.Transparency < 1 then
+					out.parts += 1
+					out.shown += if instance.LocalTransparencyModifier < 1 then 1 else 0
+				elseif instance:IsA("BillboardGui") then
+					out.label = out.label or instance.Enabled
+				end
+			end
+		end
+	end)
+	task.wait(0.3)
+	RunService:UnbindFromRenderStep("SpectateItem")
+	return out
+end
+
 -- The keys on each spectating action, and whether its button can be pressed.
 local function keysOf(): { [string]: string }
 	local out = {}
@@ -612,6 +639,8 @@ function answer(question: string, value: any): any
 		return handover(value[1], value[2], value[3])
 	elseif question == "cold" then
 		return cold(value)
+	elseif question == "item" then
+		return itemOf(value)
 	elseif question == "unload" then
 		return unload(value)
 	elseif question == "reducedMotion" then

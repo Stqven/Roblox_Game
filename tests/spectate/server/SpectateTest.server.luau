@@ -13,6 +13,7 @@ local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScrip
 local SprintBot = require(ReplicatedStorage:WaitForChild("SprintBot") :: ModuleScript) :: any
 local WallBot = require(ReplicatedStorage:WaitForChild("WallBot") :: ModuleScript) :: any
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local LostItem = require(ReplicatedStorage.Shared.LostItem)
 local Seen = require(ReplicatedStorage.SpectateSeen)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
@@ -681,6 +682,64 @@ local function inRoomCamera(watcher: Player, target: Player): (boolean, string)
 	return label and seen.away > 5, string.format("button %s, %.1f studs from their eyes", view.room, seen.away)
 end
 
+-- A lost item in the watched Student's hand, joined to it as LostItemService does, with a label over it.
+-- The real ones are off here, so that the tasks can be counted.
+local function carrying(watcher: Player, target: Player)
+	stand(target, -30, 39)
+	local folder = Instance.new("Folder")
+	folder.Name = "999999"
+	folder:SetAttribute("Carrier", target.UserId)
+	local model = LostItem.build(LostItem.kinds[1])
+	local body = model.PrimaryPart :: BasePart
+	local hand = (target.Character :: Model):FindFirstChild("RightHand") :: BasePart
+	local inHand = CFrame.new(0, -0.6, -0.1)
+	model:PivotTo(hand.CFrame * inHand)
+	local weld = Instance.new("Weld")
+	weld.Part0, weld.Part1, weld.C0 = hand, body, inHand
+	weld.Parent = body
+	local label = Instance.new("BillboardGui")
+	label.Name = "Label"
+	label.Size = UDim2.fromScale(1.5, 0.6)
+	label.Parent = body
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = false
+		end
+	end
+	model.Parent = folder
+	folder.Parent = Workspace:FindFirstChild("Tasks")
+	task.wait(1)
+
+	local function describeItem(seen: Seen.Item): string
+		return `{seen.shown} of {seen.parts} parts, label {seen.label}`
+	end
+	local through: Seen.Item = question(watcher, "item", target.UserId)
+	question(watcher, "reducedMotion", true)
+	local fromRoom: Seen.Item = question(watcher, "item", target.UserId)
+	question(watcher, "reducedMotion", false)
+	local again: Seen.Item = question(watcher, "item", target.UserId)
+	check(
+		"what they carry is left out through their eyes, and shows from a room camera",
+		through.parts > 0
+			and through.shown == 0
+			and not through.label
+			and fromRoom.shown == fromRoom.parts
+			and fromRoom.parts > 0
+			and fromRoom.label
+			and again.parts > 0
+			and again.shown == 0
+			and not again.label,
+		`eyes: {describeItem(through)}. Room: {describeItem(fromRoom)}. Eyes again: {describeItem(again)}`
+	)
+	local theirs: Seen.Item = question(target, "item", target.UserId)
+	check(
+		"a watcher gets no prompts, and the watched Student does",
+		theirs.prompts and not through.prompts,
+		`theirs {theirs.prompts}, the watcher's {through.prompts}`
+	)
+	folder:Destroy()
+end
+
 -- The setting for less motion, turned on and off while watching. Only until V is pressed.
 local function reducedMotion(watcher: Player, target: Player)
 	stand(target, -30, 39)
@@ -928,6 +987,7 @@ local function run()
 		leaveMidRun(watcher, target, spare)
 		show(watcher, target)
 	end
+	carrying(watcher, target)
 	reducedMotion(watcher, target)
 	roomCamera(watcher, target)
 	keys(watcher)

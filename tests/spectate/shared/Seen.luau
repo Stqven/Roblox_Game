@@ -58,6 +58,9 @@ export type Cold = {
 }
 export type Typing = { focused: boolean, elsewhere: boolean, pressed: number }
 export type Unloaded = { kept: number, left: number, school: number }
+-- What a Student carries: its parts, how many of them show, and whether its label does. prompts is whether
+-- this client can be shown any.
+export type Item = { parts: number, shown: number, label: boolean, prompts: boolean }
 export type Looks = { view: number, head: number }
 export type View = {
 	type: string,
