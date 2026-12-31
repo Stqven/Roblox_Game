@@ -10,6 +10,8 @@ local StudioTestService = game:GetService("StudioTestService")
 local Workspace = game:GetService("Workspace")
 
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
+local SprintBot = require(ReplicatedStorage:WaitForChild("SprintBot") :: ModuleScript) :: any
+local WallBot = require(ReplicatedStorage:WaitForChild("WallBot") :: ModuleScript) :: any
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
@@ -20,6 +22,10 @@ local HELD = 100 -- a minimum no test reaches, so no round starts
 local EAST = -math.pi / 2
 -- Low gap G3, in the north wall of classroom B: a clear lane along Z, with room to sprint and to stop.
 local GAP_X, GAP_FROM, GAP_SLIDE, GAP_PAST = -8, 20, -15, -30
+-- Bare ground west of the school, for a wall to run along: the run-up, the jump, and the wall. The same
+-- distances as in the wall run's own test.
+local LANE_X, LANE_FROM, LANE_JUMP, LANE_WALL, LANE_END = -110, 60, -6, -10, -70
+local LANE_FACE = 1.6 -- studs from the runner's line to the wall
 local FAR = Vector3.new(230, 0, 225) -- the far corner room of the school
 
 local arguments = StudioTestService:GetTestArgs()
@@ -47,6 +53,9 @@ LogService.MessageOut:Connect(function(message)
 	end
 end)
 
+-- HoldBot last, as both say which way a character walks.
+SprintBot.start()
+WallBot.start()
 HoldBot.start()
 -- Before anything yields, so no round starts until the test asks for one.
 Workspace:SetAttribute("RoundMinPlayers", HELD)
@@ -185,11 +194,13 @@ local function show(watcher: Player, target: Player)
 	end
 end
 
-local function throughEyes(name: string, watcher: Player, target: Player, seconds: number)
+-- set says whether what is being looked at really happened.
+local function throughEyes(name: string, watcher: Player, target: Player, seconds: number, set: boolean?)
 	local seen = question(watcher, "sample", { target.UserId, seconds })
 	check(
 		name,
-		seen.frames > 5
+		set ~= false
+			and seen.frames > 5
 			and seen.away < 2
 			and seen.tilt < 0.5
 			and seen.shown == 0
@@ -350,6 +361,118 @@ local function lowGap(watcher: Player, target: Player)
 	)
 end
 
+-- A real wall run, on each side, as a watcher sees it. Every line needs the run to have happened.
+local function wallRun(watcher: Player, target: Player)
+	-- Its jump is an input action, so that the runner's own screen predicts it. It stays until they leave, as
+	-- taking it away could make their client send an action the server no longer has.
+	local context = Instance.new("InputContext")
+	context.Name = SprintBot.CONTEXT
+	local action = Instance.new("InputAction")
+	action.Name = "BotJump"
+	action.Type = Enum.InputActionType.Bool
+	local binding = Instance.new("InputBinding")
+	binding.Name = "Test"
+	binding.Type = Enum.InputBindingType.Scriptable
+	binding.Parent = action
+	action.Parent = context
+	context.Parent = target
+
+	for side, sideName in { [1] = "right", [-1] = "left" } do
+		local wall = Instance.new("Part")
+		wall.Name = `SpectateTestWall_{sideName}`
+		wall.Anchored = true
+		wall.Size = Vector3.new(2, 20, LANE_WALL - LANE_END)
+		wall.CFrame = CFrame.new(LANE_X + side * (LANE_FACE + 1), 10, (LANE_WALL + LANE_END) / 2)
+		wall:AddTag("WallRunnable")
+		wall.Parent = Workspace:FindFirstChild("Map")
+
+		stand(target, LANE_X, LANE_FROM)
+		question(target, "face", 0)
+		target:SetAttribute("WallTestStamina", 100)
+		task.wait(0.5)
+		local loaded = question(target, "loaded", wall.Name) and question(watcher, "loaded", wall.Name)
+		show(watcher, target)
+
+		local driven: any = nil
+		WallBot.record(target)
+		target:SetAttribute("TestWalk", Vector3.new(0, 0, -1))
+		task.spawn(function()
+			driven = question(target, "runWall", LANE_JUMP)
+			target:SetAttribute("TestWalk", nil)
+		end)
+		local seen = question(watcher, "watchWallRun", target.UserId)
+		waitFor(14, function()
+			return driven ~= nil
+		end)
+		target:SetAttribute("TestWalk", nil)
+		target:SetAttribute("WallTestStamina", nil)
+
+		local steps, right = 0, 0
+		for _, entry in WallBot.take(target) do
+			if entry.running then
+				steps += 1
+				right += if entry.side == side then 1 else 0
+			end
+		end
+		local lean = if driven then driven.roll else 0
+		local ran = steps > 30 and right == steps and seen.frames > 20
+		local name = `wall run, wall on the {sideName}`
+		check(
+			`{name}: they really ran, and their own view leaned`,
+			ran and lean >= GameConfig.View.WallTilt - 1,
+			string.format(
+				"%d server steps, %d of them on that side, %d frames for the watcher, their own view rolled %.2f degrees, wall loaded %s",
+				steps,
+				right,
+				seen.frames,
+				lean,
+				tostring(loaded)
+			)
+		)
+		check(
+			`{name}: the watcher's view stays level`,
+			ran and lean >= GameConfig.View.WallTilt - 1 and seen.tilt < 0.5,
+			string.format("tilt %.2f degrees, theirs %.2f", seen.tilt, lean)
+		)
+		check(
+			`{name}: no part of them blocks the view`,
+			ran and seen.middle == 0 and seen.near >= 0.5 and seen.heads == 0,
+			string.format(
+				"nearest %s at %.2f studs with %.1f%% of the screen, largest %s with %.1f%%, all together %.1f%%, in the middle third %d rays (%s), %d head or hat parts",
+				seen.nearPart,
+				seen.near,
+				seen.nearShare * 100,
+				seen.mostPart,
+				seen.most * 100,
+				seen.covered * 100,
+				seen.middle,
+				seen.middlePart,
+				seen.heads
+			)
+		)
+		check(
+			`{name}: the view follows them through it`,
+			ran and seen.away < 2 and seen.travelled > 15 and seen.inside == 0,
+			string.format(
+				"up to %.2f studs from the eyes, moved %.1f as they moved %.1f, %d frames in a wall",
+				seen.away,
+				seen.followed,
+				seen.travelled,
+				seen.inside
+			)
+		)
+		task.wait(1.5)
+		throughEyes(`{name}: the view is right again after it`, watcher, target, 0.5, ran)
+		local still = question(watcher, "sample", { target.UserId, 0.3 })
+		check(
+			`{name}: and faces the way they do`,
+			ran and still.frames > 5 and still.off < 3,
+			string.format("%.1f degrees off", still.off)
+		)
+		wall:Destroy()
+	end
+end
+
 local function roomCamera(watcher: Player, target: Player)
 	stand(target, -30, 39)
 	local on = question(watcher, "press", { "SpectateContext", "RoomCamera" })
@@ -463,6 +586,7 @@ local function run()
 	farEnd(watcher, target)
 	moving(watcher, target)
 	lowGap(watcher, target)
+	wallRun(watcher, target)
 	roomCamera(watcher, target)
 
 	if spare then

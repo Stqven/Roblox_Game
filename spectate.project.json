@@ -50,6 +50,12 @@
       },
       "Shared": {
         "$path": "src/shared"
+      },
+      "SprintBot": {
+        "$path": "tests/sprint/shared/SprintBot.luau"
+      },
+      "WallBot": {
+        "$path": "tests/wall/shared/WallBot.luau"
       }
     },
     "ServerScriptService": {
