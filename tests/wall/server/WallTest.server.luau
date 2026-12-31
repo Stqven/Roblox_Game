@@ -131,6 +131,8 @@ local function place(player: Player, role: string, x: number, z: number, height:
 	task.wait(0.2)
 	PlayerState.setRole(player, role)
 	local character = player.Character :: Model
+	-- Only a chase lets the Chaser run.
+	character:SetAttribute("SpottedChase", role == "Chaser")
 	local humanoid = character:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart
 	local above = root.Size.Y / 2 + humanoid.HipHeight
@@ -720,7 +722,10 @@ local function view(player: Player)
 		local most, apart = 0, 0
 		for _, entry in result.samples do
 			most = math.max(most, entry.lean * side)
-			apart = math.max(apart, math.abs(entry.roll - entry.lean))
+			-- On the floor a sprint rolls the view too.
+			if entry.running then
+				apart = math.max(apart, math.abs(entry.roll - entry.lean))
+			end
 		end
 		local reached = after(result.samples, false, function(entry)
 			return entry.lean * side >= TILT - 0.2
@@ -747,8 +752,10 @@ local function view(player: Player)
 		local leaned, rolled, frames = 0, 0, 0
 		for _, entry in result.samples do
 			leaned = math.max(leaned, math.abs(entry.lean))
-			rolled = math.max(rolled, math.abs(entry.roll))
-			frames += if entry.running then 1 else 0
+			if entry.running then
+				rolled = math.max(rolled, math.abs(entry.roll))
+				frames += 1
+			end
 		end
 		check(
 			`AC4 {name}: no lean with reduced motion`,

@@ -109,6 +109,8 @@ local expected: { [string]: { [string]: string } } = {
 		WallTilt = "number",
 		WallTiltTime = "number",
 		BobHeight = "number",
+		SwayWidth = "number",
+		SwayRoll = "number",
 		ShakeMax = "number",
 		FaceTurnTime = "number",
 		GlideSpeed = "number",
@@ -183,7 +185,6 @@ local expected: { [string]: { [string]: string } } = {
 		MaxCallsPerSecond = "number",
 	},
 	Debug = {
-		FreeChaserSprint = "boolean",
 		LookBackTest = "boolean",
 	},
 }

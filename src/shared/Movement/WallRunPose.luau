@@ -1,14 +1,12 @@
 -- How the wall-side arm is posed in a wall run: straight from the shoulder, with the hand on the wall
 -- a little ahead. Only joint transforms are written, which neither move nor collide anything.
-local Authority = require(script.Parent.Authority)
+-- BodyAnimator calls it on each client, over its own pose. Nothing on the server reads where a hand is,
+-- so the server poses none.
 local WallRunState = require(script.Parent.WallRunState)
 
 local WallRunPose = {}
 
 local HAND_GAP = 0.2 -- studs from the wall to the middle of the hand
-
--- The characters this side has posed, with the arm it posed, so that they are put back once.
-local posed: { [Model]: string } = setmetatable({}, { __mode = "k" }) :: any
 
 local function jointOf(part: Instance, name: string): any
 	local found: Instance? = nil
@@ -46,12 +44,6 @@ local function joints(character: Model, side: string): { any }?
 	local elbow = jointOf(lower, side .. "Elbow")
 	local wrist = jointOf(hand, side .. "Wrist")
 	return if shoulder and elbow and wrist then { shoulder, elbow, wrist } else nil
-end
-
-local function restore(character: Model, side: string)
-	for _, joint in joints(character, side) or {} do
-		joint.Transform = CFrame.identity
-	end
 end
 
 -- Aims one straight arm so that the hand ends on the wall's plane.
@@ -92,36 +84,15 @@ local function aim(character: Model, side: string, contact: WallRunState.Contact
 	found[3].Transform = CFrame.identity
 end
 
--- Poses a character that runs along a wall, and puts the arm back once it no longer does.
+-- Poses the wall-side arm of a character that runs along a wall. Call after anything else that poses it.
 function WallRunPose.apply(character: Model)
 	local root = part(character, "HumanoidRootPart")
 	local contact = root and WallRunState.contact(character, root)
-	local side: string? = nil
-	if root and contact then
-		side = if contact.normal:Dot(root.CFrame.RightVector) < 0 then "Right" else "Left"
-	end
-	local before = posed[character]
-	if before and before ~= side then
-		restore(character, before)
-		posed[character] = nil
-	end
-	if not side or not contact then
-		return
-	end
 	local yaw = character:GetAttribute("WallRunYaw")
-	if type(yaw) == "number" then
-		posed[character] = side
+	if root and contact and type(yaw) == "number" then
+		local side = if contact.normal:Dot(root.CFrame.RightVector) < 0 then "Right" else "Left"
 		aim(character, side, contact, Vector3.new(-math.sin(yaw), 0, -math.cos(yaw)))
 	end
-end
-
--- Call once on the server and once on each client.
-function WallRunPose.start()
-	Authority.bindPose(function(player: Player)
-		if player.Character then
-			WallRunPose.apply(player.Character)
-		end
-	end)
 end
 
 return WallRunPose

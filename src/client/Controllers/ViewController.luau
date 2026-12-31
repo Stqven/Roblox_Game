@@ -1,6 +1,6 @@
--- The local player's first-person view. It moves the camera's position only, never its turning,
--- which the server reads as the way the player faces. Only GrabEffects limits the turning, during
--- the Chaser's swing. It also shows the player's own arms and legs,
+-- The local player's first-person view. It moves the camera's position and rolls it a little, but never
+-- turns the way it looks, which the server reads as the way the player faces. Only GrabEffects limits
+-- that turning, during the Chaser's swing. WallRunEffects adds the lean of a wall run. It also shows the player's own arms and legs,
 -- without the head and torso, and turns off the Backpack and, during a round, the Reset button.
 -- SprintFeel adds the bob and the wider view of a sprint. While the body lies low the view drops
 -- with it, with reduced motion too.
@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local BodyAnimator = require(script.Parent.BodyAnimator)
 local SprintFeel = require(script.Parent.Parent.SprintFeel)
 local ViewGlide = require(script.Parent.Parent.ViewGlide)
 
@@ -146,7 +147,8 @@ local function moveCamera(
 	humanoid: Humanoid,
 	root: BasePart,
 	glide: ViewGlide.Glide,
-	bob: Vector3,
+	bob: Vector2,
+	roll: number,
 	height: number,
 	delta: number
 )
@@ -164,11 +166,16 @@ local function moveCamera(
 		then flat.Unit * GameConfig.View.LookDownPush * math.max(0, -look.Y)
 		else Vector3.zero
 
+	local swing = camera.CFrame.RightVector * bob.X + Vector3.new(0, bob.Y, 0)
 	-- The bob is added here, so that the glide never takes it for a movement of the body.
-	local move = beforeWall(eye, eye + push + offset + bob) - camera.CFrame.Position
+	local move = beforeWall(eye, eye + push + offset + swing) - camera.CFrame.Position
 	camera.CFrame += move
 	-- Moved together, so Roblox's camera still measures first-person distance.
 	camera.Focus += move
+	-- The server reads the way a player faces from the look vector, which no roll turns. Looking almost
+	-- straight up or down it reads the right vector instead, which a roll would turn, so the roll fades out
+	-- towards there. Roblox's camera starts from the look vector, so no roll adds up.
+	camera.CFrame *= CFrame.Angles(0, 0, roll * math.max(0, 1 - 2 * math.abs(look.Y)))
 end
 
 local function keepResetButton(player: Player)
@@ -229,9 +236,14 @@ function ViewController.start()
 		end
 		-- A camera that something else is using, to spectate for example, is left alone.
 		if camera.CameraType == Enum.CameraType.Custom and camera.CameraSubject == humanoid then
-			local bob = SprintFeel.step(feel, player:GetAttribute("Role"), camera, humanoid, root, delta)
+			local phase = BodyAnimator.phase(character)
+			local bob, roll = SprintFeel.step(feel, player:GetAttribute("Role"), camera, humanoid, root, phase, delta)
+			local act, elapsed = BodyAnimator.acting(character)
+			if act == "Throw" then
+				bob, roll = SprintFeel.throw(elapsed)
+			end
 			eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
-			moveCamera(camera, humanoid, root, glide, bob, eyeHeight, delta)
+			moveCamera(camera, humanoid, root, glide, bob, roll, eyeHeight, delta)
 		else
 			SprintFeel.reset(feel)
 		end

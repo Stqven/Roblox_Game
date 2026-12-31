@@ -1,4 +1,4 @@
--- Shows a throw: the Student is drawn back, thrown, lands with one thud and a puff of dust, lies limp
+-- Shows a throw: the Student is drawn back in her one hand, thrown like a javelin, lands with one thud and a puff of dust, lies limp
 -- for a moment and breaks into coloured squares. Each screen draws its own from what the server
 -- said, with the same random numbers. It decides nothing. The real character is hidden and is
 -- removed by the server when the catch counts. If the round ends first, it is shown again.
@@ -13,6 +13,9 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local BodyAnimator = require(script.Parent.BodyAnimator)
+local BodyMotion = require(script.Parent.Parent.BodyMotion)
+local ChaserLook = require(script.Parent.ChaserLook)
 local Ragdoll = require(script.Parent.Parent.Ragdoll)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Throw = require(ReplicatedStorage.Shared.Throw)
@@ -24,8 +27,19 @@ local ThrowEffects = {}
 local THUD = "rbxassetid://9113480917"
 local THUD_VOLUME = 0.6
 
-local WIND_BACK, WIND_WHIP = 0.2, 0.08 -- s
-local WIND_TWIST, WIND_PULL, WIND_LIFT = math.rad(40), 0.4, 0.4 -- radians, studs, studs
+-- Until it lets go, the Student follows her hand, held by the front of the shirt. Their body lags behind
+-- it: the legs swing out ahead as she draws back, and trail as she throws.
+local GRIPPED = Vector3.new(-0.3, 3.6, -0.4) -- in the Student's space, on the floor under them
+local TAKEN = 0.14 -- s until the Student is all the way in her hand
+local LEAVES = 0.02 -- s before she lets go, when the Student starts to leave her hand for the shared place
+local DRAWN, WHIP = 0.34, 0.44 -- s, all the way back, and when it comes forward
+local DRAWN_TILT = -52 -- degrees. Less than 0 tips the head towards her
+local OUT_TILT: { [Throw.Surface]: number } = { Wall = 10, Floor = 24 }
+-- Where it lets go, from the floor under her: the same on every screen. Her model's palm is there, and her
+-- own view's is near it. Measure it again if the clip changes.
+local OUT_AHEAD, OUT_UP, OUT_SIDE = 4.45, 8.1, 1.2 -- studs, where her palm is at THROW_RELEASE
+local HIT_HEIGHT = 4.2 -- studs up a wall that the grip meets it
+local STRIDE_ROOM, NO_STRIDE = 5, 2.5 -- studs to the wall for her whole step, and for none
 local LAND_TIMEOUT = 1.2 -- s of flight, after which it counts as landed
 local LIMP_TIME, BREAK_TIME = 1.3, 0.45 -- s, so it is gone 1.75 s after landing
 local SITTING_HEIGHT = 1.7 -- studs from the floor to the middle of the chest, below which it is down
@@ -35,7 +49,8 @@ local WALL_ROOM = 0.6 -- studs kept between the camera, or the body, and a wall
 local SCHOOL_CAMERA_HEIGHT = 8 -- studs
 local SQUARES = { Color3.fromRGB(99, 240, 228), Color3.fromRGB(232, 95, 208), Color3.fromRGB(70, 118, 132) }
 
--- For test places only: told of each stage as it is shown.
+-- For test places only: a clock that can be held still, and what is told of each stage as it is shown.
+ThrowEffects.clock = os.clock
 ThrowEffects.observer = nil :: ((Player, string) -> ())?
 
 type Show = {
@@ -45,6 +60,8 @@ type Show = {
 	begunAt: number,
 	random: Random,
 	stand: CFrame, -- on the floor under the Student
+	her: CFrame, -- on the floor under the Chaser, facing the throw
+	thrower: Model?,
 	ragdoll: Ragdoll.Ragdoll,
 	thrown: boolean,
 	thrownAt: number,
@@ -191,36 +208,56 @@ local function remove(show: Show)
 	end
 end
 
+-- A Student held at a point, tipped by so many degrees.
+local function inHand(show: Show, grip: Vector3, tilt: number): CFrame
+	local held = CFrame.new(grip) * show.stand.Rotation * CFrame.Angles(math.rad(tilt), 0, 0) * CFrame.new(-GRIPPED)
+	-- The middle of the body stays on her side of any wall.
+	local middle = held * show.ragdoll.middle
+	return held + before(show.her * Vector3.new(0, OUT_UP, 0), middle) - middle
+end
+
+local function outFrame(show: Show): CFrame
+	return inHand(show, show.her * Vector3.new(OUT_SIDE, OUT_UP, -OUT_AHEAD), OUT_TILT[show.started.surface])
+end
+
+local function smooth(share: number): number
+	local u = math.clamp(share, 0, 1)
+	return u * u * (3 - 2 * u)
+end
+
 local function release(show: Show)
 	local random, ahead, stand = show.random, show.started.direction, show.stand
 	local side = ahead:Cross(Vector3.yAxis)
-	local start, velocity, spin = stand, nil, nil
+	local start = outFrame(show)
+	local velocity, spin
 	if show.started.surface == "Wall" then
-		-- Back first: tipped a little away from her, hardly turning, and aimed high enough that the
-		-- feet don't catch the floor before the wall.
-		start = stand * CFrame.new(0, 3.2, 0) * CFrame.Angles(math.rad(10), 0, 0) * CFrame.new(0, -3, 0)
-		local hit = mapRay(start * Vector3.new(0, 3, 0), ahead * GameConfig.Finisher.WallRange * 1.5)
-		local speed = random:NextNumber(30, 34)
-		local flight = (if hit then hit.Distance else GameConfig.Finisher.WallRange) / speed
-		velocity = ahead * speed + Vector3.new(0, math.clamp(Workspace.Gravity / 2 * flight + 3, 6, 26), 0)
+		-- Back first: tipped a little away from her, hardly turning, and driven at the wall high enough
+		-- that the feet don't catch the floor before it.
+		local grip = start * GRIPPED
+		local level = Vector3.new(grip.X, stand.Position.Y + HIT_HEIGHT, grip.Z)
+		local hit = mapRay(level, ahead * GameConfig.Finisher.WallRange * 1.5)
+		local speed = random:NextNumber(46, 52)
+		local flight = math.max(if hit then hit.Distance else GameConfig.Finisher.WallRange, 1) / speed
+		local rise = (level.Y - grip.Y) / flight + Workspace.Gravity / 2 * flight
+		velocity = ahead * speed + Vector3.new(0, math.clamp(rise, -30, 26), 0)
 		spin = Vector3.new(0, random:NextNumber(-1.2, 1.2), 0) + ahead * random:NextNumber(-1, 1)
 	else
-		-- A long low arc with one tumble, head going over away from her.
-		velocity = ahead * random:NextNumber(18, 22)
+		-- Long, low and hard, with one tumble, head going over away from her.
+		velocity = ahead * random:NextNumber(32, 37)
 			+ side * random:NextNumber(-3, 3)
-			+ Vector3.new(0, random:NextNumber(20, 25), 0)
+			+ Vector3.new(0, random:NextNumber(3, 7), 0)
 		spin = Vector3.new(0, 1, 0):Cross(ahead) * random:NextNumber(16, 21)
 			+ Vector3.new(0, random:NextNumber(-3, 3), 0)
 	end
 	show.thrown = true
-	show.thrownAt = os.clock()
+	show.thrownAt = ThrowEffects.clock()
 	Ragdoll.throw(show.ragdoll, start, velocity, spin)
 	show.torsoAt = show.ragdoll.parts.UpperTorso.Position
 	tell(show.student, "Thrown")
 end
 
 local function land(show: Show, at: Vector3, onWall: boolean)
-	show.landedAt = os.clock()
+	show.landedAt = ThrowEffects.clock()
 	show.slumped = onWall
 	if onWall then
 		Ragdoll.slump(show.ragdoll, show.started.direction)
@@ -258,7 +295,7 @@ local function follow(show: Show)
 		end
 		return
 	end
-	local flown = os.clock() - show.thrownAt
+	local flown = ThrowEffects.clock() - show.thrownAt
 	local onWall = show.started.surface == "Wall"
 	-- Its feet or hands may stop it a little short of the wall.
 	local stopped = onWall and flown > 0.1 and torso.AssemblyLinearVelocity:Dot(ahead) < STOPPED_SPEED
@@ -290,13 +327,23 @@ local function begin(student: Player, chaser: Player, started: Throw.Started)
 	local below = root.Position.Y - ViewController.floorHeight(humanoid, root)
 	local position = started.from.Position - Vector3.new(0, below, 0)
 	local stand = CFrame.lookAt(position, position - started.direction)
+	local thrower = chaser.Character
+	local herRoot = thrower and thrower:FindFirstChild("HumanoidRootPart")
+	local gap = GameConfig.Finisher.HoldGap
+	if herRoot and herRoot:IsA("BasePart") then
+		-- A wall may have pushed the two closer.
+		gap = math.clamp((started.from.Position - herRoot.Position):Dot(started.direction), 1, gap)
+	end
+	local herPlace = position - started.direction * gap
 	local show: Show = {
 		student = student,
 		character = character,
 		started = started,
-		begunAt = os.clock(),
+		begunAt = ThrowEffects.clock(),
 		random = Random.new(started.seed),
 		stand = stand,
+		her = CFrame.lookAt(herPlace, herPlace + started.direction),
+		thrower = thrower,
 		ragdoll = Ragdoll.new(character, stand),
 		thrown = false,
 		thrownAt = 0,
@@ -306,6 +353,10 @@ local function begin(student: Player, chaser: Player, started: Throw.Started)
 		wasThrown = false,
 	}
 	shows[student] = show
+	if thrower then
+		local room = (started.distance - NO_STRIDE) / (STRIDE_ROOM - NO_STRIDE)
+		BodyAnimator.act(thrower, "Throw", math.clamp(room, 0, 1))
+	end
 	hidden[character] = true
 	if student == Players.LocalPlayer then
 		watching = sideCamera(show)
@@ -314,7 +365,7 @@ local function begin(student: Player, chaser: Player, started: Throw.Started)
 end
 
 local function advance(show: Show)
-	local now = os.clock()
+	local now = ThrowEffects.clock()
 	local elapsed = now - show.begunAt
 	if show.student:GetAttribute("Thrown") then
 		show.wasThrown = true
@@ -327,18 +378,19 @@ local function advance(show: Show)
 		return
 	end
 	if not show.thrown then
-		if elapsed >= WIND_BACK + WIND_WHIP then
+		local out = BodyMotion.THROW_RELEASE
+		if elapsed >= out then
 			release(show)
 			return
 		end
-		local u = if elapsed < WIND_BACK then elapsed / WIND_BACK else 1 - (elapsed - WIND_BACK) / WIND_WHIP
-		u = math.clamp(u, 0, 1)
-		u = u * u * (3 - 2 * u)
-		-- Round her, who stands at arm's length behind the throw.
-		local gap = GameConfig.Finisher.HoldGap
-		local her = show.stand * CFrame.new(0, 0, -gap)
-		local pulled = CFrame.new(0, WIND_LIFT * u, gap - WIND_PULL * u)
-		Ragdoll.pose(show.ragdoll, her * CFrame.Angles(0, WIND_TWIST * u, 0) * pulled)
+		local final = OUT_TILT[show.started.surface]
+		local tilt = DRAWN_TILT * smooth(elapsed / DRAWN)
+			+ (final - DRAWN_TILT) * smooth((elapsed - WHIP) / (out - WHIP))
+		local palm = show.thrower and ChaserLook.palm(show.thrower)
+		local held = inHand(show, palm or show.her * Vector3.new(OUT_SIDE, OUT_UP, -OUT_AHEAD), tilt)
+		held = show.stand:Lerp(held, smooth(elapsed / TAKEN))
+		-- Every screen lets go from the same place.
+		Ragdoll.pose(show.ragdoll, held:Lerp(outFrame(show), smooth((elapsed - out + LEAVES) / LEAVES)))
 		return
 	end
 	local landedAt = show.landedAt

@@ -9,7 +9,7 @@
 -- Student's, describe a hold. HoldService sets them. RootedUntil is on the clock of time(), and she
 -- can't walk before it.
 -- VisionState, also on Player, is how much that player sees as the Chaser: Tunnel until something
--- sets it otherwise. VisionService checks sight with it.
+-- sets it otherwise. ChaseService sets it, and VisionService checks sight with it.
 -- Attributes used by predicted movement live on the character and are written only by the movement
 -- simulation. Never mix them with these.
 local Players = game:GetService("Players")

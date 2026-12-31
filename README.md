@@ -163,6 +163,72 @@ person can do and the results are in [docs/school-kit.md](docs/school-kit.md).
 To change it, edit `tools/kit/build_hallway.py` and run it again. Don't edit `tests/school-kit/map` by
 hand.
 
+## The principal's model
+
+`tools/chaser` builds the Chaser's model, rig and chase run in [Blender](https://www.blender.org) 5.3.
+On a Mac:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python-exit-code 1 --python tools/chaser/build_chaser.py -- build/chaser
+```
+
+It writes `principal.fbx` for Roblox, `principal.blend` to look at, and the textures, and it stops if she
+is too heavy or her feet slide. Change the numbers in `model.py` (her look) or `run.py` (her run)
+instead of the files it writes. Then write the game's copy of her, from the finished build:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background build/chaser/principal.blend \
+  --python-exit-code 1 --python tools/chaser/roblox_model.py -- src/client
+```
+
+- `src/client/Principal.model.json` is her bones and meshes. The meshes and pictures are on Roblox, from
+  model `102448165565371`. If her shape or textures change, upload the new FBX and copy the new ids, sizes
+  and offsets into `MESHES` in `roblox_model.py`.
+- `src/client/ChaseRunFrames.luau` is the pose of every bone in each frame of the chase run. The game
+  plays it by the distance she covers, so a changed run needs no upload.
+
+`ChaserLook` draws her over the Chaser's hidden avatar for everyone else, and `PrincipalFigure` poses her.
+In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of simple parts.
+
+## Movement clips
+
+Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a walk, a
+jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python-exit-code 1 --python tools/body/build_body.py -- build/body
+```
+
+This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
+fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
+fails, and nothing has to be uploaded. Add `--video` for a film of a chase, or `--chaser` for her walk, grab and throw, in `build/body`.
+
+- `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
+- `src/client/Controllers/BodyAnimator.luau` puts them on each body. Every screen does this by itself,
+  and it only turns joints, so speed, reach, sight and collisions stay the same.
+
+## Motion test
+
+```sh
+.tools/rojo build motion.project.json -o build/motion.rbxl
+```
+
+Open it and press Play. It plays a made-up chase through the clips and checks that no limb jumps, then
+that the joints of the real body follow. The result is in the output as `[MotionTest] DONE`.
+
+## Chase run test
+
+It checks the wild run: when it starts and ends, that her feet stay put on the floor, and that no part of
+her goes through a wall. Press Play to check the figure on its own, in about 30 seconds. For the rest, run
+a multiplayer test with 2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it
+back to 0 afterwards.
+
+```
+.tools/rojo build run.project.json --output build/run.rbxl
+```
+
 ## Body, coin and controls tests
 
 Build either one, open it in Studio and read the `PASS` and `FAIL` lines in Output:
@@ -261,6 +327,16 @@ the Chaser that vision. Clear it to go back to `Tunnel`. It changes the screen m
 To record lag cases, set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
 75 ms each, play, and note each time a Student felt hidden but was seen. Set them back to 0
 afterwards.
+
+## Chase test
+
+A spotted Student gives the Chaser `Full` vision and lets her run, until 3 seconds after she loses the last
+one. Without a chase, holding sprint does nothing for her. The test moves the players and presses her keys
+itself, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 players. It takes about 2 minutes.
+
+```
+.tools/rojo build chase.project.json --output build/chase.rbxl
+```
 
 ## Mask test
 

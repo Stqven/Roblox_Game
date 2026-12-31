@@ -1,6 +1,7 @@
 -- Client entry point: runs on each player's device.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BodyAnimator = require(script.Parent.Controllers.BodyAnimator)
 local ChaserLook = require(script.Parent.Controllers.ChaserLook)
 local GrabEffects = require(script.Parent.Controllers.GrabEffects)
 local HoldView = require(script.Parent.Controllers.HoldView)
@@ -20,13 +21,10 @@ local VisionMaskController = require(script.Parent.Controllers.VisionMaskControl
 local WallRunEffects = require(script.Parent.Controllers.WallRunEffects)
 local WallStripes = require(script.Parent.Controllers.WallStripes)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
-local SlidePose = require(ReplicatedStorage.Shared.Movement.SlidePose)
-local WallRunPose = require(ReplicatedStorage.Shared.Movement.WallRunPose)
 
 -- First, because UIController waits for saved data.
 Simulation.start()
-SlidePose.start()
-WallRunPose.start()
+BodyAnimator.start()
 InputController.start()
 ViewController.start()
 ChaserLook.start()

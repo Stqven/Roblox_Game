@@ -43,7 +43,7 @@ out above Moderate, shorten the limp part first.
 | **Screams** | One short, startled gasp when grabbed, 0.7 s at most, cut off by a digital glitch sound | Screams of pain, crying, begging, choking, real recordings of children |
 | **Sudden scares** | Only from something in play: she spots you, or she grabs you. One sound of 1 s at most, no louder than the loudest chase sound, and at most once every 20 s for each player, except a grab | Random scares, pictures that fill the screen, scares in menus, the lobby or while spectating |
 | **Her face** | At least 3 studs from the Student's camera and at most 40% of the screen's height from chin to hairline. Mouth closed. In full view for the first 3 s of a hold at most, then it goes dark for the rest of it | Lunging at the camera, a disfigured mouth, missing flesh, biting |
-| **Touch** | Both hands on the shoulders, carried upright at arm's length for 10 s at most, then one throw against a wall or the floor, or letting go. One dull thud and a puff of dust | Hitting, strangling, stamping, dragging, a second throw, or touching a Student who has landed |
+| **Touch** | One hand on the front of the shirt, never on the neck, carried upright at arm's length for 10 s at most, then one overarm throw against a wall or the floor, or letting go. One dull thud and a puff of dust | Hitting, strangling, stamping, dragging, a second throw, or touching a Student who has landed |
 | **Flashing** | At most 3 flashes a second. With reduced motion on, a fade to black instead | Full-screen strobing |
 
 ## Drawings
@@ -53,7 +53,7 @@ out above Moderate, shorten the limp part first.
   throw onto the floor
 
 They settle the idea and are not the final art. Where a sketch and the table differ, the table wins:
-for example, her hands belong on the Student's shoulders. `python3 docs/concepts/draw.py` redraws them.
+for example, she holds the Student with one hand. `python3 docs/concepts/draw.py` redraws them.
 
 ## Approval
 
@@ -64,6 +64,7 @@ for example, her hands belong on the Student's shoulders. `python3 docs/concepts
 | House rules | The owner | 24 December 2026 |
 | Throwing, limp bodies and letting go | Asked for by the owner | 24 December 2026 |
 | Carrying a held Student for up to 10 s, and right mouse to throw | Asked for by the owner | 26 December 2026 |
+| Holding with one hand, and a throw like a javelin thrower's | Asked for by the owner | 30 December 2026 |
 | Principal concept sheet, second version | The owner, from the moving preview | 25 December 2026 |
 | Finisher storyboard, second version | The owner, from the moving preview | 25 December 2026 |
 
