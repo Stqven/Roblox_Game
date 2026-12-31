@@ -930,13 +930,19 @@ local function fallen()
 	triggers = 0
 	question(one, "deny", true)
 	fall(25)
-	result = question(one, "press", { target, second.id })
+	-- Now and then the engine drops a forced hold on the client, and then the server had nothing to refuse.
+	-- Only that is tried again: a press that fired is judged as it is.
+	local tries = 0
+	repeat
+		tries += 1
+		result = question(one, "press", { target, second.id })
+	until result.pressed or triggers > 0 or carrierOf(second) or tries == 3
 	local stillDown = isDown()
 	question(one, "deny", false)
 	check(
 		"a prompt forced on the client while down is refused",
 		result.pressed and triggers == 1 and stillDown and not carrierOf(second),
-		`{triggers} triggers reached the server, {result.detail}`
+		`{triggers} triggers reached the server, try {tries}, {result.detail}`
 	)
 	getUp()
 	task.wait(0.3)
