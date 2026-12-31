@@ -197,7 +197,9 @@ In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of 
 ## Movement clips
 
 Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a walk, a
-jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
+jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab, throw and quiet walk, and how she
+spots a Student or notices a noise. Nothing starts that last one yet. They are written as numbers in
+`tools/body/clips.py`:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
@@ -206,7 +208,11 @@ jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and thr
 
 This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
 fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
-fails, and nothing has to be uploaded. Add `--video` for a film of a chase, or `--chaser` for her walk, grab and throw, in `build/body`.
+fails, and nothing has to be uploaded. In `build/body`, `--video` films a chase, `--chaser` her walk,
+grab and throw, and `--quiet` her own model in her walk and quiet walk, noticing a noise and spotting a Student.
+
+`tools/body/figure.py` poses her model as `PrincipalFigure` and `ChaserLook` do in the game, to check and film
+the quiet walk. Change them together.
 
 - `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
 - `src/client/Controllers/BodyAnimator.luau` puts them on each body. Every screen does this by itself,
@@ -224,9 +230,9 @@ that the joints of the real body follow. The result is in the output as `[Motion
 ## Chase run test
 
 It checks the wild run: when it starts and ends, that her feet stay put on the floor, and that no part of
-her goes through a wall. Press Play to check the figure on its own, in about 30 seconds. For the rest, run
-a multiplayer test with 2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it
-back to 0 afterwards.
+her goes through a wall. It also checks that the other player sees her quiet walk and how she spots them.
+Press Play to check the figure on its own, in about 30 seconds. For the rest, run a multiplayer test with
+2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it back to 0 afterwards.
 
 ```
 .tools/rojo build run.project.json --output build/run.rbxl
