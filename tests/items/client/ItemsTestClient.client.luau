@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
+local Knockdown = require(ReplicatedStorage:WaitForChild("Shared").Movement.Knockdown) :: any
 local Remotes = require(ReplicatedStorage:WaitForChild("Shared").Remotes)
 
 local player = Players.LocalPlayer
@@ -419,6 +420,36 @@ local function watchHeld(seconds: number): any
 	return { all = all, frames = frames, missing = missing, moved = moved }
 end
 
+-- How long a fall in the next seconds keeps the prompts off, and the longest that they were not as they
+-- should be: off while down, and on otherwise.
+local function watchFall(seconds: number): { off: number, late: number }
+	InputController.setForced(true)
+	local result = { off = 0, late = 0 }
+	local wrongSince: number? = nil
+	local last = os.clock()
+	local untilTime = last + seconds
+	while os.clock() < untilTime do
+		RunService.Heartbeat:Wait()
+		local now = os.clock()
+		local on = ProximityPromptService.Enabled
+		if not on then
+			result.off += now - last
+		end
+		last = now
+		if on == not Knockdown.isDown(player.Character :: Model) then
+			wrongSince = nil
+		else
+			local since = wrongSince or now
+			wrongSince = since
+			result.late = math.max(result.late, now - since)
+		end
+	end
+	InputController.setForced(false)
+	return result
+end
+
+local isDown = Knockdown.isDown
+
 local function answer(question: string, value: any): any
 	if question == "frames" then
 		for _ = 1, 5 do
@@ -443,6 +474,15 @@ local function answer(question: string, value: any): any
 			here += if part:IsDescendantOf(Workspace) then 1 else 0
 		end
 		return { on = lockerPrompts(), here = here }
+	elseif question == "fall" then
+		return watchFall(value)
+	elseif question == "deny" then
+		-- As a changed client could: it never believes that anyone is down, so its prompts stay on.
+		Knockdown.isDown = if value
+			then function()
+				return false
+			end
+			else isDown
 	elseif question == "look" then
 		return look(value)
 	elseif question == "picture" then

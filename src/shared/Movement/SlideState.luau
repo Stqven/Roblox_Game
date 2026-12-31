@@ -4,6 +4,7 @@
 -- It leaves these attributes on the character for other systems to read: Sliding; SlideStartedAt and
 -- SlideEndedAt, on the clock of time(), -1 before there is one; SlideYaw, the way the slide goes; and
 -- SlideLow, the body lying low, which lasts longer than Sliding under something too low to stand in.
+-- A Student who has crashed lies low too.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -29,6 +30,7 @@ export type Step = {
 	holding: boolean,
 	rooted: boolean,
 	pressed: boolean, -- a slide press began this step
+	down: boolean, -- knocked down by a crash
 	move: Vector3,
 	now: number,
 }
@@ -150,7 +152,7 @@ function SlideState.step(character: Model, humanoid: Humanoid, root: BasePart, s
 		speed = Slide.speedAt(step.now - get(character, "SlideStartedAt", step.now))
 	end
 
-	local low = sliding or (LowBody.isLow(character) and not LowBody.canStand(humanoid, root))
+	local low = sliding or step.down or (LowBody.isLow(character) and not LowBody.canStand(humanoid, root))
 	set(character, "SlideLow", low)
 	LowBody.set(character, low)
 	return sliding, low, speed

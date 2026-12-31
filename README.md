@@ -24,6 +24,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `slide.project.json` | The slide test place, with `tests/slide`, on the gym map. Never published |
+| `crash.project.json` | The crash test place, with `tests/crash`, on the gym map: run it as a multiplayer test with 3 players. Never published |
 | `wall.project.json` | The wall run test place, with `tests/wall`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
@@ -285,6 +286,18 @@ judge.
 .tools/rojo build slide.project.json --output build/slide.rbxl
 ```
 
+## Crash test
+
+It runs Students into walls and into each other by itself, and prints `PASS` and `FAIL` lines. Use a
+multiplayer test with 3 players; a plain Play checks the walls only. Run it again with the inbound and
+outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whether the bump sound
+tells a Student that it was a player and not the Chaser is for people to judge, and so is how fair it
+feels when two friends who run together fall: the `FELL` lines give the speeds and angles.
+
+```
+.tools/rojo build crash.project.json --output build/crash.rbxl
+```
+
 ## Wall run test
 
 It drives one character itself and prints `PASS`, `FAIL` and `SKIPPED` lines. Press Play (1 player,
@@ -323,6 +336,7 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 It picks up, carries, returns and drops items between three players, forces another carrier's prompt, has
 the Chaser grab a carrier, and prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see
 that no item is given to it, and walls in a start to see that the other Students keep their lockers.
+It knocks a carrier down too, to see that E does nothing until they stand and that they keep the item.
 Use a multiplayer test with 3 clients.
 
 ```

@@ -1,9 +1,10 @@
--- The body while it lies low, as in a slide. The root and HipHeight stay where they are, and the
--- colliders are swapped: the round body and the engine's avatar box stop colliding, and a low round
--- body, which BodyService adds, takes over. Heights are studs above the floor.
+-- The body while it lies low, as in a slide or after a crash. The root and HipHeight stay where they
+-- are, and the colliders are swapped: the round body and the engine's avatar box stop colliding, and a
+-- low round body, which BodyService adds, takes over. Heights are studs above the floor.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Knockdown = require(script.Parent.Knockdown)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local LowBody = {}
@@ -36,6 +37,9 @@ end
 
 -- How high above the floor the eyes are.
 function LowBody.eyeHeight(character: Model): number
+	if Knockdown.isDown(character) then
+		return GameConfig.View.GroundEyeHeight
+	end
 	return if LowBody.isLow(character) then GameConfig.View.SlideEyeHeight else GameConfig.View.StandEyeHeight
 end
 
