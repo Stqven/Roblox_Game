@@ -285,6 +285,61 @@ local function criteria(player: Player)
 	)
 end
 
+-- How much speed one runner alone loses on the gym's stairs, up and down. They rise 1 stud every 1.4,
+-- as the school's do, from z -127.2 to -116, and a ramp goes on to -100. This only reports.
+local function stairs(player: Player)
+	become(player, "Student", "Alive")
+	local RISE, FOOT, STEPS = 1.4, -127.2, 8
+	for _, way in { { "up", 180, -165 }, { "down", 0, -65 } } do
+		local name, yaw, from = way[1] :: string, way[2] :: number, way[3] :: number
+		for attempt = 1, 3 do
+			local route = { duration = 4, segments = { at(0, { yaw = yaw }) } }
+			local log = run(player, route, -28, from)
+			-- The lowest speed over each step, with one stretch as long before the foot and after the top.
+			local lowest = table.create(STEPS + 2, math.huge)
+			local least: any, slow, before, crossed = nil, 0, 0, false
+			for _, record in log do
+				local band = math.floor((record.position.Z - FOOT) / RISE) + 2
+				if band >= 1 and band <= STEPS + 2 then
+					lowest[band] = math.min(lowest[band], record.speed)
+					least = if least and least.speed <= record.speed then least else record
+					slow += if record.speed < 16 then 1 else 0
+				elseif least then
+					crossed = true
+				else
+					before = math.max(before, record.speed)
+				end
+			end
+			local shown = {}
+			for band = 1, STEPS + 2 do
+				table.insert(shown, string.format("%.0f", lowest[band]))
+			end
+			check(
+				`the run {name} the stairs crossed them`,
+				crossed and before > 23.5,
+				string.format("%.1f before", before)
+			)
+			if least then
+				say(
+					string.format(
+						"REPORT alone %s the stairs, run %d: lowest by step from the foot: %s. Least %.1f at z %.1f, "
+							.. "height %.1f, gain %.2f, %s. %d steps of 1/60 s below 16",
+						name,
+						attempt,
+						table.concat(shown, " "),
+						least.speed,
+						least.position.Z,
+						least.position.Y,
+						least.gain,
+						tostring(least.state),
+						slow
+					)
+				)
+			end
+		end
+	end
+end
+
 local function halvings(log: { any }): (number, number)
 	local count, lowest = 0, 1
 	local top = false
@@ -738,6 +793,7 @@ local function start()
 	end
 	task.wait(1)
 
+	stairs(runner)
 	if watcher then
 		networked(runner, watcher)
 	else

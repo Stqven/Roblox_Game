@@ -112,6 +112,7 @@ RunService:BindToAnimation(function()
 			speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
 			position = root.Position,
 			air = Sprint.inAir(humanoid:GetState()),
+			state = humanoid:GetState().Name,
 			sliding = character:GetAttribute("Sliding") == true,
 			low = character:GetAttribute("SlideLow") == true,
 			onWall = character:GetAttribute("WallRunning") == true,
@@ -997,7 +998,16 @@ local function bodies(player: Player, other: Player?, third: Player?)
 	)
 end
 
-type Fall = { cause: string, t: number, z: number, text: string, breaks: boolean, difference: number, angle: number }
+type Fall = {
+	index: number,
+	cause: string,
+	t: number,
+	z: number,
+	text: string,
+	breaks: boolean,
+	difference: number,
+	angle: number,
+}
 
 -- Every fall of these two, worked out again from the record of the 3 steps before it. It breaks the
 -- rule if nobody ran, or they differed by too little, or they didn't meet squarely enough.
@@ -1014,6 +1024,7 @@ local function fallsOf(taken: { { any } }): { Fall }
 					fastest = math.max(fastest, log[index - back].speed)
 				end
 				table.insert(found, {
+					index = index,
 					cause = "Wall",
 					t = log[index].t - log[1].t,
 					z = log[index].position.Z,
@@ -1053,6 +1064,7 @@ local function fallsOf(taken: { { any } }): { Fall }
 				and math.abs(apart.Y) <= GameConfig.Body.BoxHeight + 0.1
 			if not best or (best.breaks and fits) then
 				best = {
+					index = index,
 					cause = "Student",
 					t = one.t - first[1].t,
 					z = one.position.Z,
@@ -1144,6 +1156,29 @@ local function through(players: { Player }, gate: Vector3, way: Vector3)
 	end)
 end
 
+-- What each of two was doing in the quarter of a second before they fell, and just after.
+local function trace(taken: { { any } }, at: number)
+	for number, log in taken do
+		local steps = {}
+		for index = math.max(1, at - 14), math.min(#log, at + 2), 2 do
+			local entry = log[index]
+			table.insert(
+				steps,
+				string.format(
+					"z %.1f y %.1f speed %.0f gain %.2f %s%s",
+					entry.position.Z,
+					entry.position.Y,
+					entry.speed,
+					entry.gain,
+					entry.state,
+					if entry.down then " down" else ""
+				)
+			)
+		end
+		say(`TRACE runner {number}: {table.concat(steps, " | ")}`)
+	end
+end
+
 -- Two friends who run away together. Whether their falls feel fair is for people to judge, so this
 -- prints them all, and fails only on one that the rule doesn't allow.
 local function together(player: Player, other: Player?)
@@ -1157,7 +1192,9 @@ local function together(player: Player, other: Player?)
 		{ "side by side", { -1.25, 0 }, { 1.25, 0 } },
 		{ "one just behind the other", { 0, 0 }, { 0.3, 3.5 } },
 		{ "side by side, closing in on the middle", { -2.5, 0 }, { 2.5, 0 }, true },
-		{ "from both sides to the middle", { -6, 0 }, { 6, 0 }, true },
+		-- About 5 and 11 studs/s different: one well below the limit of 8, and one well above.
+		{ "from a little to both sides", { -4, 0 }, { 4, 0 }, true },
+		{ "from far to both sides", { -8, 0 }, { 8, 0 }, true, false, true },
 		{ "the front one stops in the way", { 0, 0 }, { 0.3, 5 }, false, true },
 	}
 	local places: { { any } } = {
@@ -1204,6 +1241,9 @@ local function together(player: Player, other: Player?)
 				local list = fallsOf(taken)
 				fell += if #list > 0 then 1 else 0
 				slowest = math.min(slowest, topSpeed(taken[1]), topSpeed(taken[2]))
+				if number == 1 and list[1] then
+					trace(taken, list[1].index)
+				end
 				for _, fall in list do
 					broken += if fall.breaks then 1 else 0
 					say(
@@ -1225,8 +1265,8 @@ local function together(player: Player, other: Player?)
 			end
 			check(
 				`together, {name}: only falls that the rule allows`,
-				-- Running into someone who has stopped is always a crash.
-				broken == 0 and slowest > 20 and (not case[5] or fell == RUNS),
+				-- Running into someone who has stopped, or at a wide angle, is always a crash.
+				broken == 0 and slowest > 20 and (not (case[5] or case[6]) or fell == RUNS),
 				string.format(
 					"fell in %d of %d runs, %d against the rule, both sprinted at %.1f or more",
 					fell,
