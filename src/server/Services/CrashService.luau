@@ -126,7 +126,8 @@ local function raise()
 end
 
 function CrashService.start()
-	Authority.bindServer(step)
+	-- After the grabs, so that a Student caught on this step is held and doesn't fall.
+	Authority.bindServer(step, true)
 	RunService.PostSimulation:Connect(raise)
 	Players.PlayerRemoving:Connect(function(player)
 		downs[player] = nil

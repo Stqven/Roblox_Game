@@ -381,13 +381,21 @@ local function rules(player: Player)
 	)
 
 	local wall = solid("SprintTestWall", Vector3.new(ARENA_X, 5, -30), Vector3.new(40, 10, 2))
+	-- The Chaser in a chase, because a Student falls down there, and that alone ends a sprint.
+	become(player, "Chaser", "Alive")
+	character:SetAttribute("SpottedChase", true)
 	task.wait(1)
 	log = sprintingPart(run(player, walkThenSprint(5)))
-	local last = log[#log] or { gain = -1, walk = 0 }
+	character:SetAttribute("SpottedChase", false)
+	become(player, "Student", "Alive")
+	local last, most = log[#log] or { gain = -1, walk = 0 }, 0
+	for _, record in log do
+		most = math.max(most, record.gain)
+	end
 	check(
 		"head-on wall",
-		last.gain >= 0 and last.gain < 0.05 and last.walk < walk + 1,
-		string.format("gain %.3f", last.gain)
+		most > 0.9 and last.gain >= 0 and last.gain < 0.05 and last.walk < GameConfig.Chaser.WalkSpeed + 1,
+		string.format("gain %.3f, after %.2f", last.gain, most)
 	)
 	wall:Destroy()
 

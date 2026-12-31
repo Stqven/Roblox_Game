@@ -25,12 +25,26 @@ return function(check: Check)
 		Crash.wasStopped(before, Vector3.zero, normal) and not Crash.wasStopped(before, before, normal),
 		"by the speed left"
 	)
+	-- The cheap look must let through every crash that the full one would find.
+	local missed, spared = 0, not Crash.mayHaveStopped(before, before * 0.9)
+	for degrees = -30, 30, 5 do
+		local facing = Vector3.new(math.sin(math.rad(degrees)), 0, math.cos(math.rad(degrees)))
+		for x = -24, 24, 2 do
+			for z = -24, 24, 2 do
+				local current = Vector3.new(x, 0, z)
+				if Crash.wasStopped(before, current, facing) and not Crash.mayHaveStopped(before, current) then
+					missed += 1
+				end
+			end
+		end
+	end
+	check("pure the quick look misses no crash", missed == 0 and spared, `{missed} missed`)
 
 	-- Whoever is faster than walking is running, unless told otherwise. By the newest step, the bodies
 	-- have stopped each other and nobody runs.
-	local function met(a: Vector3, b: Vector3, apart: Vector3?, running: boolean?): any
-		local function body(position: Vector3, velocity: Vector3): any
-			local ran = if running == nil then velocity.Magnitude > GameConfig.Student.WalkSpeed else running
+	local function met(a: Vector3, b: Vector3, apart: Vector3?, running: boolean?, otherRuns: boolean?): any
+		local function body(position: Vector3, velocity: Vector3, runs: boolean?): any
+			local ran = if runs == nil then velocity.Magnitude > GameConfig.Student.WalkSpeed else runs
 			local stopped = { velocity = Vector3.zero, running = false, aloft = false }
 			return {
 				position = position,
@@ -38,7 +52,7 @@ return function(check: Check)
 				recent = { stopped, { velocity = velocity, running = ran, aloft = false } },
 			}
 		end
-		local one, other = body(Vector3.zero, a), body(apart or Vector3.new(0, 0, -2.4), b)
+		local one, other = body(Vector3.zero, a, running), body(apart or Vector3.new(0, 0, -2.4), b, otherRuns)
 		local there, back = Crash.haveMet(one, other), Crash.haveMet(other, one)
 		if there ~= back then
 			error("the order of the two matters")
@@ -52,9 +66,34 @@ return function(check: Check)
 	check("pure two walking head-on", not met(north * 14, south * 14), "no crash, though they differ by 28")
 	check("pure a sprint into someone walking towards it", met(north * 24, south * 14), "crash")
 	check("pure a slide into someone standing", met(north * 28, Vector3.zero), "crash")
-	check("pure as fast, but nobody runs or slides", not met(north * 24, south * 24, nil, false), "no crash")
-	check("pure a sprint into someone walking away", not met(north * 24, north * 14), "no crash")
-	check("pure two sprinting side by side", not met(north * 24, north * 24), "no crash")
+	check("pure as fast, but nobody runs or slides", not met(north * 24, south * 24, nil, false, false), "no crash")
+	check("pure a sprint into the back of someone walking", met(north * 24, north * 14), "crash")
+	check("pure a slide into the back of someone walking", met(north * 28, north * 14), "crash")
+	check(
+		"pure from behind, 8 is a crash and 7.9 is not",
+		met(north * 22, north * 14) and not met(north * 21.9, north * 14),
+		"studs/s faster"
+	)
+	check("pure an early sprint into someone standing", met(north * 14.1, Vector3.zero, nil, true, false), "crash")
+	check(
+		"pure holding sprint on the spot isn't running",
+		not met(Vector3.zero, south * 14, nil, true, false),
+		"no crash when someone walks into them"
+	)
+	local beside = Vector3.new(2.4, 0, 0)
+	check(
+		"pure side by side, both sprinting or one falling back",
+		not met(north * 24, north * 24, beside) and not met(north * 24, north * 14, beside),
+		"no crash"
+	)
+	check(
+		"pure a near miss, 2.5 to the side",
+		not met(north * 24, south * 24, Vector3.new(2.5, 0, -0.7))
+			and not met(north * 24, Vector3.zero, Vector3.new(2.5, 0, 0)),
+		"no crash"
+	)
+	check("pure a brush, 2.2 to the side", not met(north * 24, south * 24, Vector3.new(2.2, 0, -1)), "no crash")
+	check("pure half a body to the side", met(north * 24, south * 24, Vector3.new(1.2, 0, -2.1)), "crash")
 	check("pure hit from the side", met(north * 24, Vector3.new(14, 0, 0)), "crash")
 	check("pure moving apart", not met(south * 24, north * 24), "no crash")
 	check("pure out of touch", not met(north * 24, south * 24, Vector3.new(0, 0, -3)), "no crash")

@@ -670,7 +670,10 @@ local function walls(player: Player)
 		string.format("after %.3f s, standing: %s", duration, tostring(not final.low))
 	)
 
-	-- For a Student it is a crash as well, and the body stands up after that.
+	-- For a Student it is a crash as well, and the body stands up after that. Cleared, so that an earlier
+	-- crash can't pass for this one.
+	local character = player.Character :: Model
+	character:SetAttribute("KnockedBy", "")
 	result = run(player, {
 		phases = {
 			phase({ sprint = false, time = 0.3 }),
@@ -682,7 +685,6 @@ local function walls(player: Player)
 	wall:Destroy()
 	duration = measured(result.log)
 	final = result.log[#result.log]
-	local character = player.Character :: Model
 	check(
 		"a wall ends a Student's slide in a crash",
 		duration > 0 and duration < 0.6 and character:GetAttribute("KnockedBy") == "Wall" and not final.low,

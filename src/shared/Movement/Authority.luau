@@ -83,8 +83,9 @@ function Authority.bindPose(step: (player: Player) -> ())
 end
 
 -- Runs step 60 times a second on the server only, just after the step given to bind. For rules that
--- read what that step did. It does nothing on a client.
-function Authority.bindServer(step: (delta: number) -> ())
+-- read what that step did. It does nothing on a client. The engine gives no order to steps with the same
+-- priority, so one that must follow the others says that it is last.
+function Authority.bindServer(step: (delta: number) -> (), last: boolean?)
 	if not RunService:IsServer() then
 		return
 	end
@@ -95,7 +96,7 @@ function Authority.bindServer(step: (delta: number) -> ())
 			failed = true
 			warn(`A server step failed: {problem}`)
 		end
-	end, Enum.StepFrequency.Hz60, PRIORITY + 1)
+	end, Enum.StepFrequency.Hz60, PRIORITY + (if last then 2 else 1))
 end
 
 return Authority

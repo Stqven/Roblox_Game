@@ -85,7 +85,8 @@ return table.freeze({
 	}),
 
 	Fall = table.freeze({
-		CrashSpeed = 22, -- studs/s
+		CrashSpeed = 22, -- studs/s into a wall
+		StudentCrashSpeed = 8, -- studs/s between two Students when one runs or slides, TEMPORARY
 		CrashAngle = 30, -- degrees
 		KnockdownTime = 1.5, -- s
 		PairCooldown = 3, -- s

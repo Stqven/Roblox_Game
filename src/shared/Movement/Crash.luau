@@ -15,6 +15,9 @@ local ANGLE_SNAP = 1e-3 -- radians
 -- Two bodies meet within this much of touching, and only if one isn't above the other.
 local TOUCH = 0.2 -- studs
 local LEVEL = 2 -- studs
+-- They meet if their paths would bring their middles within this share of touching. Further to the side
+-- is a brush or a near miss.
+local SQUARE_SHARE = 0.85
 
 -- What the movement step had the body doing: running is sprinting, sliding or running along a wall,
 -- and aloft is in the air or on a wall.
@@ -59,22 +62,39 @@ function Crash.wasStopped(before: Vector3, current: Vector3, normal: Vector3): b
 	return -current:Dot(normal) < -before:Dot(normal) * Crash.STOPPED_SHARE
 end
 
--- Whether two Students have just met hard enough, with at least one of them running or sliding: two
--- walkers never crash. Judged by the last few steps, because the bodies have already stopped each
--- other when they touch, and that can end a sprint or a slide.
+-- Whether a body has lost enough speed for any wall within the crash angle to have stopped it. Cheap, so
+-- that nobody looks for a wall while running freely.
+function Crash.mayHaveStopped(before: Vector3, current: Vector3): boolean
+	local least = math.cos(math.rad(GameConfig.Fall.CrashAngle) + ANGLE_SNAP) * (1 - Crash.STOPPED_SHARE)
+	return (flat(before) - flat(current)).Magnitude > flat(before).Magnitude * least - SNAP
+end
+
+-- Someone who holds sprint but is getting nowhere isn't running into anybody.
+local function isRunning(moment: Moment): boolean
+	return moment.running and flat(moment.velocity).Magnitude >= GameConfig.Fall.StudentCrashSpeed - SNAP
+end
+
+-- Whether two Students have just run into each other, with at least one of them running or sliding: two
+-- walkers never crash, however fast they meet. Judged by the last few steps, because the bodies have
+-- already stopped each other when they touch, and that can end a sprint or a slide.
 function Crash.haveMet(a: Body, b: Body): boolean
 	local offset = b.position - a.position
-	if math.abs(offset.Y) > LEVEL or flat(offset).Magnitude > a.radius + b.radius + TOUCH then
+	local between, touching = flat(offset), a.radius + b.radius
+	if math.abs(offset.Y) > LEVEL or between.Magnitude > touching + TOUCH then
 		return false
 	end
 	for index = 1, math.min(#a.recent, #b.recent) do
 		local one, other = a.recent[index], b.recent[index]
 		local difference = flat(one.velocity) - flat(other.velocity)
 		if
-			(one.running or other.running)
-			and difference.Magnitude >= GameConfig.Fall.CrashSpeed - SNAP
-			and difference:Dot(flat(offset)) > 0
+			not (isRunning(one) or isRunning(other))
+			or difference.Magnitude < GameConfig.Fall.StudentCrashSpeed - SNAP
 		then
+			continue
+		end
+		local way = difference.Unit
+		local ahead = between:Dot(way)
+		if ahead > 0 and (between - way * ahead).Magnitude <= touching * SQUARE_SHARE then
 			return true
 		end
 	end

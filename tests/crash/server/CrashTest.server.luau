@@ -779,7 +779,7 @@ local function bodies(player: Player, other: Player?, third: Player?)
 		"on their own screens"
 	)
 
-	-- Who crashes: at least one has to be running or sliding, and they have to differ by 22.
+	-- Who crashes: at least one has to be running or sliding, and they have to differ by 8.
 	taken = meet({ { player = player, z = 12, way = NORTH }, { player = other, z = -12, way = SOUTH } }, 2.5)
 	check(
 		"two walking head-on do nothing",
@@ -811,16 +811,63 @@ local function bodies(player: Player, other: Player?, third: Player?)
 	)
 	taken = meet({ ahead, { player = other, z = 18, way = NORTH } }, 5)
 	check(
-		"sprinting up behind someone walking does nothing",
-		falls(taken) == "0, 0" and nearest(taken) < 3 and topSpeed(taken[1]) > 22,
-		string.format("%s falls, met %.2f apart, at up to %.1f", falls(taken), nearest(taken), topSpeed(taken[1]))
+		"sprinting into the back of someone walking, both fall",
+		falls(taken) == "1, 1" and topSpeed(taken[1]) > 22 and topSpeed(taken[2]) < 16,
+		string.format("%s falls, at up to %.1f and %.1f", falls(taken), topSpeed(taken[1]), topSpeed(taken[2]))
+	)
+	taken = meet({ ahead, { player = other, z = 18, way = NORTH } }, 2.5, function()
+		waitFor(6, function()
+			return zOf(player) - zOf(other) < 7
+		end)
+		ask:InvokeClient(player, "slide", true)
+	end)
+	slidInto = false
+	for index = 2, #taken[1] do
+		slidInto = slidInto or (taken[1][index].down and taken[1][index - 1].sliding)
+	end
+	check(
+		"sliding into the back of someone walking, both fall",
+		falls(taken) == "1, 1" and slidInto and topSpeed(taken[2]) < 16,
+		`{falls(taken)} falls, from a slide: {slidInto}`
+	)
+	taken = meet({ { player = player, z = 6, way = NORTH, sprint = true }, standing }, 2)
+	check(
+		"early in a sprint into someone standing, both fall",
+		falls(taken) == "1, 1" and topSpeed(taken[1]) < 18,
+		string.format("%s falls, at up to %.1f", falls(taken), topSpeed(taken[1]))
+	)
+
+	-- Their middles this far apart to the side: bodies 2.4 wide pass each other, or only brush.
+	for _, case in { { 2.5, "a close pass" }, { 2.2, "a light brush" } } do
+		local aside = (case[1] :: number) / 2
+		taken = meet({
+			{ player = player, x = LANE_X - aside, z = 40, way = NORTH, sprint = true },
+			{ player = other, x = LANE_X + aside, z = -40, way = SOUTH, sprint = true },
+		}, 3.2)
+		check(
+			`{case[2]} at top speed does nothing`,
+			falls(taken) == "0, 0"
+				and nearest(taken) < 2.65
+				and math.min(topSpeed(taken[1]), topSpeed(taken[2])) > 22
+				and taken[1][#taken[1]].position.Z < taken[2][#taken[2]].position.Z,
+			string.format("%s falls, passed %.2f apart", falls(taken), nearest(taken))
+		)
+	end
+	taken = meet({
+		{ player = player, x = LANE_X - 1.25, z = 40, way = NORTH, sprint = true },
+		{ player = other, x = LANE_X + 1.25, z = 40, way = NORTH, sprint = true },
+	}, 3)
+	check(
+		"two sprinting side by side do nothing",
+		falls(taken) == "0, 0" and nearest(taken) < 2.65 and topSpeed(taken[2]) > 22,
+		string.format("%s falls, %.2f apart", falls(taken), nearest(taken))
 	)
 
 	local running = {
 		{ player = player, z = 12, way = NORTH, sprint = true },
 		{ player = other, z = -12, way = SOUTH, sprint = true },
 	}
-	local early, crashedAt = "", 0
+	local early, crashedAt, again = "", 0, 0
 	taken = meet(running, 1.5, function()
 		waitFor(4, function()
 			return isDown(player)
@@ -832,6 +879,7 @@ local function bodies(player: Player, other: Player?, third: Player?)
 		-- Apart, and into each other again before the 3 s are over.
 		stand(player, LANE_X, 6, NORTH)
 		stand(other, LANE_X, -6, SOUTH)
+		again = time()
 		waitFor(4, function()
 			return time() - crashedAt > FALL.PairCooldown - 0.2
 		end)
@@ -842,10 +890,27 @@ local function bodies(player: Player, other: Player?, third: Player?)
 		stand(player, LANE_X, 6, NORTH)
 		stand(other, LANE_X, -6, SOUTH)
 	end)
+	-- That they ran into each other in those 3 s, hard enough for a crash.
+	local touched, hardest = math.huge, 0
+	for index = 1, math.min(#taken[1], #taken[2]) do
+		local mine, theirs = taken[1][index], taken[2][index]
+		if mine.t > again and mine.t < crashedAt + FALL.PairCooldown - 0.2 then
+			touched = math.min(touched, (mine.position - theirs.position).Magnitude)
+			if mine.gain > 0 or theirs.gain > 0 then
+				hardest = math.max(hardest, mine.speed + theirs.speed)
+			end
+		end
+	end
 	check(
 		"the same two don't crash again for 3 s, and then do",
-		early == "1, 1" and falls(taken) == "2, 2",
-		`{early} falls before 3 s, {falls(taken)} after`
+		early == "1, 1" and falls(taken) == "2, 2" and touched < 2.6 and hardest > FALL.StudentCrashSpeed,
+		string.format(
+			"%s falls before 3 s, though they met %.2f apart at %.1f, %s after",
+			early,
+			touched,
+			hardest,
+			falls(taken)
+		)
 	)
 
 	taken = meet({ ahead, { player = other, z = 0, way = NORTH, still = true, status = "Grabbed" } }, 3)

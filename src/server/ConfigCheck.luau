@@ -72,6 +72,7 @@ local expected: { [string]: { [string]: string } } = {
 	},
 	Fall = {
 		CrashSpeed = "number",
+		StudentCrashSpeed = "number",
 		CrashAngle = "number",
 		KnockdownTime = "number",
 		PairCooldown = "number",

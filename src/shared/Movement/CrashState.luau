@@ -26,8 +26,13 @@ local CrashState = {}
 
 export type Cause = "Wall" | "Student"
 
-local SLOTS = 8
 local RECENT = 3 -- steps. A wall or a body takes the speed within one or two
+-- After a wrong prediction the client runs every step again since the server's last answer: about one
+-- round trip and the server's input delay. Roblox gives no upper limit. 1 s is several times a slow
+-- connection's 0.15 s. Beyond it a crash is only shown late, by the server's answer.
+local REPLAY = 1 -- s
+-- The replayed steps, the ones before the first of them, and the current one.
+local SLOTS = math.ceil(REPLAY / Authority.STEP - 1e-6) + RECENT + 1
 local TOUCH = 0.15 -- studs between the body and a wall that count as touching
 -- What looks for a wall: narrow, so that the round body can still slip past a corner.
 local PROBE_WIDTH = 0.6 -- studs
@@ -117,18 +122,19 @@ local function wallAhead(character: Model, humanoid: Humanoid, root: BasePart, a
 end
 
 local function hitWall(player: Player, character: Model, humanoid: Humanoid, root: BasePart, now: number): boolean
+	local current = root.AssemblyLinearVelocity
 	for _, moment in recent(player, character, now) do
 		local before = moment.velocity
 		-- A wall met in the air, or run along, is no crash, even if the body lands on this step.
-		if moment.aloft or before.Magnitude < GameConfig.Fall.CrashSpeed then
+		if
+			moment.aloft
+			or before.Magnitude < GameConfig.Fall.CrashSpeed
+			or not Crash.mayHaveStopped(before, current)
+		then
 			continue
 		end
 		local normal = wallAhead(character, humanoid, root, before.Unit)
-		if
-			normal
-			and Crash.isHeadOn(before, normal)
-			and Crash.wasStopped(before, root.AssemblyLinearVelocity, normal)
-		then
+		if normal and Crash.isHeadOn(before, normal) and Crash.wasStopped(before, current, normal) then
 			return not Sprint.inAir(humanoid:GetState()) and SlideState.hasFloor(humanoid, root)
 		end
 	end
