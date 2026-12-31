@@ -870,6 +870,17 @@ local function overFloor(player: Player, name: string, presses: { number }, from
 	end
 end
 
+-- The step on which the press arrived, and the speed over the ground just before it. A slide begins on that
+-- same step, so the press itself already has the slide's speed.
+local function pressIn(log: { any }): (any, number)
+	for index, entry in log do
+		if entry.shift then
+			return entry, if index > 1 then log[index - 1].speed else entry.speed
+		end
+	end
+	return nil, -1
+end
+
 -- Presses all round the edge between the slope and a flat floor. Just past it the body still has its
 -- speed over the slope, about 19.5, while the floor no longer counts as sloping, so for a moment a
 -- press is refused. A short one is no fault. This measures how long it lasts.
@@ -886,10 +897,9 @@ local function edgePresses(player: Player, name: string, edge: number, presses: 
 			},
 		})
 		local crossedAt: number? = nil
-		local press: any = nil
+		local press, speed = pressIn(result.log)
 		for _, entry in result.log do
 			crossedAt = crossedAt or (if entry.position.Z < edge then entry.t else nil)
-			press = press or (if entry.shift then entry else nil)
 		end
 		if not press or not crossedAt then
 			table.insert(shown, "never pressed or never crossed")
@@ -908,7 +918,7 @@ local function edgePresses(player: Player, name: string, edge: number, presses: 
 				"%+.3f s z %.2f at %.1f %s",
 				since,
 				press.position.Z,
-				press.speed,
+				speed,
 				if taken then "slides" else "REFUSED"
 			)
 		)
@@ -953,6 +963,7 @@ local function stairsAndSeams(player: Player)
 			{ "up", 4, 11.4, 0.2 },
 			{ "up", 4, 11.4, 0.2 },
 			{ "up", 4, 11.4, 0.2 },
+			{ "up", 2, 11.4, 0.2 },
 			{ "down", -29, -25.4, -36.6 },
 			{ "down", -31, -25.4, -36.6 },
 			{ "down", -33, -25.4, -36.6 },
@@ -967,13 +978,7 @@ local function stairsAndSeams(player: Player)
 				phase({ z = -42 }),
 			},
 		})
-		local press: any = nil
-		for _, entry in slid.log do
-			if entry.shift then
-				press = entry
-				break
-			end
-		end
+		local press, speed = pressIn(slid.log)
 		local first = slideIn(slid.log)
 		local began: any = if first then slid.log[first] else nil
 		local final = slid.log[#slid.log]
@@ -981,14 +986,14 @@ local function stairsAndSeams(player: Player)
 			return entry ~= nil and entry.position.Z < from and entry.position.Z > to
 		end
 		tried += 1
-		under += if press and press.speed < SLIDE.MinEntrySpeed then 1 else 0
+		under += if press and speed < SLIDE.MinEntrySpeed then 1 else 0
 		check(
 			`KAN-79 a press going {case[1]} the slope at z {at} slides there, and on over it`,
 			onSlope(press) and onSlope(began) and slidesIn(slid.log) == 1 and not slid.timedOut and not final.sliding,
 			string.format(
 				"pressed at z %.2f at %.2f studs/s over the ground, %s, slide from z %.2f, %d slides, timed out %s",
 				if press then press.position.Z else 0,
-				if press then press.speed else -1,
+				speed,
 				if press then press.state else "never pressed",
 				if began then began.position.Z else 0,
 				slidesIn(slid.log),

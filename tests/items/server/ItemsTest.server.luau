@@ -1323,7 +1323,7 @@ local function flights()
 				if sprint and up then
 					-- Someone who only walks isn't sprinting up, however well they keep their speed.
 					check(
-						`KAN-79 AC1 {name} stays at {LEAST} or more`,
+						`KAN-79 AC1 {name} stays at {LEAST} or more, scaled to a full sprint`,
 						slowestWalk >= 20 and share * full >= LEAST,
 						detail
 					)
