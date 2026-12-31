@@ -3,7 +3,8 @@ plays to src/shared/Movement/BodyClips.luau. Run it with
 
     Blender --background --factory-startup --python-exit-code 1 --python tools/body/build_body.py -- build/body
 
-With --video it also films a chase, and with --chaser her walk, grab and throw. Each takes about a minute.
+With --video it also films a chase, with --chaser her walk, grab and throw, and with --quiet her own model
+in her walk and sneak, noticing a noise and spotting a Student. Each takes about a minute.
 """
 
 import math
@@ -15,6 +16,7 @@ from mathutils import Matrix, Vector
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import clips  # noqa: E402
+import figure  # noqa: E402
 
 PARTS = list(clips.PARENT)
 # Size of each part, and its middle from the joint that holds it.
@@ -42,6 +44,33 @@ def corners(pose, part):
                 yield pose.spot(part, middle + Vector((size[0] * x, size[1] * y, size[2] * z)))
 
 
+def check_quiet(expect):
+    """Her sneak on her own model: the feet, and the skirt round her legs."""
+    armature, meshes = figure.model.build()
+    her = figure.Figure(armature)
+    steps, loop, down = 80, clips.QUIET["loop"], clips.QUIET["down"]
+    slip, flat, through, hem = 0, 0, 0, 9
+    last = {}
+    for i in range(steps):
+        her.pose(clips.quiet(i / steps)[0], 1)
+        her.show()
+        dress, legs, low = figure.cloth(meshes[0])
+        through, hem = max(through, figure.pokes(her, dress, legs)), min(hem, low)
+        feet = {side: her.world[side + "Foot"].translation.copy() for side in clips.SIDES}
+        # The foot that is flat on the floor, after its heel has come down and before it lifts.
+        planted = {side for side, late in (("Left", 0), ("Right", 0.5)) if 0.16 < (i / steps + late) % 1 / down < 0.8}
+        for side in planted & set(last):
+            slip = max(slip, abs(feet[side].y - last[side].y - loop / steps) / (loop / steps))
+        # How far the heel is up on whichever planted foot is flatter.
+        tips = [abs(clips.foot(clips.QUIET, q)[2]) for q in (i / steps, (i / steps + 0.5) % 1) if q <= down]
+        flat = max(flat, min(tips, default=90))
+        last = {side: feet[side] for side in planted}
+    expect("Quiet feet, on her legs", slip < 0.25, f"slip {slip:.3f} of the distance at most")
+    expect("Quiet has a foot down", flat < 5, f"the flatter foot is tipped {flat:.1f} degrees at most")
+    expect("Quiet skirt", through < 0.03, f"a leg comes {through:.3f} studs through it at most")
+    expect("Quiet hem", hem > 0, f"lowest point {hem:.2f}")
+
+
 def check():
     problems = []
 
@@ -54,7 +83,7 @@ def check():
         made = clips.sample(name)
         poses = [p for p, _ in made]
         speed = {"Walk": 7, "Jog": 14, "Sprint": 24}.get(name)
-        seconds = length / speed if speed else length
+        seconds = length / 7 if name == "Quiet" else length / speed if speed else length
         worst, which = 0, ""
         pairs = zip(poses, poses[1:] + (poses[:1] if loops else []))
         for n, (a, b) in enumerate(pairs):
@@ -84,6 +113,7 @@ def check():
         if name == "Slide":
             top, where = max((c.y, f"{part} at frame {n + 8}") for n, p in enumerate(poses[8:]) for part in PARTS for c in corners(p, part))
             expect("Slide height", top < 3.4, f"highest point {top:.2f}, {where}")
+    check_quiet(expect)
     if problems:
         raise SystemExit("PROBLEMS: " + ", ".join(problems))
 
@@ -208,10 +238,88 @@ def chaser_reel(fps):
     return poses, reel
 
 
-def film(folder, make_reel):
+def walk(phase):
+    """Her walk at 10 studs a second, as the game mixes it, and how far a loop of it goes."""
+    share = 3 / 7
+    pose = blend(clips.gait(clips.WALK, phase)[0], clips.gait(clips.JOG, phase)[0], share)
+    return pose, clips.mix(clips.WALK["loop"], clips.JOG["loop"], share)
+
+
+def quiet_reel(fps):
+    """What each part shows, how long it is, and then each frame: the body, how much of it is the sneak, and
+    how far she has come."""
+    parts = [("Walk", 2.6, 10, 0, None), ("Quiet walk", 5.2, 7, 1, None), ("Noticing a noise", 2.2, 0, 0, "Notice"),
+             ("Spotting a Student", 2.4, 10, 0, "Spot"), ("Spotting a Student from the quiet walk", 2.4, 7, 1, "Spot")]
+    upper = [p for p in PARTS if "Arm" in p or "Hand" in p or p in ("UpperTorso", "Head")]
+    frames, titles = [], []
+    phase, travelled = 0.0, 0.0
+    for title, seconds, speed, quiet, act in parts:
+        titles.append((title, len(frames) + 1))
+        for f in range(round(seconds * fps)):
+            pose, loop = walk(phase)
+            if quiet:
+                pose, loop = clips.quiet(phase)[0], clips.QUIET["loop"]
+            if speed == 0:
+                pose = clips.idle(f / fps / 4 % 1)[0]
+            phase = (phase + speed / fps / loop) % 1
+            travelled += speed / fps
+            if act:
+                make, _, length, _ = clips.CLIPS[act]
+                t = f / fps - 0.7
+                if 0 <= t < length:
+                    share = min(clips.ease(t / 0.05), clips.ease((length - t) / 0.25))
+                    pose = blend(pose, make(t / length)[0], share, upper)
+            frames.append((pose, quiet, travelled))
+    return frames, titles
+
+
+def film_quiet(folder):
+    """Her own model, from the front and low, as a Student sees her, and from her side."""
     fps = 30
-    made = rig()
+    armature, meshes = figure.model.build()
+    her = figure.Figure(armature)
+    frames, titles = quiet_reel(fps)
+    for f, (pose, quiet, _) in enumerate(frames):
+        her.pose(pose, quiet)
+        her.show(f + 1)
     scene = bpy.context.scene
+    camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    camera.data.lens = 26
+    words = []
+    for title, start in titles:
+        text = bpy.data.objects.new(title, bpy.data.curves.new(title, "FONT"))
+        text.data.body, text.data.size = title, 0.045
+        paint = bpy.data.materials.new("Words")
+        paint.use_nodes = True
+        shader = paint.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Emission Color"].default_value = (1, 1, 1, 1)
+        shader.inputs["Emission Strength"].default_value = 1
+        text.data.materials.append(paint)
+        text.parent, text.location = camera, (-0.62, -0.34, -1)
+        scene.collection.objects.link(text)
+        words.append((text, start))
+    for n, (text, start) in enumerate(words):
+        end = words[n + 1][1] if n + 1 < len(words) else len(frames) + 1
+        for at, hidden in ((0, True), (start, False), (end, True)):
+            text.hide_render = hidden
+            text.keyframe_insert("hide_render", frame=at)
+        # Half of each part from her side, and half from ahead of her. An act is seen from ahead.
+        side = start if n < 2 else None
+        for at, spot in ((side, (-11.5, -3, 3)), (start if side is None else (start + end) // 2, (-5, -10, 1.8))):
+            if at is None:
+                continue
+            camera.location = spot
+            camera.rotation_euler = (Vector((0, 0, 3.7)) - Vector(spot)).to_track_quat("-Z", "Y").to_euler()
+            camera.keyframe_insert("location", frame=at)
+            camera.keyframe_insert("rotation_euler", frame=at)
+    set_scene(scene, fps, [t for _, _, t in frames], [camera], os.path.join(folder, "quiet"))
+    bpy.ops.render.render(animation=True)
+
+
+def set_scene(scene, fps, reel, cuts, folder):
+    """The floor that passes under her, the light and the picture. cuts are objects that jump between keys."""
     floor_paint = bpy.data.materials.new("Floor")
     floor_paint.use_nodes = True
     nodes, links = floor_paint.node_tree.nodes, floor_paint.node_tree.links
@@ -224,23 +332,14 @@ def film(folder, make_reel):
     bpy.ops.mesh.primitive_plane_add(size=400)
     ground = bpy.context.object
     ground.data.materials.append(floor_paint)
-
-    poses, reel = make_reel(fps)
-    animate(made, poses, 1)
-    camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
-    scene.collection.objects.link(camera)
-    scene.camera = camera
-    camera.data.lens = 34
-    camera.location = (-11.5, -4.2, 3.4)
-    look = Vector((0, 0, 2.3)) - camera.location
-    camera.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
     for f, d in enumerate(reel):
         # The body stays and the floor passes under it.
         ground.location.y = d % 4
         ground.keyframe_insert("location", frame=f + 1)
-    for curve in ground.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
-        for key in curve.keyframe_points:
-            key.interpolation = "CONSTANT"
+    for moved in [ground, *cuts]:
+        for curve in moved.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+            for key in curve.keyframe_points:
+                key.interpolation = "CONSTANT"
     for at, power, size, tint in (((-6, -6, 9), 900, 5, (1, 0.9, 0.75)), ((7, 5, 6), 500, 4, (0.55, 0.7, 1))):
         lamp = bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "AREA"))
         lamp.data.energy, lamp.data.size, lamp.data.color = power, size, tint
@@ -254,10 +353,26 @@ def film(folder, make_reel):
     scene.render.engine = "BLENDER_EEVEE"
     scene.eevee.taa_render_samples = 16
     scene.render.fps = fps
-    scene.frame_start, scene.frame_end = 1, len(poses)
+    scene.frame_start, scene.frame_end = 1, len(reel)
     scene.render.resolution_x, scene.render.resolution_y = 960, 540
+    scene.render.filepath = os.path.join(folder, "f")
+
+
+def film(folder, make_reel):
+    fps = 30
+    made = rig()
+    scene = bpy.context.scene
+    poses, reel = make_reel(fps)
+    animate(made, poses, 1)
+    camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    camera.data.lens = 34
+    camera.location = (-11.5, -4.2, 3.4)
+    look = Vector((0, 0, 2.3)) - camera.location
+    camera.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
+    set_scene(scene, fps, reel, [], os.path.join(folder, "frames"))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "body.blend"), compress=True)
-    scene.render.filepath = os.path.join(folder, "frames", "f")
     bpy.ops.render.render(animation=True)
 
 
@@ -282,3 +397,5 @@ if __name__ == "__main__":
         film(folder, chase_reel)
     if "--chaser" in args:
         film(folder, chaser_reel)
+    if "--quiet" in args:
+        film_quiet(folder)
