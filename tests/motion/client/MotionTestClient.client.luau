@@ -262,7 +262,7 @@ local function sneak()
 			if last then
 				local angle, part = apart(last, pose)
 				if angle > worst then
-					worst, which = angle, part
+					worst, which = angle, `{part}, going to {speed}{if quiet then " in the sneak" else ""}`
 				end
 			end
 			last = pose
@@ -375,6 +375,8 @@ local function sneak()
 	figure.model:Destroy()
 end
 
+local NOISE = 0.1 -- degrees that rounding may put between two equal turns
+
 -- Spotting a Student, and noticing a noise.
 local function reacts()
 	local upper = { UpperTorso = true, Head = true }
@@ -415,15 +417,35 @@ local function reacts()
 		end
 		return arms, legs, lasts, rough
 	end
+	-- Two bodies that do the same differ only by rounding. The limits below are just above that.
+	local sameArms, sameLegs = 0, 0
+	local first, second = BodyMotion.new(), BodyMotion.new()
+	for _ = 1, 180 do
+		local a, b = BodyMotion.step(first, inputOf(10), STEP), BodyMotion.step(second, inputOf(10), STEP)
+		for name, turn in b.turns do
+			local _, angle = (a.turns[name]:Inverse() * turn):ToAxisAngle()
+			angle = math.deg(math.abs(angle))
+			if upper[name] then
+				sameArms = math.max(sameArms, angle)
+			else
+				sameLegs = math.max(sameLegs, angle)
+			end
+		end
+	end
+	check(
+		"two equal poses measure as equal",
+		sameArms < NOISE and sameLegs < NOISE,
+		string.format("%.3f and %.3f degrees of rounding", sameArms, sameLegs)
+	)
 	local arms, legs, lasts, rough = compare({})
 	check(
 		"she reacts to a Student she spots, once and shortly",
 		arms > 30 and lasts > 0.4 and lasts <= 0.75 and rough < 30,
 		string.format("%.0f degrees, for %.2f s, %.1f degrees a frame", arms, lasts, rough)
 	)
-	check("and her steps go on", legs < 0.01, string.format("%.3f degrees apart at most", legs))
+	check("and her steps go on", legs < NOISE, string.format("%.3f degrees apart at most", legs))
 	local busy, already = compare({ busy = true }), compare({}, true)
-	check("not in a grab or a hold", busy < 0.01, string.format("%.2f degrees", busy))
+	check("not in a grab or a hold", busy < NOISE, string.format("%.2f degrees", busy))
 	-- In her own view the arms are held lower, which isn't a reaction, so both are her own there.
 	local mine, other = BodyMotion.new(), BodyMotion.new()
 	local own = 0
@@ -432,10 +454,10 @@ local function reacts()
 		local b = BodyMotion.step(other, inputOf(10, { own = true, chasing = index > 30 }), STEP)
 		own = math.max(own, (apart(a, b)))
 	end
-	check("not on her own screen", own < 0.01, string.format("%.2f degrees", own))
+	check("not on her own screen", own < NOISE, string.format("%.2f degrees", own))
 	check(
 		"not for a chase that was on before she came into view",
-		already < 0.01,
+		already < NOISE,
 		string.format("%.2f degrees", already)
 	)
 

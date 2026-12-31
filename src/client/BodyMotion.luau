@@ -53,6 +53,7 @@ export type State = {
 	landFor: number,
 	landing: number,
 	quiet: number, -- how much of the sneak there is
+	creep: number, -- how much of her steps show over standing still, as the sneak eases it
 	chasing: boolean?, -- as last seen, or nil before that
 	spotFor: number, -- s since she spotted someone
 }
@@ -137,6 +138,7 @@ function BodyMotion.new(): State
 		landFor = math.huge,
 		landing = 0,
 		quiet = 0,
+		creep = 0,
 		chasing = nil,
 		spotFor = math.huge,
 	}
@@ -170,7 +172,11 @@ local function steps(state: State, own: boolean, delta: number): Pose
 	state.phase = (state.phase + way * speed * delta / loop) % 1
 
 	local idle = BodyMotion.sample("Idle", state.clock / clips.Idle.length)
-	if moving <= 0 then
+	local share = moving * (0.35 + 0.65 * (size - SMALLEST_STEP) / (1 - SMALLEST_STEP))
+	-- Her arms are far from hanging in the sneak, so she sinks into it and gets up again no faster than this.
+	state.creep = approach(state.creep, share, delta / QUIET_IN)
+	share += (state.creep - share) * quiet
+	if share <= 0 then
 		return idle
 	end
 	local pose = if fast > 0
@@ -185,7 +191,7 @@ local function steps(state: State, own: boolean, delta: number): Pose
 			pose.turns[side .. "LowerArm"] *= OWN_ELBOW
 		end
 	end
-	pose = mix(idle, pose, moving * (0.35 + 0.65 * (size - SMALLEST_STEP) / (1 - SMALLEST_STEP)))
+	pose = mix(idle, pose, share)
 	if turn ~= 0 then
 		local turned = CFrame.Angles(0, turn, 0)
 		pose.turns.LowerTorso = turned * pose.turns.LowerTorso
