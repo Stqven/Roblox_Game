@@ -68,7 +68,13 @@ HoldBot.start()
 Workspace:SetAttribute("RoundMinPlayers", HELD)
 Workspace:SetAttribute("RoundSpeed", 60)
 -- So that every round has tasks to count. The real ones are off in this place.
-TaskService.registerType(Dummy.new("Dummy", "TaskSpot"))
+local dummyType = Dummy.new("Dummy", "TaskSpot")
+local setUpDummy = dummyType.setup
+dummyType.setup = function(this: any)
+	setUpDummy(this)
+	this.clue = { number = 701, symbol = "Star" }
+end
+TaskService.registerType(dummyType)
 
 -- Lets a test keep the server's word on who is watched from one player for a while, as a slow connection
 -- would. The watcher's screen has to move on without it.
@@ -682,14 +688,15 @@ local function inRoomCamera(watcher: Player, target: Player): (boolean, string)
 	return label and seen.away > 5, string.format("button %s, %.1f studs from their eyes", view.room, seen.away)
 end
 
--- A lost item in the watched Student's hand, joined to it as LostItemService does, with a label over it.
--- The real ones are off here, so that the tasks can be counted.
+-- A lost item in the watched Student's hand, joined to it as LostItemService does. The real ones are off
+-- here, so that the tasks can be counted. This one stands in a dummy task, whose clue makes LostItemView
+-- write its label and show it again on every frame, as it does with a real one.
 local function carrying(watcher: Player, target: Player)
 	stand(target, -30, 39)
-	local folder = Instance.new("Folder")
-	folder.Name = "999999"
-	folder:SetAttribute("Carrier", target.UserId)
-	local model = LostItem.build(LostItem.kinds[1])
+	local folder: Folder = Dummy.made[2].task.folder
+	local kind = LostItem.kinds[1]
+	local model = LostItem.build(kind)
+	model:SetAttribute("Kind", kind)
 	local body = model.PrimaryPart :: BasePart
 	local hand = (target.Character :: Model):FindFirstChild("RightHand") :: BasePart
 	local inHand = CFrame.new(0, -0.6, -0.1)
@@ -697,17 +704,13 @@ local function carrying(watcher: Player, target: Player)
 	local weld = Instance.new("Weld")
 	weld.Part0, weld.Part1, weld.C0 = hand, body, inHand
 	weld.Parent = body
-	local label = Instance.new("BillboardGui")
-	label.Name = "Label"
-	label.Size = UDim2.fromScale(1.5, 0.6)
-	label.Parent = body
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored = false
 		end
 	end
 	model.Parent = folder
-	folder.Parent = Workspace:FindFirstChild("Tasks")
+	folder:SetAttribute("Carrier", target.UserId)
 	task.wait(1)
 
 	local function describeItem(seen: Seen.Item): string
@@ -737,7 +740,64 @@ local function carrying(watcher: Player, target: Player)
 		theirs.prompts and not through.prompts,
 		`theirs {theirs.prompts}, the watcher's {through.prompts}`
 	)
-	folder:Destroy()
+	check(
+		"the picture of an item in the hand is only on the carrier's own screen",
+		theirs.held and not through.held and not fromRoom.held,
+		`theirs {theirs.held}, the watcher's {through.held} and {fromRoom.held}`
+	)
+	folder:SetAttribute("Carrier", nil)
+	model:Destroy()
+end
+
+-- What the server says to a hold and to a trigger of one task, as if the engine had sent both. The trigger
+-- needs no hold, so that a refused hold can't be why it is refused.
+local function tryTask(player: Player, made: any): (boolean, boolean)
+	local prompt = made.part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	local hold = prompt.HoldDuration
+	local began: boolean = TaskService.tryHold(player, made.task.id, made.part)
+	prompt.HoldDuration = 0
+	local used: boolean = TaskService.tryInteract(player, made.task.id, made.part)
+	prompt.HoldDuration = hold
+	return began, used
+end
+
+-- A caught Student has no body, which alone would get them refused. So the watcher is given one beside the
+-- task, taken away before anything else runs: only being caught is left to refuse them for. The watched
+-- Student then does the same from the same place.
+local function refusedTasks(watcher: Player, target: Player)
+	local made = Dummy.made[1]
+	local character = target.Character :: Model
+	local home = character:GetPivot()
+	for _, step in { { "a pick-up", "Progress" }, { "a delivery", "Complete" } } do
+		Dummy.result = step[2]
+		local calls = Dummy.calls.interact
+
+		local body = Instance.new("Model")
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.CanCollide = false
+		root.CFrame = CFrame.new(made.part.Position + Vector3.new(0, 0, 3))
+		root.Parent = body
+		body.Parent = Workspace
+		local before = watcher.Character
+		watcher.Character = body
+		local began, used = tryTask(watcher, made)
+		watcher.Character = before
+		body:Destroy()
+		local reached = Dummy.calls.interact - calls
+
+		character:PivotTo(root.CFrame)
+		local theyBegan, theyUsed = tryTask(target, made)
+		character:PivotTo(home)
+		check(
+			`the server refuses {step[1]} from a caught Student`,
+			not began and not used and reached == 0 and theyBegan and theyUsed,
+			`hold {began}, trigger {used}, handled {reached} times. Someone still in: hold {theyBegan}, trigger {theyUsed}`
+		)
+		task.wait(0.5)
+	end
+	Dummy.result = "Complete"
 end
 
 -- The setting for less motion, turned on and off while watching. Only until V is pressed.
@@ -987,6 +1047,7 @@ local function run()
 		leaveMidRun(watcher, target, spare)
 		show(watcher, target)
 	end
+	refusedTasks(watcher, target)
 	carrying(watcher, target)
 	reducedMotion(watcher, target)
 	roomCamera(watcher, target)

@@ -458,11 +458,12 @@ end
 
 -- What another Student carries, as it is drawn on this screen.
 local function itemOf(userId: number): Seen.Item
-	local out = { parts = 0, shown = 0, label = false, prompts = ProximityPromptService.Enabled }
+	local out = { parts = 0, shown = 0, label = false, prompts = ProximityPromptService.Enabled, held = false }
 	local made: Instance? = Workspace:FindFirstChild("Tasks")
 	local tasks: { Instance } = if made then made:GetChildren() else {}
 	RunService:BindToRenderStep("SpectateItem", Enum.RenderPriority.Last.Value, function()
 		out.parts, out.shown, out.label = 0, 0, false
+		out.held = (Workspace.CurrentCamera :: Camera):FindFirstChild("HeldItem") ~= nil
 		for _, folder in tasks do
 			if folder:GetAttribute("Carrier") ~= userId then
 				continue
