@@ -19,6 +19,7 @@ local RemoteGuard = require(script.Parent.Services.RemoteGuard)
 local RoleService = require(script.Parent.Services.RoleService)
 local RoundService = require(script.Parent.Services.RoundService)
 local RoundState = require(script.Parent.Services.RoundState)
+local SightingService = require(script.Parent.Services.SightingService)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
 local SlidePose = require(ReplicatedStorage.Shared.Movement.SlidePose)
 local SpawnService = require(script.Parent.Services.SpawnService)
@@ -39,6 +40,8 @@ GrabService.start()
 HoldService.start()
 VisionService.start()
 ChaseService.start()
+-- After VisionService, which keeps track of who is leaving.
+SightingService.start()
 -- Round systems start in the order they register. Roles come first and are set without yielding, so
 -- that SpawnService reads them.
 RoleService.start()
