@@ -55,7 +55,7 @@ return function(check: Check)
 	)
 	check(
 		"pure who can fall",
-		Crash.canFall("Student", "Alive", false)
+		Crash.canFall("Student", "Alive", false) == true
 			and not Crash.canFall("Chaser", "Alive", false)
 			and not Crash.canFall("None", "Alive", false)
 			and not Crash.canFall("Student", "Grabbed", false)

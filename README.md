@@ -24,6 +24,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `slide.project.json` | The slide test place, with `tests/slide`, on the gym map. Never published |
+| `crash.project.json` | The crash test place, with `tests/crash`, on the gym map: run it as a multiplayer test with 3 players. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
@@ -263,6 +264,17 @@ judge.
 
 ```
 .tools/rojo build slide.project.json --output build/slide.rbxl
+```
+
+## Crash test
+
+It runs Students into walls and into each other by itself, and prints `PASS` and `FAIL` lines. Use a
+multiplayer test with 3 players; a plain Play checks the walls only. Run it again with the inbound and
+outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whether the bump sound
+tells a Student that it was a player and not the Chaser is for people to judge.
+
+```
+.tools/rojo build crash.project.json --output build/crash.rbxl
 ```
 
 ## Grab test
