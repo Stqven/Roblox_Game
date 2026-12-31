@@ -17,12 +17,16 @@ local SMOOTH = 0.07 -- s, for the speed and the way she moves
 local SLIDE_IN, SLIDE_OUT = 0.13, 0.16 -- s
 local SLIDE_DUCK = 0.03 -- s, the way down with something low overhead
 local DUCKED = 0.25 -- s into the slide clip, where the body is all the way down
+local STAND_BLEND = 0.1 -- s into and out of getting up from a cancelled slide
 local AIR_IN, AIR_OUT = 0.1, 0.1 -- s
 local REAL_JUMP = 0.2 -- s in the air. A shorter one is a kerb and has no landing
 local QUIET_IN, QUIET_TOP = 0.2, 12 -- s to sink into her sneak, and studs a second it is too fast for
 local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
 -- In your own view the arms pump lower and further ahead, or the hands would fill the screen.
 local OWN_UPPER, OWN_ELBOW = CFrame.Angles(math.rad(-30), 0, 0), CFrame.Angles(math.rad(-52), 0, 0)
+-- And the arms reach higher in the push off the floor, or the hands would be under the screen.
+local OWN_PUSH = math.rad(30)
+local OWN_PUSH_UNTIL, OWN_PUSH_GONE = 0.35, 0.65 -- shares of getting up
 local MOST_TURN = math.rad(65)
 local TURN_RATE = math.rad(600) -- a second, for the hips
 
@@ -38,6 +42,7 @@ export type Input = {
 	quiet: boolean?, -- the Chaser's quiet walk
 	chasing: boolean?, -- she has spotted someone
 	busy: boolean?, -- in a grab, a throw or a wall run, or holding someone
+	standUp: number?, -- how far she has got up from a cancelled slide, from 0 to 1, or nil if not at it
 }
 export type State = {
 	clock: number,
@@ -50,6 +55,8 @@ export type State = {
 	air: number,
 	airFor: number,
 	rising: boolean,
+	stand: number, -- how much of getting up there is
+	standShare: number, -- how far it last got, to fade out from
 	landFor: number,
 	landing: number,
 	quiet: number, -- how much of the sneak there is
@@ -135,6 +142,8 @@ function BodyMotion.new(): State
 		air = 0,
 		airFor = 0,
 		rising = false,
+		stand = 0,
+		standShare = 0,
 		landFor = math.huge,
 		landing = 0,
 		quiet = 0,
@@ -246,6 +255,22 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 		local at = state.landFor / clips.Land.length
 		pose = mix(pose, BodyMotion.sample("Land", at), state.landing * smooth(at / 0.2) * smooth((1 - at) / 0.4))
 		state.landFor += delta
+	end
+
+	-- Getting up from a cancelled slide, with a push off the floor.
+	if input.standUp then
+		state.standShare = input.standUp
+	end
+	state.stand = approach(state.stand, if input.standUp then 1 else 0, delta / STAND_BLEND)
+	if state.stand > 0 then
+		local up = BodyMotion.sample("StandUp", state.standShare)
+		if input.own then
+			local share = smooth((OWN_PUSH_GONE - state.standShare) / (OWN_PUSH_GONE - OWN_PUSH_UNTIL))
+			local reach = CFrame.Angles(OWN_PUSH * share, 0, 0)
+			up.turns.LeftUpperArm *= reach
+			up.turns.RightUpperArm *= reach
+		end
+		pose = mix(pose, up, smooth(state.stand))
 	end
 
 	-- Held: hanging from her hand.

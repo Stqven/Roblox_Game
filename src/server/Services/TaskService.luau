@@ -15,6 +15,7 @@ local PlayerState = require(script.Parent.PlayerState)
 local RoundService = require(script.Parent.RoundService)
 local RoundState = require(script.Parent.RoundState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local SlideState = require(ReplicatedStorage.Shared.Movement.SlideState)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TaskTypes = require(ReplicatedStorage.Shared.TaskTypes)
 
@@ -218,6 +219,12 @@ local function rootOf(player: Player): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
+-- Whether the player is in the pause after a cancelled slide, when they can do nothing.
+local function isStandingUp(player: Player): boolean
+	local character = player.Character
+	return character ~= nil and SlideState.isStandingUp(character)
+end
+
 -- By the server's own positions.
 local function inReach(player: Player, part: BasePart): boolean
 	local root = rootOf(player)
@@ -235,7 +242,7 @@ local function allowed(player: Player, taskId: number, part: BasePart): (Record?
 		return nil, nil
 	end
 	local prompt = record.prompts[part]
-	if not prompt or not inReach(player, part) then
+	if not prompt or not inReach(player, part) or isStandingUp(player) then
 		return nil, nil
 	end
 	if record.state == "Complete" or (record.state == "InProgress" and record.worker ~= player) then
@@ -355,12 +362,15 @@ local function lost(player: Player): boolean
 	return player.Parent ~= Players or not rootOf(player) or PlayerState.getStatus(player) ~= "Alive"
 end
 
--- Whether a hold is over without a trigger: E let go, the worker out of reach, or a client that
--- started a hold and never finished it.
+-- Whether a hold is over without a trigger: E let go, the worker out of reach or standing up from a
+-- cancelled slide, or a client that started a hold and never finished it.
 local function holdStopped(record: Record, player: Player): boolean
 	local part = record.holdPart
 	if not part then
 		return false
+	end
+	if isStandingUp(player) then
+		return true
 	end
 	local now = os.clock()
 	local ended = record.holdEndedAt

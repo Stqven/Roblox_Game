@@ -34,6 +34,16 @@ function Slide.isOver(startedAt: number, now: number): boolean
 	return now - startedAt >= GameConfig.Slide.Duration - SNAP
 end
 
+-- How much of the pause after a cancel has run, from 0 to 1.
+function Slide.standShare(startedAt: number, now: number): number
+	local time = GameConfig.Slide.StandUpTime
+	return if time > 0 then math.clamp((now - startedAt) / time, 0, 1) else 1
+end
+
+function Slide.isStoodUp(startedAt: number, now: number): boolean
+	return now - startedAt >= GameConfig.Slide.StandUpTime - SNAP
+end
+
 -- The yaw after dt seconds of steering from yaw towards wanted, the short way round.
 function Slide.turn(yaw: number, wanted: number, dt: number): number
 	local most = math.rad(GameConfig.Slide.SteerRate) * dt

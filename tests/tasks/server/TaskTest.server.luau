@@ -657,6 +657,84 @@ local function manyStudents()
 	finish()
 end
 
+-- The pause after a cancelled slide, set here as the movement step would. The step clears it for an
+-- anchored body, so the body is left free, and the task is reached without falling in the time.
+local function standingUp()
+	everyone("Student")
+	local tasks = begin()
+	local one = students[1]
+	local made = tasks[1]
+	local character = one.Character :: Model
+	local root = rootOf(one) :: BasePart
+
+	-- Beside the task, and free to move.
+	local function beside(part: BasePart)
+		standAt(one, part, NEAR)
+		root.Anchored = false
+		task.wait(0.3)
+	end
+	-- For as long as the pause lasts, or longer if held on by a test.
+	local function pause(long: number?)
+		character:SetAttribute("StandUpStartedAt", time() + (long or 0))
+		character:SetAttribute("StandingUp", true)
+	end
+	local function stop()
+		character:SetAttribute("StandingUp", false)
+	end
+
+	beside(made.part)
+	pause(10)
+	local held = hold(one, made)
+	-- With no hold, so that only the pause can refuse the trigger.
+	local prompt = made.part:FindFirstChild("ProximityPrompt") :: ProximityPrompt
+	prompt.HoldDuration = 0
+	local triggered = trigger(one, made)
+	prompt.HoldDuration = Dummy.hold
+	check(
+		"KAN-31 refused in the pause",
+		not held and not triggered and done() == 0,
+		`hold {held}, trigger {triggered}, done {done()}`
+	)
+	stop()
+
+	beside(made.part)
+	local under = hold(one, made)
+	pause(10)
+	task.wait(0.1)
+	stop()
+	task.wait(Dummy.hold)
+	local late = trigger(one, made)
+	check(
+		"KAN-31 a hold under way is dropped",
+		under and not late and done() == 0,
+		`held {under}, then accepted {late}, done {done()}`
+	)
+
+	-- As the step runs it, it ends by itself.
+	beside(made.part)
+	pause()
+	task.wait(GameConfig.Slide.StandUpTime + 0.2)
+	local over = character:GetAttribute("StandingUp") == false
+	local took = hold(one, made)
+	task.wait(Dummy.hold)
+	local after = trigger(one, made)
+	check("KAN-31 accepted after the pause", over and took and after, `over {over}, hold {took}, trigger {after}`)
+
+	beside(tasks[2].part)
+	pause(10)
+	task.wait(0.3)
+	local off = ask:InvokeClient(one, "enabled")
+	stop()
+	task.wait(0.3)
+	local on = ask:InvokeClient(one, "enabled")
+	check(
+		"KAN-31 the client's prompts are off in the pause",
+		not off.prompts and on.prompts,
+		`in it {off.prompts}, after {on.prompts}`
+	)
+	finish()
+end
+
 -- Last, as it kicks a player.
 local function leaver()
 	everyone("Student")
@@ -727,6 +805,7 @@ local function run()
 	race()
 	cleanups()
 	manyStudents()
+	standingUp()
 	leaver()
 end
 

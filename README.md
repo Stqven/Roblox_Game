@@ -100,10 +100,17 @@ Each time you work:
 Sprinting uses stamina, shown by the bar at the bottom of the screen. When it runs out, you can sprint
 again once some of it has come back.
 
-A slide starts only on the ground at 22 studs a second or more, costs 15 stamina and lasts a second,
-whether or not Shift stays held. The view drops, the body fits under a gap 3.5 studs high, and it can
-be steered a little. A ring round the centre dot empties as it runs out. Where there is no room to
-stand at the end, the body stays low until there is.
+A slide starts only on the ground at 22 studs a second or more, costs 15 stamina and lasts up to a
+second. The view drops, the body fits under a gap 3.5 studs high, and it can be steered a little. A
+ring round the centre dot empties as it runs out. Where there is no room to stand at the end, the body
+stays low until there is.
+
+A Student has to hold Shift for the whole slide. Letting go sooner cancels it, a tap almost at once:
+they stop and stand up for 0.4 seconds, pushing off the floor, while a bar under the centre dot fills.
+They can't move, slide, jump, wall run or interact until it is over, and the sprint builds up again from
+the start. In the air the pause waits for the landing, and under something too low to stand in they
+crawl at walking speed until there is room. A grab ends it. The Chaser's slide always runs its full
+length, whether or not Shift stays held.
 
 A wall run starts by itself at the top of a jump beside a wall made for it, marked by a yellow stripe
 at eye height. It needs a sprint behind it, at least 15 studs a second, with the move key held
@@ -194,7 +201,7 @@ In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of 
 ## Movement clips
 
 Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a walk, a
-jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
+jog, a sprint, a slide, standing up from a cancelled slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
@@ -202,7 +209,7 @@ jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and thr
 ```
 
 This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
-fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
+fits the gaps, palms that reach the floor in standing up) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
 fails, and nothing has to be uploaded. Add `--video` for a film of a chase, or `--chaser` for her walk, grab and throw, in `build/body`.
 
 - `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
@@ -270,8 +277,9 @@ minutes), or use a multiplayer test with 2 players to slide into another player 
 screen draws. Run it again with the
 inbound and outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. To run some
 sections only, set the `SlideTestOnly` attribute on Workspace to their names before Play, as printed
-after `---`. Whether a tester can tell that a slide is about to end with sound off is for people to
-judge.
+after `---`. The sections for letting go of Shift mid-slide start with `cancel`. Whether a tester can
+tell that a slide is about to end with sound off, and whether they cancelled or finished one without
+being told, are for people to judge.
 
 ```
 .tools/rojo build slide.project.json --output build/slide.rbxl

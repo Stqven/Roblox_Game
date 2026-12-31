@@ -107,6 +107,12 @@ function Actions.staysQuiet(old: State, inputs: { [string]: boolean }): boolean
 	return old.shiftOwner == "Quiet" and inputs.Slide == true
 end
 
+-- Whether Shift was let go on this step. Not while keys are going elsewhere: what comes up then was
+-- not let go on purpose. By the key and not its owner, which reads "Ignored" after a block.
+function Actions.released(old: State, inputs: { [string]: boolean }): boolean
+	return Actions.has(old.down, "Slide") and not inputs.Slide and not inputs.Blocked
+end
+
 -- inputs says which actions' keys are down, by action name.
 function Actions.decode(old: State, inputs: { [string]: boolean }, situation: Situation): State
 	-- Blocked only stops actions. A key held through it is still down, so it isn't a new press after.

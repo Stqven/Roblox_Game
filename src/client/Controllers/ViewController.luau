@@ -3,7 +3,8 @@
 -- that turning, during the Chaser's swing. WallRunEffects adds the lean of a wall run. It also shows the player's own arms and legs,
 -- without the head and torso, and turns off the Backpack and, during a round, the Reset button.
 -- SprintFeel adds the bob and the wider view of a sprint. While the body lies low the view drops
--- with it, with reduced motion too.
+-- with it, with reduced motion too. In the pause after a cancelled slide the view rises with the pause,
+-- and is level as it ends.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,6 +13,8 @@ local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local Slide = require(ReplicatedStorage.Shared.Movement.Slide)
+local SlideState = require(ReplicatedStorage.Shared.Movement.SlideState)
 local BodyAnimator = require(script.Parent.BodyAnimator)
 local SprintFeel = require(script.Parent.Parent.SprintFeel)
 local ViewGlide = require(script.Parent.Parent.ViewGlide)
@@ -128,6 +131,42 @@ local function easeHeight(height: number, wanted: number, delta: number): number
 	return height + math.clamp(wanted - height, -most, most)
 end
 
+-- The eye height on its way, and the pause after a cancelled slide that it is following, if any.
+type Rise = { height: number, startedAt: number?, met: boolean }
+
+local function newRise(): Rise
+	return { height = GameConfig.View.StandEyeHeight, startedAt = nil, met = false }
+end
+
+-- In the pause the height goes by the pause's own clock, so that the view is level on the first step
+-- after it. It eases until it first meets that, so that a very short slide doesn't make it jump.
+local function stepRise(rise: Rise, character: Model, delta: number)
+	local view = GameConfig.View
+	local startedAt = character:GetAttribute("StandUpStartedAt")
+	if SlideState.isStandingUp(character) and type(startedAt) == "number" then
+		if rise.startedAt ~= startedAt then
+			rise.startedAt, rise.met = startedAt, false
+		end
+		local share = Slide.standShare(startedAt, time())
+		local wanted = view.SlideEyeHeight + (view.StandEyeHeight - view.SlideEyeHeight) * share
+		if not rise.met then
+			rise.height = easeHeight(rise.height, wanted, delta)
+			rise.met = math.abs(rise.height - wanted) < 1e-3
+		else
+			rise.height = wanted
+		end
+		return
+	end
+	local pause = rise.startedAt
+	rise.startedAt = nil
+	-- A pause that was cut short, by a grab for one, eases as anything else does.
+	if pause and Slide.isStoodUp(pause, time()) and not LowBody.isLow(character) then
+		rise.height = view.StandEyeHeight
+	else
+		rise.height = easeHeight(rise.height, LowBody.eyeHeight(character), delta)
+	end
+end
+
 -- The view, stopped short of any wall between it and the middle of the body.
 local function beforeWall(eye: Vector3, view: Vector3): Vector3
 	local map = Workspace:FindFirstChild("Map")
@@ -211,7 +250,7 @@ function ViewController.start()
 	local glide = ViewGlide.new()
 	local feel = SprintFeel.new()
 	local lastCharacter: Model? = nil
-	local eyeHeight = GameConfig.View.StandEyeHeight
+	local rise = newRise()
 
 	-- After Roblox's camera has placed the view.
 	RunService:BindToRenderStep("FirstPersonView", Enum.RenderPriority.Camera.Value + 1, function(delta: number)
@@ -219,7 +258,7 @@ function ViewController.start()
 		if character ~= lastCharacter then
 			lastCharacter = character
 			glide = ViewGlide.new()
-			eyeHeight = GameConfig.View.StandEyeHeight
+			rise = newRise()
 			SprintFeel.reset(feel)
 			feel = SprintFeel.new()
 		end
@@ -242,8 +281,8 @@ function ViewController.start()
 			if act == "Throw" then
 				bob, roll = SprintFeel.throw(elapsed)
 			end
-			eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
-			moveCamera(camera, humanoid, root, glide, bob, roll, eyeHeight, delta)
+			stepRise(rise, character, delta)
+			moveCamera(camera, humanoid, root, glide, bob, roll, rise.height, delta)
 		else
 			SprintFeel.reset(feel)
 		end
