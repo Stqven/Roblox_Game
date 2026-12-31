@@ -42,6 +42,8 @@ RunService:BindToRenderStep("ItemsTest", Enum.RenderPriority.Camera.Value + 3, f
 	end
 end)
 
+-- While set, this is a changed client that keeps its prompts on while it is down.
+local cheating = false
 local shownNow: { [ProximityPrompt]: boolean } = {}
 ProximityPromptService.PromptShown:Connect(function(prompt)
 	shownNow[prompt] = true
@@ -220,6 +222,11 @@ local function press(value: any): any
 		return { found = false, shown = false, pressed = false, hold = "no prompt", detail = "found false" }
 	end
 	local restore = if force then steal(found) else nil
+	-- From the floor a table can hide the prompt, and a changed client wouldn't care.
+	local needsSight = found.RequiresLineOfSight
+	if cheating then
+		found.RequiresLineOfSight = false
+	end
 	-- As a player would, only once it is on the screen.
 	local shownBy = os.clock() + 8
 	while not shownNow[found] and os.clock() < shownBy do
@@ -249,6 +256,7 @@ local function press(value: any): any
 	found:InputHoldEnd()
 	task.wait(0.3)
 	connection:Disconnect()
+	found.RequiresLineOfSight = needsSight
 	if restore then
 		restore()
 	end
@@ -483,6 +491,7 @@ local function answer(question: string, value: any): any
 	elseif question == "fall" then
 		return watchFall(value)
 	elseif question == "deny" then
+		cheating = value == true
 		-- As a changed client could: its prompts stay on while it is down. Only the prompts are told so. Told to
 		-- the movement step too, it would mispredict the body on every step while the prompt is held.
 		Knockdown.isDown = if value
