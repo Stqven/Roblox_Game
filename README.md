@@ -330,6 +330,7 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 It picks up, carries, returns and drops items between three players, forces another carrier's prompt, has
 the Chaser grab a carrier, and prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see
 that no item is given to it, and walls in a start to see that the other Students keep their lockers.
+It knocks a carrier down too, to see that E does nothing until they stand and that they keep the item.
 Use a multiplayer test with 3 clients.
 
 ```
