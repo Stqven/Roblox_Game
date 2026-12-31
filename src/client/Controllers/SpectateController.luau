@@ -1,0 +1,359 @@
+-- What a caught player sees until the next round: the school through the eyes of a Student who is
+-- still in, or from fixed room cameras. The server decides who is watched and says so in Watching on
+-- the local Player. This only asks for another and draws it.
+--
+-- The view follows the Student's place, eye height and left-right turning, smoothed. It is kept level,
+-- because which way others look up or down doesn't reach this client, and it takes no bob, tilt or shake.
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local ChaserLook = require(script.Parent.ChaserLook)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local HudController = require(script.Parent.HudController)
+local HudText = require(script.Parent.Parent.HudText)
+local InputController = require(script.Parent.InputController)
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local RoomCamera = require(script.Parent.Parent.RoomCamera)
+local Spectating = require(ReplicatedStorage.Shared.Spectating)
+local ThrowEffects = require(script.Parent.ThrowEffects)
+local ViewController = require(script.Parent.ViewController)
+
+local SpectateController = {}
+
+local SETTLED = 3 -- time constants in the smoothing time, which closes 95% of a gap
+-- The most the view trails the eyes, so that a runner's body never gets in front of it.
+local MAX_BEHIND, MAX_ABOVE = 0.35, 0.8 -- studs along the floor, and up or down
+local TELEPORTED = 10 -- studs, further than this isn't smoothed
+local ANSWER_TIME = 0.5 -- s a request counts as the current choice before the server's answer
+local DIM = 0.92 -- how dark the Chaser's face goes in a hold, as in HoldView
+
+-- TEMPORARY keys, until there is a settings screen for the room cameras.
+local KEYS: { [string]: { Enum.KeyCode } } = {
+	Previous = { Enum.KeyCode.Left, Enum.KeyCode.DPadLeft },
+	RoomCamera = { Enum.KeyCode.V, Enum.KeyCode.DPadUp },
+	Next = { Enum.KeyCode.Right, Enum.KeyCode.DPadRight },
+}
+local ORDER = { "Previous", "RoomCamera", "Next" }
+local PANEL_TOP, PANEL_WIDTH = 0.7, 0.5 -- of the safe area
+local NAME_LENGTH, BUTTON_LENGTH = 24, 13 -- how many times its text size each text is wide
+
+type Eyes = { character: Model, position: Vector3, yaw: number }
+
+local active = false
+local calm = false
+local eyes: Eyes? = nil
+local room = RoomCamera.new()
+local lastFrame: CFrame? = nil
+-- The body whose head is hidden, and how its name was shown.
+local worn: Model? = nil
+local wornName: Enum.HumanoidDisplayDistanceType? = nil
+-- The Chaser holding the watched Student, and since when.
+local holder: Model? = nil
+local heldSince = 0
+local askedFor: number? = nil
+local askedAt = -math.huge
+
+local function yawOf(frame: CFrame): number
+	local right = frame.RightVector
+	return math.atan2(-right.Z, right.X)
+end
+
+-- Shows a body whole again. A throw that is on show keeps its own hiding.
+local function takeOff()
+	local character = worn
+	worn = nil
+	if not character then
+		return
+	end
+	if not ThrowEffects.hides(character) then
+		ViewController.showWhole(character)
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid and wornName then
+		humanoid.DisplayDistanceType = wornName
+	end
+	wornName = nil
+end
+
+-- Hides the head and torso, with what is worn on them, on this screen only. Every frame, because parts
+-- of an avatar can arrive late.
+local function wear(character: Model, humanoid: Humanoid)
+	if worn ~= character then
+		takeOff()
+		worn = character
+		wornName = humanoid.DisplayDistanceType
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+	ViewController.showAsOwn(character)
+end
+
+-- Her face goes dark for a watcher as it does for the Student she holds.
+local function dimHolder(target: Player?)
+	local userId = target and target:GetAttribute("HeldBy")
+	local chaser = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	local character = chaser and chaser.Character
+	if holder ~= character then
+		if holder then
+			ChaserLook.setDim(holder, 0)
+		end
+		holder = character
+		heldSince = os.clock()
+	end
+	if character then
+		local dark = (os.clock() - heldSince - GameConfig.Finisher.FaceFullTime) / GameConfig.Finisher.DarkTime
+		ChaserLook.setDim(character, math.clamp(dark, 0, 1) * DIM)
+	end
+end
+
+-- The Student to show, or nil if there is none. A throw is left at once, without waiting for the server.
+local function watchedPlayer(): Player?
+	local userId = Players.LocalPlayer:GetAttribute("Watching")
+	local target = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	if
+		not target
+		or ThrowEffects.isShowing(target)
+		or not Spectating.canKeep(
+			target:GetAttribute("Role"),
+			target:GetAttribute("Status"),
+			target:GetAttribute("Thrown")
+		)
+	then
+		return nil
+	end
+	return target
+end
+
+local function throughEyes(character: Model, humanoid: Humanoid, root: BasePart, delta: number): CFrame
+	local floor = LowBody.floorHeight(humanoid, root)
+	local goal = Vector3.new(root.Position.X, floor + LowBody.eyeHeight(character), root.Position.Z)
+	local yaw = yawOf(root.CFrame)
+	local state = eyes
+	if not state or state.character ~= character or (state.position - goal).Magnitude > TELEPORTED then
+		state = { character = character, position = goal, yaw = yaw }
+		eyes = state
+	end
+	local now = state :: Eyes
+	local left = math.exp(-SETTLED * delta / GameConfig.Spectate.SmoothTime)
+	local behind = (now.position - goal) * left
+	local flat = Vector3.new(behind.X, 0, behind.Z)
+	if flat.Magnitude > MAX_BEHIND then
+		flat = flat.Unit * MAX_BEHIND
+	end
+	now.position = goal + flat + Vector3.new(0, math.clamp(behind.Y, -MAX_ABOVE, MAX_ABOVE), 0)
+	now.yaw = yaw + math.atan2(math.sin(now.yaw - yaw), math.cos(now.yaw - yaw)) * left
+	-- Never through the top of a low gap.
+	local height = ViewController.underCeiling(floor, root, now.position.Y - floor)
+	return CFrame.new(now.position.X, floor + height, now.position.Z) * CFrame.Angles(0, now.yaw, 0)
+end
+
+local function viewOf(target: Player?, delta: number): CFrame?
+	local character = target and target.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not target then
+		takeOff()
+		eyes, room = nil, RoomCamera.new()
+		return ThrowEffects.schoolCamera() or lastFrame
+	end
+	if
+		not character
+		or not character:IsDescendantOf(Workspace)
+		or not humanoid
+		or not root
+		or not root:IsA("BasePart")
+	then
+		-- Not loaded here yet: the view waits where it is.
+		takeOff()
+		eyes = nil
+		return lastFrame or ThrowEffects.schoolCamera()
+	end
+	if calm then
+		takeOff()
+		eyes = nil
+		return RoomCamera.step(room, character, root.Position, os.clock()) or lastFrame or ThrowEffects.schoolCamera()
+	end
+	room = RoomCamera.new()
+	wear(character, humanoid)
+	return throughEyes(character, humanoid, root, delta)
+end
+
+local function stop()
+	active = false
+	takeOff()
+	dimHolder(nil)
+	eyes, room, lastFrame, askedFor = nil, RoomCamera.new(), nil, nil
+	local camera = Workspace.CurrentCamera
+	if camera then
+		-- Roblox's camera takes up the next character by itself. ThrowEffects may keep its own view until then.
+		camera.CameraType = Enum.CameraType.Custom
+	end
+end
+
+local function round(): Instance?
+	return ReplicatedStorage:FindFirstChild("RoundState")
+end
+
+local function isPlaying(): boolean
+	local state = round()
+	return state ~= nil and state:GetAttribute("State") == "Playing"
+end
+
+local function ask(way: number)
+	local player = Players.LocalPlayer
+	local state = round()
+	local ids = {}
+	for _, other in Players:GetPlayers() do
+		if other ~= player and Spectating.canStart(other:GetAttribute("Role"), other:GetAttribute("Status")) then
+			table.insert(ids, other.UserId)
+		end
+	end
+	local current = player:GetAttribute("Watching") :: any
+	if askedFor and os.clock() - askedAt < ANSWER_TIME then
+		current = askedFor
+	end
+	local id = Spectating.pick(ids, current, way)
+	if state and id and id ~= current then
+		askedFor, askedAt = id, os.clock();
+		(Remotes.get("Spectate") :: RemoteEvent):FireServer(state:GetAttribute("RoundId"), id)
+	end
+end
+
+local function act(name: string)
+	if not active then
+		return
+	end
+	if name == "RoomCamera" then
+		calm = not calm
+	elseif isPlaying() then
+		ask(if name == "Next" then 1 else -1)
+	end
+end
+
+local function newKeys(parent: Instance)
+	local context = Instance.new("InputContext")
+	context.Name = "SpectateContext"
+	for name, keys in KEYS do
+		local action = Instance.new("InputAction")
+		action.Name = name
+		for _, key in keys do
+			local binding = Instance.new("InputBinding")
+			binding.Name = key.Name
+			binding.KeyCode = key
+			binding.Parent = action
+		end
+		action.Pressed:Connect(function()
+			if not InputController.keysElsewhere() then
+				act(name)
+			end
+		end)
+		action.Parent = context
+	end
+	context.Parent = parent
+end
+
+-- The name of whom is watched, with the three buttons under it. Returns what draws them each frame.
+local function newPanel(parent: Instance): (target: Player?) -> ()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Spectate"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.Enabled = false
+
+	local name = HudController.newLabel("Watching")
+	name.AnchorPoint = Vector2.new(0.5, 0)
+	name.Position = UDim2.fromScale(0.5, PANEL_TOP)
+	name.Parent = gui
+
+	local buttons: { [string]: TextButton } = {}
+	for index, action in ORDER do
+		local button = Instance.new("TextButton")
+		button.Name = action
+		button.AnchorPoint = Vector2.new(0.5, 0)
+		button.BackgroundTransparency = 0.3
+		button.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+		button.BorderSizePixel = 0
+		button.TextColor3 = Color3.new(1, 1, 1)
+		button.TextTruncate = Enum.TextTruncate.AtEnd
+		button.Position = UDim2.fromScale(0.5 + (index - 2) * PANEL_WIDTH / 3, PANEL_TOP + 0.08)
+		-- A game in first person locks the mouse. This frees it while the buttons show.
+		button.Modal = true
+		button.Activated:Connect(function()
+			act(action)
+		end)
+		button.Parent = gui
+		buttons[action] = button
+	end
+	newKeys(gui)
+	gui.Parent = parent
+
+	return function(target: Player?)
+		gui.Enabled = active
+		if not active then
+			return
+		end
+		local playing = isPlaying()
+		local shown = if target then target.DisplayName else nil
+		name.Visible = shown ~= nil or playing
+		name.Text = if shown
+			then (string.gsub(HudText.Watching, "{name}", function()
+				return shown
+			end))
+			else HudText.NoOneToWatch
+
+		local area = gui.AbsoluteSize
+		local size = HudController.textSize(area.Y, area.X * PANEL_WIDTH, NAME_LENGTH)
+		name.TextSize = size
+		name.Size = UDim2.new(PANEL_WIDTH, 0, 0, HudController.lineHeight(size))
+		local width = PANEL_WIDTH / 3 - 0.01
+		local small = HudController.textSize(area.Y, area.X * width, BUTTON_LENGTH)
+		local withKeys = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+		local texts: { [string]: string } = {
+			Previous = HudText.WatchPrevious,
+			RoomCamera = if calm then HudText.WatchEyes else HudText.WatchRoom,
+			Next = HudText.WatchNext,
+		}
+		for action, button in buttons do
+			button.Visible = playing
+			button.TextSize = small
+			button.Size = UDim2.fromScale(width, 0.07)
+			button.Text = if withKeys then `{texts[action]} ({KEYS[action][1].Name})` else texts[action]
+		end
+	end
+end
+
+function SpectateController.start()
+	local player = Players.LocalPlayer
+	-- Players who ask their device for less motion start on the fixed cameras.
+	calm = GuiService.ReducedMotionEnabled
+	local draw = newPanel(player:WaitForChild("PlayerGui"))
+
+	-- After ThrowEffects, whose view of the player's own throw is let finish first.
+	RunService:BindToRenderStep("Spectate", Enum.RenderPriority.Camera.Value + 5, function(delta: number)
+		if player:GetAttribute("Status") ~= "Spectating" or ThrowEffects.isShowing(player) then
+			if active then
+				stop()
+				draw(nil)
+			end
+			return
+		end
+		active = true
+		local target = watchedPlayer()
+		dimHolder(target)
+		local frame = viewOf(target, delta)
+		local camera = Workspace.CurrentCamera
+		if camera and frame then
+			lastFrame = frame
+			camera.CameraType = Enum.CameraType.Scriptable
+			camera.CFrame = frame
+			camera.Focus = frame * CFrame.new(0, 0, -5)
+		end
+		draw(target)
+	end)
+end
+
+return SpectateController

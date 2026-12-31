@@ -139,6 +139,11 @@ local expected: { [string]: { [string]: string } } = {
 		SoundRadius = "number",
 		DarkTime = "number",
 	},
+	Spectate = {
+		SmoothTime = "number",
+		RoomCameraHeight = "number",
+		RoomCameraStay = "number",
+	},
 	Noise = {
 		MistakeRadius = "number",
 		CrashRadius = "number",

@@ -46,6 +46,16 @@ Remotes.list = table.freeze({
 	ThrowStarted = { unreliable = false },
 	-- Whether the Chaser sees the Student it is sent to. No one else is told.
 	Spotted = { unreliable = false },
+	-- The UserId of the Student a caught player asks to watch. SpectateService checks who that is.
+	Spectate = {
+		unreliable = false,
+		fromClient = {
+			args = { "number" },
+			roles = { "Student" },
+			statuses = { "Spectating" },
+			needsRound = true,
+		},
+	},
 }) :: { [string]: Definition }
 
 -- Yields until the server has created the remote.

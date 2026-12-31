@@ -22,6 +22,7 @@ local RoundState = require(script.Parent.Services.RoundState)
 local Simulation = require(ReplicatedStorage.Shared.Movement.Simulation)
 local SlidePose = require(ReplicatedStorage.Shared.Movement.SlidePose)
 local SpawnService = require(script.Parent.Services.SpawnService)
+local SpectateService = require(script.Parent.Services.SpectateService)
 local TaskService = require(script.Parent.Services.TaskService)
 local VisionService = require(script.Parent.Services.VisionService)
 
@@ -43,6 +44,7 @@ ChaseService.start()
 -- that SpawnService reads them.
 RoleService.start()
 SpawnService.start()
+SpectateService.start()
 -- After spawning, which sets every status that the task count reads.
 TaskService.start()
 RoundService.start()
