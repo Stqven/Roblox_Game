@@ -17,6 +17,7 @@ local CrashBot = require(ReplicatedStorage:WaitForChild("CrashBot") :: ModuleScr
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local Authority = require(ReplicatedStorage.Shared.Movement.Authority)
 local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
+local Crash = require(ReplicatedStorage.Shared.Movement.Crash)
 local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
 local Sprint = require(ReplicatedStorage.Shared.Movement.Sprint)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
@@ -93,17 +94,24 @@ local function hasBody(player: Player): boolean
 		and character:IsDescendantOf(Workspace)
 end
 
+-- The body each player had when the test last looked. Nobody may die or spawn again in this test.
+local known: { [Player]: Model } = {}
+
 -- Someone who died in one check comes back for the next, so that one fault doesn't fail everything after.
+-- It is a fault all the same.
 local function waitForBody(player: Player)
-	if hasBody(player) then
+	local before = known[player]
+	if hasBody(player) and (before == nil or player.Character == before) then
+		known[player] = player.Character :: Model
 		return
 	end
-	say(`NOTE {player.Name} had no body and has to spawn again`)
+	check(`{player.Name} keeps their body`, false, "it was lost since the last check began")
 	local deadline = os.clock() + 15
 	while true do
 		if hasBody(player) then
 			local _, _, root = characterOf(player)
 			if not root.Anchored then
+				known[player] = player.Character :: Model
 				return
 			end
 		end
@@ -115,8 +123,10 @@ local function waitForBody(player: Player)
 end
 
 -- A runner goes on until the test stops them, which takes longer with a slow connection. This stops
--- anyone who heads out over the edge of the floor, from any route.
+-- anyone who heads out over the edge of the floor, from any route. Only a check that says so in advance
+-- may come that far.
 local EDGE = 8 -- studs
+local edgeExpected = false
 RunService.Heartbeat:Connect(function()
 	local floor = Workspace:FindFirstChild("Baseplate")
 	if not floor or not floor:IsA("BasePart") then
@@ -133,7 +143,12 @@ RunService.Heartbeat:Connect(function()
 		local overZ = math.abs(out.Z) > floor.Size.Z / 2 - EDGE and out.Z * way.Z > 0
 		if overX or overZ then
 			player:SetAttribute("TestWalk", nil)
-			say(string.format("NOTE %s stopped at the edge of the floor, z %.1f", player.Name, root.Position.Z))
+			local where = string.format("stopped at the edge, z %.1f", root.Position.Z)
+			if edgeExpected then
+				say(`NOTE {player.Name} {where}, as this check allows`)
+			else
+				check(`{player.Name} stays on the floor`, false, where)
+			end
 		end
 	end
 end)
@@ -200,6 +215,124 @@ local function wallAt(degrees: number): Part
 	return solid("CrashTestWall", frame, Vector3.new(40, 10, 2))
 end
 
+type Partner = { name: string, fresh: boolean, since: number? }
+type Knock = {
+	player: Player,
+	t: number,
+	position: Vector3,
+	by: string,
+	partners: { Partner },
+	upSince: number?, -- since standing up from the fall before, below 0 if still down
+}
+
+-- Every fall since the last record(), and who the server saw meet on that very step. When a pair last
+-- crashed is kept here as well, apart from CrashService's own table, to judge that by.
+local knocks: { Knock } = {}
+local pairsAt: { [string]: number } = {}
+local lastUntil: { [Player]: number } = {}
+
+-- On the same step as the crash check and after it, so the positions and speeds are the ones it judged.
+RunService:BindToAnimation(function()
+	local now = time()
+	local met: { [Player]: { Partner } } = {}
+	local able: { { player: Player, body: any } } = {}
+	for _, player in Players:GetPlayers() do
+		met[player] = {}
+		if hasBody(player) then
+			local character, _, root = characterOf(player)
+			if CrashState.canCrash(player, root, now) then
+				table.insert(able, { player = player, body = CrashState.body(player, character, root, now) })
+			end
+		end
+	end
+	for index, one in able do
+		for other = index + 1, #able do
+			local two = able[other]
+			if Crash.haveMet(one.body, two.body) then
+				local key = Crash.pairKey(one.player.UserId, two.player.UserId)
+				local last = pairsAt[key]
+				local since = if last then now - last else nil
+				local fresh = since == nil or since >= FALL.PairCooldown - 1e-6
+				if fresh then
+					pairsAt[key] = now
+				end
+				table.insert(met[one.player], { name = two.player.Name, fresh = fresh, since = since })
+				table.insert(met[two.player], { name = one.player.Name, fresh = fresh, since = since })
+			end
+		end
+	end
+	for player, partners in met do
+		if not hasBody(player) then
+			continue
+		end
+		local character, _, root = characterOf(player)
+		-- By the time it ends and not by whether they are down, so that a fall on the step on which the one
+		-- before ended counts too.
+		local untilTime, before = Knockdown.untilTime(character), lastUntil[player]
+		if untilTime >= 0 and untilTime ~= before then
+			lastUntil[player] = untilTime
+			table.insert(knocks, {
+				player = player,
+				t = now,
+				position = root.Position,
+				by = Knockdown.cause(character),
+				partners = partners,
+				upSince = if before then now - before else nil,
+			})
+		end
+	end
+end, Enum.StepFrequency.Hz60, 3006)
+
+-- Whether the rule allows a fall between Students: only after getting up from the one before, and only
+-- with someone the player hadn't crashed with in the last 3 s.
+local function isAllowed(knock: Knock): boolean
+	if knock.by ~= "Student" or (knock.upSince ~= nil and knock.upSince < -1e-3) then
+		return false
+	end
+	for _, partner in knock.partners do
+		if partner.fresh then
+			return true
+		end
+	end
+	return false
+end
+
+-- Prints each fall since the last record(). Returns how many the rule doesn't allow, and each one's count.
+local function sayKnocks(name: string, players: { Player }): (number, { number })
+	local broken, counts = 0, table.create(#players, 0)
+	local first = if knocks[1] then knocks[1].t else 0
+	for _, knock in knocks do
+		local at = table.find(players, knock.player)
+		if at then
+			counts[at] += 1
+		end
+		local ok = isAllowed(knock)
+		broken += if ok then 0 else 1
+		local with = {}
+		for _, partner in knock.partners do
+			local since = if partner.since
+				then string.format("%.2f s after their last", partner.since)
+				else "their first"
+			table.insert(with, `{partner.name} ({since}{if partner.fresh then "" else ", too soon"})`)
+		end
+		say(
+			string.format(
+				"KNOCK %s: %s at %.2f s, x %.1f z %.1f, by %s, met %s%s%s",
+				name,
+				knock.player.Name,
+				knock.t - first,
+				knock.position.X,
+				knock.position.Z,
+				knock.by,
+				if #with > 0 then table.concat(with, " and ") else "nobody",
+				if knock.upSince then string.format(", %.2f s after getting up", knock.upSince) else "",
+				if ok then "" else " (breaks the rule)"
+			)
+		)
+	end
+	return broken, counts
+end
+
 local function stand(player: Player, x: number, z: number, way: Vector3)
 	local character, humanoid, root = characterOf(player)
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -226,6 +359,7 @@ end
 -- Stands a player still, with a full stamina bar.
 local function place(player: Player, role: string, x: number, z: number, way: Vector3)
 	player:SetAttribute("TestWalk", nil)
+	edgeExpected = false
 	waitForBody(player)
 	ask:InvokeClient(player, "sprint", false)
 	ask:InvokeClient(player, "slide", false)
@@ -262,6 +396,7 @@ end
 
 local function record(players: { Player })
 	table.clear(noises)
+	table.clear(knocks)
 	for _, player in players do
 		logs[player] = {}
 	end
@@ -794,12 +929,14 @@ local function refusals(player: Player)
 end
 
 -- Two or more players start at these places at once.
-local function meet(starts: { any }, seconds: number, during: (() -> ())?): { { any } }
+-- edge says that a runner may get as far as the edge of the floor before this ends.
+local function meet(starts: { any }, seconds: number, during: (() -> ())?, edge: boolean?): { { any } }
 	local players = {}
 	for _, start in starts do
 		place(start.player, start.role or "Student", start.x or LANE_X, start.z, start.way)
 		table.insert(players, start.player)
 	end
+	edgeExpected = edge == true
 	task.wait(FALL.SpawnProtection)
 	for _, start in starts do
 		PlayerState.setStatus(start.player, start.status or "Alive")
@@ -854,7 +991,7 @@ local function bodies(player: Player, other: Player?, third: Player?)
 	taken = meet({ ahead, towards }, 6, function()
 		ask:InvokeClient(player, "record")
 		ask:InvokeClient(other, "record")
-	end)
+	end, true)
 	local shown = { ask:InvokeClient(player, "samples"), ask:InvokeClient(other, "samples") }
 	check(
 		"AC3 two sprinting head-on crash once each",
@@ -1040,7 +1177,7 @@ local function bodies(player: Player, other: Player?, third: Player?)
 		falls(taken) == "0, 0" and nearest(taken) < 3 and topSpeed(taken[1]) > 22,
 		string.format("met %.2f apart at up to %.1f", nearest(taken), topSpeed(taken[1]))
 	)
-	taken = meet({ ahead, { player = other, role = "Chaser", z = -40, way = SOUTH, sprint = true } }, 4)
+	taken = meet({ ahead, { player = other, role = "Chaser", z = -40, way = SOUTH, sprint = true } }, 4, nil, true)
 	check(
 		"meeting the Chaser knocks nobody down",
 		falls(taken) == "0, 0" and nearest(taken) < 3,
@@ -1051,11 +1188,36 @@ local function bodies(player: Player, other: Player?, third: Player?)
 		say("SKIPPED three Students: needs a third player")
 		return
 	end
-	taken = meet({ ahead, towards, { player = third, z = 44, way = NORTH, sprint = true } }, 4)
+	local trio = { player, other, third }
+	local three = { ahead, towards, { player = third, z = 44, way = NORTH, sprint = true } }
+	-- Each stops at their first fall, so that nobody runs into anyone after getting up.
+	meet(three, 2.5, function()
+		local fallen: { [Player]: boolean } = {}
+		waitFor(6, function()
+			local all = true
+			for _, each in trio do
+				if not fallen[each] and isDown(each) then
+					fallen[each] = true
+					each:SetAttribute("TestWalk", nil)
+				end
+				all = all and fallen[each] == true
+			end
+			return all
+		end)
+	end)
+	local broken, counts = sayKnocks("three who stop", trio)
 	check(
-		"three who meet each fall once",
-		falls(taken) == "1, 1, 1" and countNoises("StudentCrash") == 3,
-		`{falls(taken)} falls, {countNoises("StudentCrash")} noises`
+		"three who meet at once each fall once",
+		table.concat(counts, ", ") == "1, 1, 1" and broken == 0 and countNoises("StudentCrash") == 3,
+		`{table.concat(counts, ", ")} falls, {broken} against the rule, {countNoises("StudentCrash")} noises`
+	)
+	-- Someone who has just got up can be knocked down again, but only by somebody else.
+	meet(three, 4)
+	broken, counts = sayKnocks("three who run on", trio)
+	check(
+		"three who run on fall again only after getting up, and with someone new",
+		math.min(table.unpack(counts)) >= 1 and broken == 0 and countNoises("StudentCrash") == #knocks,
+		`{table.concat(counts, ", ")} falls, {broken} against the rule, {countNoises("StudentCrash")} noises`
 	)
 end
 
@@ -1570,6 +1732,9 @@ local function start()
 		local ok, problem = xpcall(section[2], debug.traceback, table.unpack(readyPlayers, 1, 3))
 		if not ok then
 			check(`{section[1]} ran`, false, tostring(problem))
+		end
+		for _, player in readyPlayers do
+			waitForBody(player)
 		end
 	end
 end
