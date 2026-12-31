@@ -1,0 +1,71 @@
+{
+  "name": "Roblox_Game_WallTest",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$attributes": {
+        "RoundMinPlayers": 1000
+      },
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1024,
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "AuthorityMode": "Server",
+        "NextGenerationReplication": "Enabled",
+        "PlayerScriptsUseInputActionSystem": "Enabled",
+        "UseFixedSimulation": "Enabled",
+        "SignalBehavior": "Deferred"
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Color": [0.388, 0.373, 0.384],
+          "CFrame": [0, -8, -70, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Size": [180, 16, 240]
+        }
+      },
+      "Map": {
+        "$path": "tests/gym/map"
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "SprintTestShared": {
+        "$path": "tests/sprint/shared"
+      },
+      "WallTestShared": {
+        "$path": "tests/wall/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "WallTest": {
+        "$path": "tests/wall/server"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson",
+        "CameraMaxZoomDistance": 0.5,
+        "EnableMouseLockOption": false,
+        "CharacterUseJumpPower": false
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        },
+        "WallTestClient": {
+          "$path": "tests/wall/client"
+        }
+      }
+    }
+  }
+}
