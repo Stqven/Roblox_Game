@@ -3,6 +3,8 @@
 -- PrincipalFigure. In her own view she sees her dress, arms, legs and shoes, made of simple parts, as
 -- her eyes are inside the model.
 --
+-- In a wall run her wall-side hand is on the wall, in both.
+--
 -- Everything is anchored and touches nothing, so it can't affect movement or prediction. Her hit shape,
 -- eye height and the points used for sight checks stay the avatar's. The run shows only while
 -- SpottedChase is true, and changes nothing but how she looks.
@@ -12,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local WallRunState = require(ReplicatedStorage.Shared.Movement.WallRunState)
 local BodyAnimator = require(script.Parent.BodyAnimator)
 local PrincipalFigure = require(script.Parent.Parent.PrincipalFigure)
 local ViewController = require(script.Parent.ViewController)
@@ -57,6 +60,8 @@ local HANG = {
 }
 local THROW_TAKES = 0.12 -- s for the throw to take over the arm
 local GRIP = 0.4 -- studs from her wrist to the middle of her palm
+local FINGER_REACH = 0.64 -- studs from her wrist to her fingertips, in her own view
+local WALL_DROP = 0.2 -- how far down her arm points in a wall run
 local ARM_OUT = 0.1 -- keeps her arms clear of the dress
 local AVATAR_LEG, AVATAR_HIP = 1.67, 1.8 -- studs from hip to ankle, and HipHeight, of the clips' body
 local STRIDE = 1.4 -- her feet reach further than the avatar's
@@ -285,7 +290,38 @@ local function along(from: Vector3, to: Vector3, right: Vector3): CFrame
 	return CFrame.fromMatrix((from + to) / 2, side.Unit, up)
 end
 
-local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, low: boolean)
+-- Which arm is on the wall in a wall run, or nil. A grab or a hold comes before the wall.
+local function wallArm(character: Model, base: CFrame, wall: WallRunState.Contact?): string?
+	if not wall then
+		return nil
+	end
+	local side = if wall.normal:Dot(base.RightVector) < 0 then "Right" else "Left"
+	if side == "Right" and (reaches[character] or BodyAnimator.acting(character)) then
+		return nil
+	end
+	return side
+end
+
+-- The way a straight arm of this length points from the shoulder, so that its tip ends on the wall,
+-- ahead.
+local function ontoWall(character: Model, shoulder: Vector3, wall: WallRunState.Contact, length: number): Vector3
+	local yaw = (character:GetAttribute("WallRunYaw") or 0) :: any
+	local ahead = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	local gap = (shoulder - wall.position):Dot(wall.normal)
+	local towards = math.clamp(gap / length, -0.9, 0.9)
+	local flat = (ahead - wall.normal * ahead:Dot(wall.normal)) * Vector3.new(1, 0, 1)
+	local forward = math.sqrt(math.max(0, 1 - towards * towards - WALL_DROP * WALL_DROP))
+	return (flat.Unit * forward - wall.normal * towards - Vector3.yAxis * WALL_DROP).Unit
+end
+
+local function poseOwn(
+	character: Model,
+	own: Own,
+	base: CFrame,
+	floor: number,
+	low: boolean,
+	wall: WallRunState.Contact?
+)
 	local parts: { BasePart }, frames: { CFrame } = {}, {}
 	local function place(made: BasePart, frame: CFrame)
 		table.insert(parts, made)
@@ -302,6 +338,7 @@ local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, 
 	local torso = character:FindFirstChild("UpperTorso")
 	local lean = if not low and torso and torso:IsA("BasePart") then torso.CFrame.Rotation else base.Rotation
 	local waist = base * Vector3.new(0, WAIST, 0)
+	local onWall = wallArm(character, base, wall)
 	for _, limb in own.limbs do
 		local prefix = limb.prefix
 		local shoulder = waist + lean * (SHOULDER * Vector3.new(limb.side, 1, 1))
@@ -310,6 +347,10 @@ local function poseOwn(character: Model, own: Own, base: CFrame, floor: number, 
 		if low then
 			upper = (-Vector3.yAxis + base.RightVector * limb.side * ARM_OUT / 2).Unit
 			fore = -Vector3.yAxis
+		end
+		if wall and prefix == onWall then
+			upper = ontoWall(character, shoulder, wall, ARM_LENGTH * 2 + FINGER_REACH)
+			fore = upper
 		end
 		local ahead, amount = reachOf(character, base, prefix, REACH_DOWN, HOLD_DOWN, HOLD_IN)
 		if prefix == "Left" then
@@ -466,6 +507,7 @@ local function poseFigure(
 	figure: PrincipalFigure.Figure,
 	base: CFrame,
 	low: boolean,
+	wall: WallRunState.Contact?,
 	delta: number
 )
 	local function turnOf(name: string): CFrame
@@ -552,6 +594,20 @@ local function poseFigure(
 	pose.tuck = look.tuck
 	PrincipalFigure.pose(figure, base, pose)
 
+	-- Posed first, to find her shoulder. As a reach, the arm is over the chase run and isn't drawn in
+	-- from the wall.
+	local onWall = wallArm(character, base, wall)
+	if wall and onWall then
+		local index, joints = figure.index, figure.joints
+		local shoulder = base * figure.world[index[onWall .. "UpperArm"]].Position
+		local length = joints[index[onWall .. "LowerArm"]].rest.Position.Magnitude
+			+ joints[index[onWall .. "Hand"]].rest.Position.Magnitude
+			+ HAND
+		local aimed = base:VectorToObjectSpace(ontoWall(character, shoulder, wall, length))
+		pose.reach[onWall] = { UpperArm = aimed, LowerArm = aimed, Hand = aimed, amount = 1 }
+		PrincipalFigure.pose(figure, base, pose)
+	end
+
 	while map and drawIn(look, figure, pose, base, params) do
 		PrincipalFigure.pose(figure, base, pose)
 	end
@@ -568,12 +624,13 @@ local function pose(character: Model, look: Look, delta: number)
 	local low = LowBody.isLow(character)
 	local floor = ViewController.floorHeight(humanoid, root)
 	local base = CFrame.new(root.Position.X, floor, root.Position.Z) * root.CFrame.Rotation
+	local wall = if low then nil else WallRunState.contact(character, root)
 	if look.own then
-		poseOwn(character, look.own, base, floor, low)
+		poseOwn(character, look.own, base, floor, low, wall)
 	end
 	if look.figure then
 		follow(character, look, root, low, delta)
-		poseFigure(character, look, look.figure, base, low, delta)
+		poseFigure(character, look, look.figure, base, low, wall, delta)
 		local dim = dims[character] or 0
 		if dim ~= look.dim then
 			look.dim = dim

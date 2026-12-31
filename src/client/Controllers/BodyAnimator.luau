@@ -9,6 +9,7 @@ local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 local Authority = require(ReplicatedStorage.Shared.Movement.Authority)
 local BodyMotion = require(script.Parent.Parent.BodyMotion)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local WallRunPose = require(ReplicatedStorage.Shared.Movement.WallRunPose)
 
 local BodyAnimator = {}
 
@@ -170,6 +171,10 @@ local function update(player: Player)
 	for part, joint in body.joints do
 		local turn = pose.turns[part]
 		joint.Transform = if part == "LowerTorso" then turn + pose.hips * (humanoid.HipHeight / HIP_HEIGHT) else turn
+	end
+	-- Over the clips, which put the arm back once the run is over. A grab or a throw comes first.
+	if not body.act then
+		WallRunPose.apply(character)
 	end
 end
 

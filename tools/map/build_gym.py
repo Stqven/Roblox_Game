@@ -56,8 +56,14 @@ WALLS = {
     "Hallway_East": (51, 52, 0, 14, -150, -110),
     "PairWall_West": (-33, -32, 0, 24, -75, -45),
     "PairWall_East": (-20, -19, 0, 24, -75, -45),
+    # A wall with a doorway: a run has to end at the frame.
+    "FrameWall_South": (-81, -80, 0, 12, -50, -20),
+    "FrameWall_PostSouth": (-81.15, -79.85, 0, 12, -53, -50),
+    "FrameWall_PostNorth": (-81.15, -79.85, 0, 12, -62, -59),
+    "FrameWall_North": (-81, -80, 0, 12, -92, -62),
 }
-RUNNABLE = ("PairWall_West", "PairWall_East")
+PAIR_WALLS = ("PairWall_West", "PairWall_East")
+RUNNABLE = (*PAIR_WALLS, "FrameWall_South", "FrameWall_North")
 
 TABLES = [
     (-22, -18, 0, 3, -10, -2),
@@ -100,6 +106,7 @@ LABELS = {
     "Table_3": (-20, -24, ["Table", "4 x 8", "3 high"]),
     "Table_4": (-34, -24, ["Table", "4 x 8", "3 high"]),
     "PairWall": (-26, -40, ["Wall pair", "12 apart", "30 long", "24 high", "wallrun ok"]),
+    "FrameWall": (-73, -16, ["Door frame", "6 wide", "12 high", "wallrun ok", "not frame"]),
     "Ledge_4": (-49.5, -5, ["Ledge 4", "10 x 8"]),
     "Ledge_8": (-49.5, -15, ["Ledge 8", "10 x 8"]),
     "Ledge_12": (-49.5, -25, ["Ledge 12", "10 x 8"]),
@@ -231,12 +238,17 @@ ASKED = {
     "wall pair gap": [12],
     "wall pair length": [30, 30],
     "wall pair height": [24, 24],
+    "doorway width": [6],
+    "door wall height": [12, 12, 12, 12],
+    "door wall length": [30, 30],
     "ledge heights": [4, 8, 12, 16, 18],
     "table heights": [3, 3, 3, 3],
 }
 
 # Pieces that must meet face to face, with no gap between them.
 CONTACTS = [
+    ("FrameWall_South", "FrameWall_PostSouth"),
+    ("FrameWall_PostNorth", "FrameWall_North"),
     ("Corner_West", "Corner_North"),
     ("Corner_InnerVertical", "Corner_InnerHorizontal"),
     ("UTurn_West", "UTurn_North"),
@@ -256,6 +268,7 @@ SHARE_A_LABEL = """
     LowGapBar Corner_West Corner_North Corner_InnerVertical Corner_InnerHorizontal
     UTurn_West UTurn_East UTurn_North UTurn_Divider Hallway_West Hallway_Middle Hallway_East
     PairWall_West PairWall_East
+    FrameWall_South FrameWall_PostSouth FrameWall_PostNorth FrameWall_North
 """.split()
 
 
@@ -308,6 +321,13 @@ def measured(boxes):
             "%s high" % shown(pair_west.high[1], pair_east.high[1]),
             "wallrun ok",
         ],
+        "FrameWall": [
+            "Door frame",
+            "%s wide" % shown(b["FrameWall_PostSouth"].low[2] - b["FrameWall_PostNorth"].high[2]),
+            "%s high" % shown(*[box.high[1] for n, box in b.items() if n.startswith("FrameWall_")]),
+            "wallrun ok",
+            "not frame",
+        ],
         "Ramp": [
             "Ramp",
             "%s wide" % shown(b["Ramp"].size[0]),
@@ -354,8 +374,11 @@ def asked_sizes(b):
         "narrow hallway width": [b["Hallway_Middle"].low[0] - b["Hallway_West"].high[0]],
         "wide hallway width": [b["Hallway_East"].low[0] - b["Hallway_Middle"].high[0]],
         "wall pair gap": [b["PairWall_East"].low[0] - b["PairWall_West"].high[0]],
-        "wall pair length": [b[name].size[2] for name in RUNNABLE],
-        "wall pair height": [b[name].size[1] for name in RUNNABLE],
+        "wall pair length": [b[name].size[2] for name in PAIR_WALLS],
+        "wall pair height": [b[name].size[1] for name in PAIR_WALLS],
+        "doorway width": [b["FrameWall_PostSouth"].low[2] - b["FrameWall_PostNorth"].high[2]],
+        "door wall height": [v.size[1] for n, v in b.items() if n.startswith("FrameWall_")],
+        "door wall length": [b["FrameWall_South"].size[2], b["FrameWall_North"].size[2]],
         "ledge heights": sorted(v.high[1] for n, v in b.items() if n.startswith("Ledge_")),
         "table heights": [v.size[1] for n, v in b.items() if n.startswith("Table_")],
     }
@@ -397,7 +420,7 @@ def check_parts(model, floor, config):
 
     runnable = sorted(n for n, p in boxes.items() if "WallRunnable" in p.tags)
     if runnable != sorted(RUNNABLE):
-        fail("WallRunnable is on %s, not only the wall pair" % runnable)
+        fail("WallRunnable is on %s, not only %s" % (runnable, sorted(RUNNABLE)))
 
     names = sorted(solids)
     for index, a in enumerate(names):
