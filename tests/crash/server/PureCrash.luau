@@ -31,8 +31,12 @@ return function(check: Check)
 	local function met(a: Vector3, b: Vector3, apart: Vector3?, running: boolean?): any
 		local function body(position: Vector3, velocity: Vector3): any
 			local ran = if running == nil then velocity.Magnitude > GameConfig.Student.WalkSpeed else running
-			local stopped = { velocity = Vector3.zero, running = false }
-			return { position = position, radius = 1.2, recent = { stopped, { velocity = velocity, running = ran } } }
+			local stopped = { velocity = Vector3.zero, running = false, aloft = false }
+			return {
+				position = position,
+				radius = 1.2,
+				recent = { stopped, { velocity = velocity, running = ran, aloft = false } },
+			}
 		end
 		local one, other = body(Vector3.zero, a), body(apart or Vector3.new(0, 0, -2.4), b)
 		local there, back = Crash.haveMet(one, other), Crash.haveMet(other, one)

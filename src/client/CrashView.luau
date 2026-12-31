@@ -7,7 +7,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Crash = require(ReplicatedStorage.Shared.Movement.Crash)
 local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
-local SprintFeel = require(script.Parent.SprintFeel)
+local ReducedMotion = require(script.Parent.ReducedMotion)
 
 local CrashView = {}
 
@@ -22,7 +22,7 @@ local since = 0
 
 -- How far the view shakes, to its right and up, this long after the crash. Never more than ShakeMax.
 function CrashView.shake(elapsed: number): Vector2
-	if SprintFeel.isReducedMotion() or elapsed >= SHAKE_TIME then
+	if ReducedMotion.isOn() or elapsed >= SHAKE_TIME then
 		return Vector2.zero
 	end
 	local size = GameConfig.View.ShakeMax * math.sqrt(0.5) * (1 - elapsed / SHAKE_TIME)

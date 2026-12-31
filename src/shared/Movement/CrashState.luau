@@ -2,7 +2,9 @@
 -- yield, and may write only what the simulation allows.
 --
 -- Both sides look for walls, so that a player's own screen shows that crash at once, and the server's
--- answer is the one that counts. Only the server knows where two players met: see CrashService.
+-- answer is the one that counts. A wall run and a crash can't both begin on one step: the run needs
+-- no floor underneath, by the same test that a crash needs one. Only the server knows where two
+-- players met: see CrashService.
 --
 -- It leaves these attributes on the character: KnockedUntil, read through Knockdown; KnockedBy, "Wall"
 -- or "Student", the last crash's cause, and "" before one; and CrashFreeSince, when the character
@@ -117,7 +119,8 @@ end
 local function hitWall(player: Player, character: Model, humanoid: Humanoid, root: BasePart, now: number): boolean
 	for _, moment in recent(player, character, now) do
 		local before = moment.velocity
-		if before.Magnitude < GameConfig.Fall.CrashSpeed then
+		-- A wall met in the air, or run along, is no crash, even if the body lands on this step.
+		if moment.aloft or before.Magnitude < GameConfig.Fall.CrashSpeed then
 			continue
 		end
 		local normal = wallAhead(character, humanoid, root, before.Unit)
@@ -174,10 +177,12 @@ function CrashState.step(
 	end
 	local velocity = root.AssemblyLinearVelocity
 	local gain = character:GetAttribute("SprintGain")
-	-- Both are still as the last step left them, so they belong to this velocity.
+	local onWall = character:GetAttribute("WallRunning") == true
+	-- The attributes are still as the last step left them, so they belong to this velocity.
 	remember(player, character, {
 		velocity = Vector3.new(velocity.X, 0, velocity.Z),
-		running = character:GetAttribute("Sliding") == true or (type(gain) == "number" and gain > 0),
+		running = onWall or character:GetAttribute("Sliding") == true or (type(gain) == "number" and gain > 0),
+		aloft = onWall or Sprint.inAir(humanoid:GetState()),
 	}, now)
 
 	if Knockdown.isDown(character) then

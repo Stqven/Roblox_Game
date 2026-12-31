@@ -36,6 +36,9 @@
       "Shared": {
         "$path": "src/shared"
       },
+      "CrashBot": {
+        "$path": "tests/crash/shared/CrashBot.luau"
+      },
       "HoldBot": {
         "$path": "tests/hold/shared/HoldBot.luau"
       }

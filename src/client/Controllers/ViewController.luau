@@ -1,6 +1,6 @@
--- The local player's first-person view. It moves the camera's position only, never its turning,
--- which the server reads as the way the player faces. Only GrabEffects limits the turning, during
--- the Chaser's swing. It also shows the player's own arms and legs,
+-- The local player's first-person view. It moves the camera's position and rolls it a little, but never
+-- turns the way it looks, which the server reads as the way the player faces. Only GrabEffects limits
+-- that turning, during the Chaser's swing. WallRunEffects adds the lean of a wall run. It also shows the player's own arms and legs,
 -- without the head and torso, and turns off the Backpack and, during a round, the Reset button.
 -- SprintFeel adds the bob and the wider view of a sprint. While the body lies low the view drops
 -- with it, with reduced motion too.
@@ -173,8 +173,9 @@ local function moveCamera(
 	camera.CFrame += move
 	-- Moved together, so Roblox's camera still measures first-person distance.
 	camera.Focus += move
-	-- The server reads the way a player faces from the right vector. A roll only turns that when looking up
-	-- or down, so it fades out there. Roblox's camera starts from the look vector, so no roll adds up.
+	-- The server reads the way a player faces from the look vector, which no roll turns. Looking almost
+	-- straight up or down it reads the right vector instead, which a roll would turn, so the roll fades out
+	-- towards there. Roblox's camera starts from the look vector, so no roll adds up.
 	camera.CFrame *= CFrame.Angles(0, 0, roll * math.max(0, 1 - 2 * math.abs(look.Y)))
 end
 

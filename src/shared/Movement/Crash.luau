@@ -16,8 +16,9 @@ local ANGLE_SNAP = 1e-3 -- radians
 local TOUCH = 0.2 -- studs
 local LEVEL = 2 -- studs
 
--- running is whether the movement step had the body sprinting or sliding.
-export type Moment = { velocity: Vector3, running: boolean }
+-- What the movement step had the body doing: running is sprinting, sliding or running along a wall,
+-- and aloft is in the air or on a wall.
+export type Moment = { velocity: Vector3, running: boolean, aloft: boolean }
 export type Body = {
 	position: Vector3,
 	radius: number,

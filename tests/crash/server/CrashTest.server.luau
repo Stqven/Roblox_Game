@@ -12,8 +12,10 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local CrashBot = require(ReplicatedStorage:WaitForChild("CrashBot") :: ModuleScript) :: any
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
+local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
 local Sprint = require(ReplicatedStorage.Shared.Movement.Sprint)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 local NoiseEvents = require(Services:WaitForChild("NoiseEvents") :: ModuleScript) :: any
@@ -44,6 +46,7 @@ local function check(name: string, ok: boolean, detail: string)
 end
 
 HoldBot.start()
+CrashBot.start()
 
 local ask = Instance.new("RemoteFunction")
 ask.Name = "CrashTestAsk"
@@ -86,6 +89,7 @@ RunService:BindToAnimation(function()
 		end
 		local character, humanoid, root = characterOf(player)
 		local velocity = root.AssemblyLinearVelocity
+		local sink = root:FindFirstChild("WallRunSink") :: any
 		table.insert(log, {
 			t = time(),
 			down = Knockdown.isDown(character),
@@ -98,6 +102,9 @@ RunService:BindToAnimation(function()
 			air = Sprint.inAir(humanoid:GetState()),
 			sliding = character:GetAttribute("Sliding") == true,
 			low = character:GetAttribute("SlideLow") == true,
+			onWall = character:GetAttribute("WallRunning") == true,
+			sink = sink ~= nil and sink.Enabled,
+			fall = -velocity.Y,
 		})
 	end
 end, Enum.StepFrequency.Hz60, 3005)
@@ -226,6 +233,10 @@ type Route = {
 	jumpAt: number?, -- the z to jump at
 }
 
+local function jump(player: Player)
+	player:SetAttribute("TestJump", ((player:GetAttribute("TestJump") or 0) :: any) + 1)
+end
+
 -- One player runs at whatever is there.
 local function run(player: Player, route: Route): { any }
 	local way = route.way or NORTH
@@ -245,8 +256,7 @@ local function run(player: Player, route: Route): { any }
 		if press[2] == "slide" then
 			ask:InvokeClient(player, "slide", true)
 		else
-			local _, humanoid = characterOf(player)
-			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+			jump(player)
 		end
 	end
 	task.wait(math.max(0, route.seconds - (os.clock() - began)))
@@ -462,6 +472,82 @@ local function shapes(player: Player)
 	judge("upright into the top of a low gap knocks down", log, 1)
 	log = run(player, { x = BAR_X, slideAt = BAR_Z + 9, seconds = 3.5 })
 	judge("sliding under a low gap does nothing", log, 0, log[#log].position.Z < BAR_Z)
+end
+
+-- The wall runs of KAN-52 beside crashes.
+local function wallRuns(player: Player)
+	local function runnable(frame: CFrame, size: Vector3): Part
+		local part = solid("CrashTestRunnable", frame, size)
+		part:AddTag("WallRunnable")
+		return part
+	end
+	local function onWall(log: { any }): number
+		local count = 0
+		for _, entry in log do
+			count += if entry.onWall then 1 else 0
+		end
+		return count
+	end
+	-- One on each side, so that another run could start after the first.
+	local sides = {}
+	for _, side in { -1, 1 } do
+		table.insert(sides, runnable(CFrame.new(LANE_X + side * 2.6, 10, -60), Vector3.new(2, 20, 60)))
+	end
+	local log = run(player, { jumpAt = -26, seconds = 5.5 })
+	judge("running along a wall is no crash", log, 0, onWall(log) > 20, `, {onWall(log)} steps on it`)
+
+	place(player, "Student", LANE_X, START_Z, NORTH)
+	task.wait(FALL.SpawnProtection)
+	record({ player })
+	go(player, NORTH, true)
+	waitFor(6, function()
+		return zOf(player) < -26
+	end)
+	jump(player)
+	local character = characterOf(player)
+	local ran = waitFor(2, function()
+		return character:GetAttribute("WallRunning") == true
+	end)
+	task.wait(0.3)
+	-- As CrashService does when another Student is met.
+	CrashState.knock(character, "Student", time())
+	task.wait(0.5)
+	local lean = ask:InvokeClient(player, "lean")
+	task.wait(FALL.KnockdownTime)
+	log = finish({ player })[1]
+	for _, part in sides do
+		part:Destroy()
+	end
+	local steps, still, fastest = 0, 0, 0
+	for _, entry in log do
+		if entry.down then
+			steps += 1
+			-- The first is the step the crash was found on. The run ends on the next.
+			still += if steps > 1 and (entry.onWall or entry.sink) then 1 else 0
+			fastest = math.max(fastest, entry.fall)
+		end
+	end
+	check(
+		"a fall ends a wall run, and none starts while down",
+		ran and steps > 60 and still <= 1,
+		`ran: {ran}, {still} of {steps} steps down still on a wall or held up`
+	)
+	check(
+		"and full gravity is back",
+		fastest > GameConfig.Wall.SinkSpeed + 4,
+		string.format("fell at up to %.1f", fastest)
+	)
+	check("and the view's lean is gone", lean == 0, string.format("%.1f degrees after 0.5 s", lean))
+	check("and the body stands up on the floor", not log[#log].low and not log[#log].air, `low: {log[#log].low}`)
+
+	local wall = runnable(CFrame.new(LANE_X, 10, WALL_Z) * CFrame.Angles(0, math.rad(45), 0), Vector3.new(40, 20, 2))
+	log = run(player, { jumpAt = WALL_Z + 11, seconds = 4 })
+	wall:Destroy()
+	judge("jumping at a runnable wall at 45 degrees is no crash", log, 0, nil, `, {onWall(log)} steps on it`)
+	wall = runnable(CFrame.new(LANE_X, 10, WALL_Z), Vector3.new(40, 20, 2))
+	log = run(player, { jumpAt = WALL_Z + 10, seconds = 4 })
+	wall:Destroy()
+	judge("jumping straight at a runnable wall is no crash", log, 0, nil, `, {onWall(log)} steps on it`)
 end
 
 local function slides(player: Player)
@@ -795,6 +881,7 @@ local function start()
 		{ "straight", straight },
 		{ "angles", angles },
 		{ "shapes", shapes },
+		{ "wall runs", wallRuns },
 		{ "slides", slides },
 		{ "refusals", refusals },
 		{ "bodies", bodies },

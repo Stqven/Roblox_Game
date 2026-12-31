@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local CrashBot = require(ReplicatedStorage:WaitForChild("CrashBot") :: ModuleScript) :: any
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local Movement = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Movement")
 local Knockdown = require(Movement:WaitForChild("Knockdown") :: ModuleScript) :: any
@@ -13,10 +14,11 @@ local LowBody = require(Movement:WaitForChild("LowBody") :: ModuleScript) :: any
 local player = Players.LocalPlayer
 local client = script.Parent.Parent:WaitForChild("Client")
 local CrashView = require(client:WaitForChild("CrashView") :: ModuleScript) :: any
-local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
+local ReducedMotion = require(client:WaitForChild("ReducedMotion") :: ModuleScript) :: any
 local Controllers = client:WaitForChild("Controllers")
 local CrashEffects = require(Controllers:WaitForChild("CrashEffects") :: ModuleScript) :: any
 local InputController = require(Controllers:WaitForChild("InputController") :: ModuleScript) :: any
+local WallRunEffects = require(Controllers:WaitForChild("WallRunEffects") :: ModuleScript) :: any
 
 local ask = ReplicatedStorage:WaitForChild("CrashTestAsk") :: RemoteFunction
 
@@ -26,6 +28,7 @@ local samples: { any }? = nil
 local rollbacks = 0
 
 HoldBot.start()
+CrashBot.start()
 -- This window may not be the one in front, which would block every action.
 InputController.setForced(true)
 
@@ -41,12 +44,12 @@ local function press(name: string, on: boolean)
 end
 
 local function largestShake(reduced: boolean): number
-	SprintFeel.setReducedMotion(reduced)
+	ReducedMotion.setOverride(reduced)
 	local most = 0
 	for elapsed = 0, 1.5, 0.001 do
 		most = math.max(most, CrashView.shake(elapsed).Magnitude)
 	end
-	SprintFeel.setReducedMotion(false)
+	ReducedMotion.setOverride(nil)
 	return most
 end
 
@@ -61,6 +64,8 @@ ask.OnClientInvoke = function(question: string, value: any): any
 		return largestShake(value)
 	elseif question == "bumps" then
 		return CrashEffects.bumps
+	elseif question == "lean" then
+		return WallRunEffects.lean
 	elseif question == "record" then
 		samples = {}
 		rollbacks = 0

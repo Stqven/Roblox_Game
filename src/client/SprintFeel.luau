@@ -39,10 +39,6 @@ function SprintFeel.setReducedMotion(on: boolean)
 	reducedMotion = on
 end
 
-function SprintFeel.isReducedMotion(): boolean
-	return reducedMotion
-end
-
 function SprintFeel.new(): Feel
 	return {
 		smooth = 0,
