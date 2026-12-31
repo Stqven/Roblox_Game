@@ -743,28 +743,28 @@
 <path d="M1806 1077 l7 7 -7 7 -7 -7 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
 <path d="M1806 1155 l7 7 -7 7 -7 -7 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
 <path d="M1806 1233 l7 7 -7 7 -7 -7 z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
-<circle cx="126" cy="262" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="546" cy="262" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="126" cy="826" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="546" cy="826" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="648" cy="316" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="648" cy="772" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="84" cy="400" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="84" cy="688" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="1602" cy="262" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="2058" cy="262" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="2112" cy="316" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="2112" cy="772" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="1548" cy="316" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="1548" cy="772" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="1602" cy="1582" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="2058" cy="1582" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="2112" cy="1636" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="2112" cy="2092" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="1602" cy="2146" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="2058" cy="2146" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="1548" cy="1636" r="4" fill="#000000" stroke="#ffffff"/>
-<circle cx="1548" cy="2092" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="126" cy="256.9" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="546" cy="256.9" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="126" cy="831.1" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="546" cy="831.1" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="653.1" cy="316" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="653.1" cy="772" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="78.9" cy="400" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="78.9" cy="688" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="1602" cy="256.9" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="2058" cy="256.9" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="2117.1" cy="316" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="2117.1" cy="772" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="1542.9" cy="316" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="1542.9" cy="772" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="1602" cy="1576.9" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="2058" cy="1576.9" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="2117.1" cy="1636" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="2117.1" cy="2092" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="1602" cy="2151.1" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="2058" cy="2151.1" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="1542.9" cy="1636" r="4" fill="#000000" stroke="#ffffff"/>
+<circle cx="1542.9" cy="2092" r="4" fill="#000000" stroke="#ffffff"/>
 <line x1="252" y1="229" x2="252" y2="271" stroke="#000000" stroke-width="2.5"/>
 <path d="M252 271 L247 264 L257 264 z"/>
 <path d="M252 229 L247 236 L257 236 z"/>

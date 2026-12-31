@@ -27,6 +27,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `wall.project.json` | The wall run test place, with `tests/wall`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
+| `items.project.json` | The lost item test place, with `tests/items`, on the school map: run it as a multiplayer test with 3 players. It kicks a player. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `sighting.project.json` | The minimap test place, with `tests/sighting`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
@@ -134,6 +135,7 @@ In Studio only, these change who gets which role:
   Preparing until cleared and counts as a turn. If everyone is forced to Student there is no Chaser.
 - For one against one, set `RoundMinPlayers` on Workspace to 2. With 1, a lone player is the Chaser
   unless forced.
+- `LostItems = false` on Workspace leaves the lost items out, for tests that count tasks.
 - `RoundAutoRoles = false` on Workspace stops roles being assigned, for tests that set them.
 
 ## Movement test gym
@@ -310,6 +312,20 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 ```
 .tools/rojo build hold.project.json --output build/hold.rbxl
 ```
+
+## Lost item test
+
+It picks up, carries, returns and drops items between three players, forces another carrier's prompt, has
+the Chaser grab a carrier, and prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see
+that no item is given to it, and walls in a start to see that the other Students keep their lockers.
+Use a multiplayer test with 3 clients.
+
+```
+.tools/rojo build items.project.json --output build/items.rbxl
+```
+
+Whether the number is easy to read while running, and how the labels and symbols look, is for people to
+judge.
 
 ## Vision test
 
