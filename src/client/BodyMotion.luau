@@ -283,7 +283,7 @@ end
 local ACT_IN, ACT_OUT = 0.05, 0.25 -- s
 -- s, from her sneak, where her arms are far from where these begin. A grab has to be all there before its
 -- arm shoots out, at 0.12 s.
-local SNEAK_IN: { [string]: number } = { Grab = 0.1, Spot = 0.15, Notice = 0.15 }
+local SNEAK_IN: { [string]: number } = { Grab = 0.12, Spot = 0.15, Notice = 0.15 }
 BodyMotion.THROW_RELEASE = 0.55 -- s into the throw, where the hand lets go. See tools/body/clips.py
 local LOWER = {
 	"LowerTorso",

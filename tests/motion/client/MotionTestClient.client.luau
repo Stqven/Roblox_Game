@@ -483,7 +483,8 @@ local function reacts()
 
 	-- From her sneak, where her arms are far from where each of these begins. At every point of a step.
 	local windUp = GameConfig.Grab.WindUp
-	local function from(name: string, speed: number, quiet: boolean): (number, string, number, { any })
+	-- With letGo, Shift comes up as it begins.
+	local function from(name: string, speed: number, quiet: boolean, letGo: boolean?): (number, string, number, { any })
 		local jump, which, strike = 0, "", 0
 		local counts = {}
 		for start = 0, 9 do
@@ -495,7 +496,8 @@ local function reacts()
 				before = BodyMotion.step(body, inputOf(speed, { quiet = quiet }), STEP)
 			end
 			for index = 0, 60 do
-				local input = inputOf(speed, { quiet = quiet, chasing = spots, busy = not spots })
+				local goes = if letGo then GameConfig.Chaser.WalkSpeed else speed
+				local input = inputOf(goes, { quiet = quiet and not letGo, chasing = spots, busy = not spots })
 				local pose = BodyMotion.step(body, input, STEP)
 				local elapsed = index * STEP
 				if not spots then
@@ -516,23 +518,20 @@ local function reacts()
 		end
 		return jump, which, strike, counts
 	end
-	for name, does in { Spot = "spotting someone", Notice = "noticing a noise" } do
-		local angle, which = from(name, GameConfig.Chaser.QuietSpeed, true)
-		check(
-			`from the sneak, {does} is smooth`,
-			angle < 30,
-			string.format("%.1f degrees a frame at most, %s", angle, which)
-		)
+	for name, does in { Spot = "spotting someone", Notice = "noticing a noise", Grab = "a grab's wind-up" } do
+		for _, letGo in { false, true } do
+			local angle, which = from(name, GameConfig.Chaser.QuietSpeed, true, letGo)
+			check(
+				`from the sneak, {does} is smooth{if letGo then ", letting go of Shift" else ""}`,
+				angle < 30,
+				string.format("%.1f degrees a frame at most, %s", angle, which)
+			)
+		end
 	end
-	local most, which, strike, counts = from("Grab", GameConfig.Chaser.QuietSpeed, true)
-	check(
-		"from the sneak, a grab winds up smoothly",
-		most < 30,
-		string.format("%.1f degrees a frame at most, %s", most, which)
-	)
+	local _, _, strike, counts = from("Grab", GameConfig.Chaser.QuietSpeed, true)
 	local _, _, walkStrike, walkCounts = from("Grab", GameConfig.Chaser.WalkSpeed, false)
 	check(
-		"and strikes no quicker than from her walk",
+		"a grab from the sneak strikes no quicker than from her walk",
 		strike < walkStrike + NOISE,
 		string.format("%.1f degrees a frame, and %.1f from her walk", strike, walkStrike)
 	)
