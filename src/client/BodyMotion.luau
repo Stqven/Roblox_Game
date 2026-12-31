@@ -37,7 +37,7 @@ export type Input = {
 	own: boolean, -- the body of the player at this screen
 	quiet: boolean?, -- the Chaser's quiet walk
 	chasing: boolean?, -- she has spotted someone
-	busy: boolean?, -- in a grab or a throw, or holding someone
+	busy: boolean?, -- in a grab, a throw or a wall run, or holding someone
 }
 export type State = {
 	clock: number,
@@ -210,7 +210,7 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 	local pose = steps(state, input.own, delta)
 
 	-- She spots someone: once, as a chase begins, and only with her chest and arms, so her steps go on.
-	-- A grab, a throw or a hold goes first. Not on her own screen, where her arms would fill the view.
+	-- A grab, a throw, a hold or a wall run goes first. Not on her own screen, where her arms would fill the view.
 	state.spotFor += delta
 	if input.chasing and state.chasing == false and not (input.busy or input.low or input.own) then
 		state.spotFor = 0

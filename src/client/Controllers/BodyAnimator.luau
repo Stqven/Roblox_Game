@@ -160,7 +160,9 @@ local function update(player: Player)
 			own = player == Players.LocalPlayer,
 			quiet = isQuiet(player, character),
 			chasing = character:GetAttribute("SpottedChase") == true,
-			busy = body.act ~= nil or player:GetAttribute("Holding") == true,
+			busy = body.act ~= nil
+				or player:GetAttribute("Holding") == true
+				or character:GetAttribute("WallRunning") == true,
 		}, math.max(delta, 0))
 		if body.act and not BodyMotion.act(made, body.act, os.clock() - body.actAt, body.stride) then
 			body.act = nil
@@ -192,7 +194,7 @@ end
 
 -- Starts a grab or a throw on a body, or stops it with nil. stride, from 0 to 1, is how much room a
 -- throw has for its step. "Notice" is ready for when she can hear a noise. Nothing starts it yet, and
--- it must not be started while acting returns something else.
+-- it must not be started while acting returns something else, or in a wall run, whose hand it would lift.
 function BodyAnimator.act(character: Model, name: string?, stride: number?)
 	local body = bodies[character]
 	if body then
