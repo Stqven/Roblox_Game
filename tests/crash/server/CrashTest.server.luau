@@ -1600,6 +1600,36 @@ end
 -- What the test's own bots leave on a character. The game never does.
 local BOTS = { TestJumped = true }
 
+-- What Roblox's own Animate script keeps on the root under Server Authority, from the copy that comes with
+-- Studio (content/avatar/scripts/humanoidAnimateSAuth), with the longest strings it can write. The game
+-- has no tools, whose Handle could name a state of any length.
+local ANIMATE: { [string]: any } = {
+	previousHumanoidState = Enum.HumanoidStateType.PlatformStanding,
+	previousHumanoidSpeed = 0,
+	pose = "PlatformStanding",
+	currentAnimId = 0,
+	currentAnimTimeRemaining = 0,
+	queuedPose = "PlatformStanding",
+	queuedAnimSpeed = 0,
+	queuedTransitionTime = 0,
+	currentlyPlayingEmote = false,
+	lastEmoteFireValue = 0,
+	previousToolState = "Slash",
+	queuedToolAnimName = "toolslash",
+	toolAnimationTimeRemaining = 0,
+}
+
+-- What an attribute costs, by the count that developers have worked out: the name, 6 bytes, and the value.
+-- 12 for a Vector3 is theirs, and for an Enum only a guess.
+local function costOf(name: string, value: any): number
+	local size = if type(value) == "number"
+		then 8
+		elseif type(value) == "boolean" then 1
+		elseif type(value) == "string" then 4 + #value
+		else 12
+	return #name + 6 + size
+end
+
 local function numbers(names: string, into: { [string]: any })
 	for name in string.gmatch(names, "%a+") do
 		into[name] = 0
@@ -1640,32 +1670,35 @@ local function attributeRoom(...: Player)
 	for _, player in { ... } do
 		waitForBody(player)
 		local character, _, root = characterOf(player)
-		for _, case in { { "character", character, onCharacter }, { "root", root, onRoot } } do
+		for _, case in { { "character", character, onCharacter, {} }, { "root", root, onRoot, ANIMATE } } do
 			local name, instance, worst = case[1] :: string, case[2] :: any, case[3] :: any
+			local roblox = case[4] :: any
 			-- Nothing from here to the end yields, so no step runs between the changes and their undoing.
 			local before = instance:GetAttributes()
 			local unknown = {}
 			for each in before do
 				if BOTS[each] then
 					instance:SetAttribute(each, nil)
-				elseif worst[each] == nil then
+				elseif worst[each] == nil and roblox[each] == nil then
 					table.insert(unknown, each)
 				end
 			end
 			local put, problem = pcall(function()
-				for each, value in worst do
-					instance:SetAttribute(each, value)
+				for _, list in { worst, roblox } do
+					for each, value in list do
+						instance:SetAttribute(each, value)
+					end
 				end
 			end)
-			-- By the count that developers have worked out: the name, 6 bytes, and the value.
-			local total = 0
+			local total, theirs = 0, 0
 			for each, value in instance:GetAttributes() do
-				local size = if type(value) == "number"
-					then 8
-					elseif type(value) == "boolean" then 1
-					elseif type(value) == "string" then 4 + #value
-					else 12
-				total += #each + 6 + size
+				total += costOf(each, value)
+				theirs += if roblox[each] ~= nil then costOf(each, value) else 0
+			end
+			local parts = if theirs > 0 then `, {theirs} of them from Roblox's Animate` else ""
+			-- Not in a build without the slide cancel, but counted, so that both changes fit together.
+			if worst.StandUp ~= nil and before.StandUp == nil then
+				parts ..= `, {costOf("StandUp", worst.StandUp)} of them for StandUp, which this build doesn't set`
 			end
 			-- 6 for its name and 14 for a number: 20.
 			local spare = put and pcall(instance.SetAttribute, instance, "Probe6", 0)
@@ -1682,12 +1715,12 @@ local function attributeRoom(...: Player)
 			check(
 				`the attributes on the {name} leave 20 bytes free at the worst, {player.Name}`,
 				put and spare,
-				if put then `{total} of 1024 bytes, 20 more accepted: {spare}` else `not all fit: {problem}`
+				if put then `{total} of 1024 bytes{parts}, 20 more accepted: {spare}` else `not all fit: {problem}`
 			)
 			check(
 				`the test knows every attribute on the {name}, {player.Name}`,
 				#unknown == 0,
-				if #unknown == 0 then "none missing" else `missing: {table.concat(unknown, ", ")}`
+				if #unknown == 0 then "none missing" else `neither src's nor Animate's: {table.concat(unknown, ", ")}`
 			)
 		end
 	end
