@@ -2,6 +2,7 @@
 -- and checks what they are shown until the next round. With 4 players it checks everything. With 3 the
 -- lines that need a second Student to watch are SKIPPED.
 --   StudioTestService:ExecuteMultiplayerTestAsync(4, 4)
+local LogService = game:GetService("LogService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -37,6 +38,14 @@ local function check(name: string, ok: boolean, detail: string)
 	end
 	say(`{if ok then "PASS" else "FAIL"} {name}: {detail}`)
 end
+
+-- What the engine says when a client sends an input action the server doesn't have.
+local unknownActions = 0
+LogService.MessageOut:Connect(function(message)
+	if string.find(message, "Unknown action", 1, true) then
+		unknownActions += 1
+	end
+end)
 
 HoldBot.start()
 -- Before anything yields, so no round starts until the test asks for one.
@@ -164,6 +173,18 @@ local function watching(player: Player): number?
 	return player:GetAttribute("Watching") :: any
 end
 
+-- Has the server show the watcher that Student, without keys, so that a fault in the keys fails only the
+-- checks of the keys.
+local function show(watcher: Player, target: Player)
+	-- Past any limit an earlier check used up.
+	task.wait(1.1)
+	question(watcher, "ask", { { RoundState.getId(), target.UserId } })
+	local shown = question(watcher, "watches", target.UserId)
+	if not shown then
+		check("set up: the right Student is watched", false, `{watching(watcher)}, not {target.UserId}`)
+	end
+end
+
 local function throughEyes(name: string, watcher: Player, target: Player, seconds: number)
 	local seen = question(watcher, "sample", { target.UserId, seconds })
 	check(
@@ -216,8 +237,13 @@ local function choosing(watcher: Player, first: Player, second: Player)
 	local left = if other == first then second else first
 	for _, way in { "Next", "Previous" } do
 		local target = if way == "Next" then other else left
-		question(watcher, "press", { "SpectateContext", way })
-		check(`{way} changes who is watched`, question(watcher, "watches", target.UserId), `{watching(watcher)}`)
+		local count = question(watcher, "press", { "SpectateContext", way })
+		local shown = question(watcher, "watches", target.UserId)
+		check(
+			`{way} changes who is watched`,
+			shown and count == 1,
+			`{watching(watcher)}, wanted {target.UserId}, pressed {count} times`
+		)
 	end
 	check("the one left has their head back", question(watcher, "head", other.UserId) >= 2, "head and hats")
 	task.wait(1.1)
@@ -269,8 +295,23 @@ local function moving(watcher: Player, target: Player)
 	local still = question(watcher, "sample", { target.UserId, 0.3 })
 	check("AC4 faces the way they do", still.off < 3, string.format("%.1f degrees off", still.off))
 
+	-- Both screens, with the Student looking level and then up.
+	local levelHead = question(watcher, "looks", target.UserId).head
 	question(target, "pitchTo", 50)
-	say(`INFO up and down on the watcher's client: {question(watcher, "pitch", target.UserId)}`);
+	local own, copied = question(target, "looks", target.UserId), question(watcher, "looks", target.UserId)
+	question(target, "pitchTo", 0)
+	check(
+		"the view stays level when they look up",
+		own.view > 45 and math.abs(copied.view) < 0.5,
+		string.format("%.1f degrees on their screen, %.1f on the watcher's", own.view, copied.view)
+	)
+	say(
+		string.format(
+			"INFO up and down on the watcher's client: their head turned %.1f degrees there, and the engine gave %s",
+			copied.head - levelHead,
+			question(watcher, "pitch", target.UserId)
+		)
+	);
 
 	((ReplicatedStorage :: any).RemoteEvents.Spotted :: RemoteEvent):FireClient(target, true)
 	task.wait(0.4)
@@ -311,22 +352,35 @@ end
 
 local function roomCamera(watcher: Player, target: Player)
 	stand(target, -30, 39)
-	question(watcher, "press", { "SpectateContext", "RoomCamera" })
+	local on = question(watcher, "press", { "SpectateContext", "RoomCamera" })
 	task.wait(0.5)
+	local label = question(watcher, "view").room
 	local seen = question(watcher, "sample", { target.UserId, 1 })
 	check(
 		"AC4 the room camera is still, with a whole body in it",
-		seen.moved < 0.01 and seen.turned < 0.1 and seen.away > 5 and seen.shown >= 2,
+		on == 1
+			and watching(watcher) == target.UserId
+			and string.find(label, "Their eyes") ~= nil
+			and seen.moved < 0.01
+			and seen.turned < 0.1
+			and seen.away > 5
+			and seen.shown >= 2,
 		string.format(
-			"moved %.3f, turned %.2f, %.1f studs away, head shown %d",
+			"pressed %d times, button %s, moved %.3f, turned %.2f, %.1f studs away, head shown %d",
+			on,
+			label,
 			seen.moved,
 			seen.turned,
 			seen.away,
 			seen.shown
 		)
 	)
-	question(watcher, "press", { "SpectateContext", "RoomCamera" })
-	check("and back through their eyes", question(watcher, "watches", target.UserId), "one press")
+	local off = question(watcher, "press", { "SpectateContext", "RoomCamera" })
+	check(
+		"and back through their eyes",
+		question(watcher, "watches", target.UserId) and off == 1,
+		`pressed {off} times`
+	)
 end
 
 local function run()
@@ -402,21 +456,17 @@ local function run()
 
 	if spare then
 		choosing(watcher, target, spare)
-		if watching(watcher) ~= target.UserId then
-			question(watcher, "press", { "SpectateContext", "Next" })
-			question(watcher, "watches", target.UserId)
-		end
 	else
 		say("SKIPPED next, previous and the request limit: needs 4 players")
 	end
+	show(watcher, target)
 	farEnd(watcher, target)
 	moving(watcher, target)
 	lowGap(watcher, target)
 	roomCamera(watcher, target)
 
 	if spare then
-		question(watcher, "press", { "SpectateContext", "Next" })
-		question(watcher, "watches", spare.UserId)
+		show(watcher, spare)
 		local at = os.clock()
 		spare:Destroy()
 		local moved = question(watcher, "watches", target.UserId)
@@ -454,7 +504,7 @@ local function run()
 		check(
 			`back in the lobby as {if player == watcher then "the watcher" else "the last one caught"}`,
 			view.type == "Custom" and view.mine and not view.panel and player.ReplicationFocus == nil,
-			`camera {view.type}, own {view.mine}, panel {view.panel}, focus {player.ReplicationFocus}`
+			`camera {view.type} on {view.subject}, body {view.humanoid}, panel {view.panel}, focus {player.ReplicationFocus}`
 		)
 	end
 	begin({ [watcher] = "Chaser", [chaser] = "Student", [target] = "Student" })
@@ -484,6 +534,7 @@ local function run()
 		)
 	end
 	check("AC5 the new Chaser can grab", grab(watcher, target), PlayerState.getStatus(target))
+	check("no key press the server doesn't know", unknownActions == 0, `{unknownActions} errors`)
 end
 
 local ok, err = xpcall(run :: () -> ...any, debug.traceback)

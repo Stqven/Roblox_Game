@@ -20,6 +20,7 @@ InputController.setForced(true)
 local ask = ReplicatedStorage:WaitForChild("SpectateTestAsk") :: RemoteFunction
 local gui = player:WaitForChild("PlayerGui") :: any
 local held: number? = nil -- the yaw the camera is kept at
+local pitch = 0 -- and how far up it looks, in radians
 
 local function characterOf(userId: any): Model?
 	local other = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
@@ -151,9 +152,7 @@ local function answer(question: string, value: any): any
 	elseif question == "press" then
 		-- The server gave the player's own actions a test key. The spectating ones exist only here.
 		local mine = value[1] == "SpectateContext"
-		local context = if mine
-			then gui:WaitForChild("Spectate"):WaitForChild(value[1])
-			else player:WaitForChild(value[1])
+		local context = (if mine then ReplicatedStorage else player):WaitForChild(value[1])
 		local action = context:WaitForChild(value[2])
 		local key = (if mine then action:FindFirstChild("Test") else action:WaitForChild("Test")) :: InputBinding?
 		if not key then
@@ -164,9 +163,17 @@ local function answer(question: string, value: any): any
 			made.Parent = action
 			task.wait(0.1)
 		end
+		-- One press must count once.
+		local count = 0
+		local connection = (action :: InputAction).Pressed:Connect(function()
+			count += 1
+		end);
 		(key :: InputBinding):Fire(true)
 		task.wait(0.1);
 		(key :: InputBinding):Fire(false)
+		task.wait(0.1)
+		connection:Disconnect()
+		return count
 	elseif question == "run" then
 		-- Sprints, slides from this Z on, and says how fast it went and whether it slid.
 		local context = player:WaitForChild("StudentContext")
@@ -233,9 +240,17 @@ local function answer(question: string, value: any): any
 			then `pitch {math.deg(math.asin(frame.LookVector.Y))}`
 			else `nothing usable: {state}`
 	elseif question == "pitchTo" then
-		held = nil
+		pitch = math.rad(value)
+		task.wait(0.5)
+	elseif question == "looks" then
+		-- How far up this screen's view looks, and the head of that player as this screen shows it.
 		local camera = Workspace.CurrentCamera :: Camera
-		camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(math.rad(value), 0, 0)
+		local character = characterOf(value)
+		local head = character and character:FindFirstChild("Head") :: BasePart?
+		return {
+			view = math.deg(math.asin(math.clamp(camera.CFrame.LookVector.Y, -1, 1))),
+			head = if head then math.deg(math.asin(math.clamp(head.CFrame.LookVector.Y, -1, 1))) else 0,
+		}
 	elseif question == "view" then
 		local camera = Workspace.CurrentCamera :: Camera
 		local panel = gui:WaitForChild("Spectate")
@@ -244,6 +259,9 @@ local function answer(question: string, value: any): any
 		return {
 			type = camera.CameraType.Name,
 			mine = humanoid ~= nil and camera.CameraSubject == humanoid,
+			humanoid = if humanoid then humanoid:GetFullName() else "none",
+			subject = if camera.CameraSubject then camera.CameraSubject:GetFullName() else "none",
+			room = panel.RoomCamera.Text,
 			position = camera.CFrame.Position,
 			panel = panel.Enabled,
 			name = panel.Watching.Text,
@@ -263,7 +281,7 @@ ask.OnClientInvoke = answer
 RunService:BindToRenderStep("SpectateTest", Enum.RenderPriority.Camera.Value + 1, function()
 	local camera = Workspace.CurrentCamera
 	if held and camera and camera.CameraType == Enum.CameraType.Custom then
-		camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(0, held, 0)
+		camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(0, held, 0) * CFrame.Angles(pitch, 0, 0)
 	end
 end)
 

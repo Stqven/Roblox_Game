@@ -48,6 +48,8 @@ local NAME_LENGTH, BUTTON_LENGTH = 24, 13 -- how many times its text size each t
 type Eyes = { character: Model, position: Vector3, yaw: number }
 
 local active = false
+-- From being caught until the camera follows the player's next body.
+local returning = false
 local calm = false
 local eyes: Eyes? = nil
 local room = RoomCamera.new()
@@ -213,7 +215,7 @@ local function stop()
 	eyes, room, lastFrame, askedFor = nil, RoomCamera.new(), nil, nil
 	local camera = Workspace.CurrentCamera
 	if camera then
-		-- Roblox's camera takes up the next character by itself. ThrowEffects may keep its own view until then.
+		-- ThrowEffects may keep its own view until the next character. followOwnBody does the rest.
 		camera.CameraType = Enum.CameraType.Custom
 	end
 end
@@ -258,7 +260,9 @@ local function act(name: string)
 	end
 end
 
-local function newKeys(parent: Instance)
+-- Kept out of the Player, unlike the game's other contexts. The engine sends the actions under a Player to
+-- the server, which doesn't know one made here and reports an error on every step of a press.
+local function newKeys()
 	local context = Instance.new("InputContext")
 	context.Name = "SpectateContext"
 	for name, keys in KEYS do
@@ -277,7 +281,7 @@ local function newKeys(parent: Instance)
 		end)
 		action.Parent = context
 	end
-	context.Parent = parent
+	context.Parent = ReplicatedStorage
 end
 
 -- The name of whom is watched, with the three buttons under it. Returns what draws them each frame.
@@ -312,7 +316,7 @@ local function newPanel(parent: Instance): (target: Player?) -> ()
 		button.Parent = gui
 		buttons[action] = button
 	end
-	newKeys(gui)
+	newKeys()
 	gui.Parent = parent
 
 	return function(target: Player?)
@@ -350,6 +354,27 @@ local function newPanel(parent: Instance): (target: Player?) -> ()
 	end
 end
 
+-- Puts the camera on the local player's new body. In a test, the camera of players who had been
+-- spectating wasn't on it 3 s after the server loaded it.
+local function followOwnBody(character: Model?)
+	local camera = Workspace.CurrentCamera
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if
+		not camera
+		or not character
+		or not character:IsDescendantOf(Workspace)
+		or not humanoid
+		or humanoid.Health <= 0
+		or camera.CameraType ~= Enum.CameraType.Custom
+	then
+		return
+	end
+	if camera.CameraSubject ~= humanoid then
+		camera.CameraSubject = humanoid
+	end
+	returning = false
+end
+
 function SpectateController.start()
 	local player = Players.LocalPlayer
 	-- Players who ask their device for less motion start on the fixed cameras.
@@ -358,10 +383,15 @@ function SpectateController.start()
 
 	-- After ThrowEffects, whose view of the player's own throw is let finish first.
 	RunService:BindToRenderStep("Spectate", Enum.RenderPriority.Camera.Value + 5, function(delta: number)
-		if player:GetAttribute("Status") ~= "Spectating" or ThrowEffects.isShowing(player) then
+		local out = player:GetAttribute("Status") == "Spectating"
+		returning = returning or out
+		if not out or ThrowEffects.isShowing(player) then
 			if active then
 				stop()
 				draw(nil)
+			end
+			if returning and not out then
+				followOwnBody(player.Character)
 			end
 			return
 		end
