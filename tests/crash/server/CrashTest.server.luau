@@ -19,11 +19,13 @@ local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
 local Sprint = require(ReplicatedStorage.Shared.Movement.Sprint)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 local NoiseEvents = require(Services:WaitForChild("NoiseEvents") :: ModuleScript) :: any
+local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local PureCrash = require(script.Parent:WaitForChild("PureCrash") :: ModuleScript) :: any
 
 local FALL = GameConfig.Fall
 local NORTH, SOUTH = Vector3.new(0, 0, -1), Vector3.new(0, 0, 1)
+local EAST, WEST = Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0)
 local LANE_X = 4.5 -- the gym's clear lane
 local START_Z = 40
 local WALL_Z = -12
@@ -81,6 +83,14 @@ local function zOf(player: Player): number
 	return root.Position.Z
 end
 
+-- Runs once each step before the movement step, for a test that has to set up one exact step.
+local beforeStep: (() -> ())? = nil
+RunService:BindToAnimation(function()
+	if beforeStep then
+		beforeStep()
+	end
+end, Enum.StepFrequency.Hz60, 2998)
+
 -- After the movement step and the crash check.
 RunService:BindToAnimation(function()
 	for player, log in logs do
@@ -90,6 +100,7 @@ RunService:BindToAnimation(function()
 		local character, humanoid, root = characterOf(player)
 		local velocity = root.AssemblyLinearVelocity
 		local sink = root:FindFirstChild("WallRunSink") :: any
+		local body = character:FindFirstChild(LowBody.BODY_NAME) :: BasePart?
 		table.insert(log, {
 			t = time(),
 			down = Knockdown.isDown(character),
@@ -105,6 +116,9 @@ RunService:BindToAnimation(function()
 			onWall = character:GetAttribute("WallRunning") == true,
 			sink = sink ~= nil and sink.Enabled,
 			fall = -velocity.Y,
+			velocity = Vector3.new(velocity.X, 0, velocity.Z),
+			radius = if body then body.Size.Z / 2 else GameConfig.Body.Diameter / 2,
+			status = PlayerState.getStatus(player),
 		})
 	end
 end, Enum.StepFrequency.Hz60, 3005)
@@ -939,6 +953,326 @@ local function bodies(player: Player, other: Player?, third: Player?)
 	)
 end
 
+type Fall = { cause: string, t: number, z: number, text: string, breaks: boolean, difference: number, angle: number }
+
+-- Every fall of these two, worked out again from the record of the 3 steps before it. It breaks the
+-- rule if nobody ran, or they differed by too little, or they didn't meet squarely enough.
+local function fallsOf(taken: { { any } }): { Fall }
+	local found: { Fall } = {}
+	local first, second = taken[1], taken[2]
+	for index = 5, math.min(#first, #second) do
+		local one, two = first[index], second[index]
+		local new = { one.down and not first[index - 1].down, two.down and not second[index - 1].down }
+		for side, log in { first, second } do
+			if new[side] and log[index].by == "Wall" then
+				local fastest = 0
+				for back = 1, 3 do
+					fastest = math.max(fastest, log[index - back].speed)
+				end
+				table.insert(found, {
+					cause = "Wall",
+					t = log[index].t - log[1].t,
+					z = log[index].position.Z,
+					text = string.format("a wall met at %.1f", fastest),
+					breaks = fastest < FALL.CrashSpeed - 0.1,
+					difference = fastest,
+					angle = 0,
+				})
+			end
+		end
+		if not ((new[1] and one.by == "Student") or (new[2] and two.by == "Student")) then
+			continue
+		end
+		local apart = two.position - one.position
+		local between = Vector3.new(apart.X, 0, apart.Z)
+		local touching = one.radius + two.radius
+		local best: Fall? = nil
+		for back = 1, 3 do
+			local a, b = first[index - back], second[index - back]
+			-- What the movement step read is what the step before had left.
+			local ran = false
+			for _, pair in { { a, first[index - back - 1] }, { b, second[index - back - 1] } } do
+				local left = pair[2]
+				ran = ran or (pair[1].speed >= 7.9 and (left.gain > 0 or left.sliding or left.onWall))
+			end
+			local difference = a.velocity - b.velocity
+			local size = difference.Magnitude
+			local way = if size > 0.01 then difference.Unit else Vector3.zero
+			local ahead = between:Dot(way)
+			local aside = (between - way * ahead).Magnitude / touching
+			local angle = if a.speed > 1 and b.speed > 1 then math.deg(a.velocity:Angle(b.velocity)) else 0
+			local fits = ran
+				and size >= FALL.StudentCrashSpeed - 0.1
+				and ahead > 0
+				and aside <= 0.87
+				and between.Magnitude <= touching + 0.25
+			if not best or (best.breaks and fits) then
+				best = {
+					cause = "Student",
+					t = one.t - first[1].t,
+					z = one.position.Z,
+					text = string.format(
+						"speeds %.1f and %.1f, %.0f degrees apart, so %.1f different, met %.0f%% to the side, %.2f apart",
+						a.speed,
+						b.speed,
+						angle,
+						size,
+						aside * 100,
+						between.Magnitude
+					),
+					breaks = not fits,
+					difference = size,
+					angle = angle,
+				}
+			end
+		end
+		table.insert(found, best :: Fall)
+	end
+	return found
+end
+
+-- Hits that aren't straight on.
+local function askew(player: Player, other: Player?, third: Player?)
+	if not other then
+		say("SKIPPED hits from the side: needs a second player")
+		return
+	end
+	if third then
+		-- Out of the way of all that follows.
+		place(third, "Student", LANE_X + 40, START_Z, NORTH)
+	end
+	-- The runner aims at where the walker will be, who crosses in front of them.
+	local taken = meet(
+		{
+			{ player = player, x = LANE_X + 2, z = 30, way = NORTH, sprint = true },
+			{ player = other, x = LANE_X - 20, z = 0, way = EAST },
+		},
+		1,
+		function()
+			waitFor(4, function()
+				local _, _, mine = characterOf(player)
+				local _, _, theirs = characterOf(other)
+				local gap = theirs.Position - mine.Position
+				local speed = math.max(mine.AssemblyLinearVelocity.Magnitude, GameConfig.Student.WalkSpeed)
+				local goal = gap + theirs.AssemblyLinearVelocity * (gap.Magnitude / speed)
+				local flat = Vector3.new(goal.X, 0, goal.Z)
+				if flat.Magnitude > 0.1 then
+					player:SetAttribute("TestWalk", flat.Unit)
+				end
+				return isDown(player)
+			end)
+		end
+	)
+	local fall = fallsOf(taken)[1]
+	check(
+		"a hit from the side, both fall",
+		falls(taken) == "1, 1" and fall ~= nil and not fall.breaks and fall.angle > 45 and fall.angle < 135,
+		`{falls(taken)} falls, {if fall then fall.text else string.format("met %.2f apart", nearest(taken))}`
+	)
+	-- 1.2 studs: half the width of a body.
+	local aside = GameConfig.Body.Diameter / 4
+	taken = meet({
+		{ player = player, x = LANE_X - aside, z = 40, way = NORTH, sprint = true },
+		{ player = other, x = LANE_X + aside, z = -40, way = SOUTH, sprint = true },
+	}, 3.2)
+	fall = fallsOf(taken)[1]
+	check(
+		"a hit half a body off centre, both fall",
+		falls(taken) == "1, 1" and fall ~= nil and not fall.breaks,
+		`{falls(taken)} falls, {if fall then fall.text else string.format("met %.2f apart", nearest(taken))}`
+	)
+end
+
+-- Walks everyone to the gate, and straight on from there.
+local function through(players: { Player }, gate: Vector3, way: Vector3)
+	waitFor(4, function()
+		local all = true
+		for _, player in players do
+			local _, _, root = characterOf(player)
+			local left = Vector3.new(gate.X - root.Position.X, 0, gate.Z - root.Position.Z)
+			local before = left:Dot(way) > 0.5
+			player:SetAttribute("TestWalk", if before then left.Unit else way)
+			all = all and not before
+		end
+		return all
+	end)
+end
+
+-- Two friends who run away together. Whether their falls feel fair is for people to judge, so this
+-- prints them all, and fails only on one that the rule doesn't allow.
+local function together(player: Player, other: Player?)
+	if not other then
+		say("SKIPPED two running together: needs a second player")
+		return
+	end
+	local RUNS = 3
+	-- x to the side of the middle and studs behind the start, for each of the two.
+	local ways: { { any } } = {
+		{ "side by side", { -1.25, 0 }, { 1.25, 0 } },
+		{ "one just behind the other", { 0, 0 }, { 0.3, 3.5 } },
+		{ "side by side, closing in on the middle", { -2.5, 0 }, { 2.5, 0 }, true },
+		{ "from both sides to the middle", { -6, 0 }, { 6, 0 }, true },
+		{ "the front one stops in the way", { 0, 0 }, { 0.3, 5 }, false, true },
+	}
+	local places: { { any } } = {
+		{ "a doorway", Vector3.new(LANE_X, 0, WALL_Z + 1), 24, NORTH },
+		{ "stairs", Vector3.new(STAIR_X, 0, -127), -160, SOUTH },
+	}
+	for _, spot in places do
+		local gate, startZ, way = spot[2] :: Vector3, spot[3] :: number, spot[4] :: Vector3
+		local pillars = {}
+		if way == NORTH then
+			for _, side in { -1, 1 } do
+				local frame = CFrame.new(LANE_X + side * 7.5, 5, WALL_Z)
+				table.insert(pillars, solid("CrashTestDoor", frame, Vector3.new(10, 10, 1)))
+			end
+		end
+		for _, case in ways do
+			local name = `{spot[1]}, {case[1]}`
+			local fell, broken, sprinted = 0, 0, true
+			for number = 1, RUNS do
+				local starts = {}
+				for index, runner in { player, other } do
+					local offset = case[index + 1] :: { number }
+					table.insert(starts, {
+						player = runner,
+						x = gate.X + offset[1],
+						z = startZ - way.Z * offset[2],
+						way = way,
+						sprint = true,
+					})
+				end
+				local taken = meet(starts, 1, function()
+					if case[4] then
+						through({ player, other }, gate, way)
+						return
+					end
+					waitFor(4, function()
+						return (zOf(player) - gate.Z) * way.Z >= 0
+					end)
+					if case[5] then
+						go(player, nil, false)
+					end
+				end)
+				local list = fallsOf(taken)
+				fell += if #list > 0 then 1 else 0
+				sprinted = sprinted and math.max(topSpeed(taken[1]), topSpeed(taken[2])) > 20
+				for _, fall in list do
+					broken += if fall.breaks then 1 else 0
+					say(
+						string.format(
+							"FELL %s, run %d: after %.1f s at z %.1f, %s: %s%s",
+							name,
+							number,
+							fall.t,
+							fall.z,
+							fall.cause,
+							fall.text,
+							if fall.breaks then " (breaks the rule)" else ""
+						)
+					)
+				end
+				if #list == 0 then
+					say(string.format("no fall %s, run %d: closest %.2f apart", name, number, nearest(taken)))
+				end
+			end
+			check(
+				`together, {name}: only falls that the rule allows`,
+				broken == 0 and sprinted,
+				`fell in {fell} of {RUNS} runs, {broken} against the rule`
+			)
+		end
+		for _, pillar in pillars do
+			pillar:Destroy()
+		end
+	end
+end
+
+-- A swing that lands on the very step on which two Students meet. Just before that step the two are put
+-- in touch, at the speeds they had, and the Chaser's swing is made old enough to catch.
+local function sameStep(player: Player, other: Player?, chaser: Player?)
+	if not other or not chaser then
+		say("SKIPPED a grab and a crash on one step: needs a third player")
+		return
+	end
+	local function attempt(swings: boolean): (number?, any, any)
+		local metAt: number? = nil
+		local taken = meet(
+			{
+				{ player = player, z = 32, way = NORTH, sprint = true },
+				{ player = other, z = -32, way = SOUTH, sprint = true },
+				{ player = chaser, role = "Chaser", x = LANE_X + 5, z = 0, way = WEST, still = true },
+			},
+			0.5,
+			function()
+				beforeStep = function()
+					local _, _, one = characterOf(player)
+					local _, _, two = characterOf(other)
+					local fast = math.min(one.AssemblyLinearVelocity.Magnitude, two.AssemblyLinearVelocity.Magnitude)
+					if metAt or fast < 20 or one.Position.Z - two.Position.Z > 14 then
+						return
+					end
+					metAt = time()
+					for _, root in { one, two } do
+						local z = if root == one then 1.25 else -1.25
+						root.CFrame = root.CFrame.Rotation + Vector3.new(LANE_X, root.Position.Y, z)
+					end
+					if swings then
+						local character = characterOf(chaser)
+						character:SetAttribute("GrabAim", math.atan2(-WEST.X, -WEST.Z))
+						character:SetAttribute("GrabStartedAt", time() - GameConfig.Grab.WindUp - 0.01)
+					end
+				end
+				waitFor(4, function()
+					return metAt ~= nil
+				end)
+			end
+		)
+		beforeStep = nil
+		-- Which ends the hold.
+		PlayerState.setStatus(player, "Alive")
+		PlayerState.setStatus(other, "Alive")
+		task.wait(0.3)
+		return metAt, taken[1], taken[2]
+	end
+	-- The number of steps after the meeting on which this first came true, -1 if it never did.
+	local function stepsUntil(log: { any }, from: number?, found: (any) -> boolean): number
+		if from then
+			for _, entry in log do
+				if entry.t >= from - 1e-4 and found(entry) then
+					return math.floor((entry.t - from) * 60 + 0.5)
+				end
+			end
+		end
+		return -1
+	end
+	local function isDownIn(entry: any): boolean
+		return entry.down
+	end
+	local function isGrabbedIn(entry: any): boolean
+		return entry.status == "Grabbed"
+	end
+
+	local at, one, two = attempt(false)
+	local first, second = stepsUntil(one, at, isDownIn), stepsUntil(two, at, isDownIn)
+	check(
+		"with no grab, the two placed in touch fall on that very step",
+		first == 0 and second == 0,
+		`{first} and {second} steps later`
+	)
+	for number = 1, 3 do
+		at, one, two = attempt(true)
+		local mine, theirs = stepsUntil(one, at, isGrabbedIn), stepsUntil(two, at, isGrabbedIn)
+		local caught = if mine >= 0 then one else two
+		check(
+			`a grab on the step of a crash wins, run {number}`,
+			math.max(mine, theirs) == 0 and math.min(mine, theirs) == -1 and fallsIn(caught) == 0,
+			`grabbed {math.max(mine, theirs)} steps later, {fallsIn(caught)} falls for them, `
+				.. `{fallsIn(if caught == one then two else one)} for the other`
+		)
+	end
+end
+
 local function addBindings(player: Player)
 	for _, contextName in { "StudentContext", "ChaserContext" } do
 		local context = player:WaitForChild(contextName, 10) :: Instance
@@ -973,6 +1307,9 @@ local function start()
 		{ "slides", slides },
 		{ "refusals", refusals },
 		{ "bodies", bodies },
+		{ "askew", askew },
+		{ "together", together },
+		{ "same step", sameStep },
 	}
 	for _, section in sections do
 		say(`--- {section[1]}`)

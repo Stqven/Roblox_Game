@@ -283,7 +283,8 @@ judge.
 It runs Students into walls and into each other by itself, and prints `PASS` and `FAIL` lines. Use a
 multiplayer test with 3 players; a plain Play checks the walls only. Run it again with the inbound and
 outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whether the bump sound
-tells a Student that it was a player and not the Chaser is for people to judge.
+tells a Student that it was a player and not the Chaser is for people to judge, and so is how fair it
+feels when two friends who run together fall: the `FELL` lines give the speeds and angles.
 
 ```
 .tools/rojo build crash.project.json --output build/crash.rbxl
