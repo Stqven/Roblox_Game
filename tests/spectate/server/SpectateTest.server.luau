@@ -482,7 +482,8 @@ local function describe(cover: Seen.Cover): string
 	)
 end
 
--- A real wall run, on each side, as a watcher sees it. Every line needs the run to have happened.
+-- A real wall run, on each side, as a watcher sees it. Every line needs the run to have happened on the
+-- server. How much of it the watcher's screen drew is a line of its own, by time, as a slow one draws few frames.
 local function wallRun(watcher: Player, target: Player)
 	for side, sideName in { [1] = "right", [-1] = "left" } do
 		local wall, loaded = readyRun(watcher, target, side)
@@ -499,33 +500,44 @@ local function wallRun(watcher: Player, target: Player)
 			end
 		end
 		local lean = if driven then driven.roll else 0
-		local ran = steps > 30 and right == steps and seen.frames > 20
+		local ran = steps > 30 and right == steps
+		local drawn = ran and seen.frames > 0
 		local name = `wall run, wall on the {sideName}`
 		check(
 			`{name}: they really ran, and their own view leaned`,
 			ran and lean >= GameConfig.View.WallTilt - 1,
 			string.format(
-				"%d server steps, %d of them on that side, %d frames for the watcher, their own view rolled %.2f degrees, wall loaded %s",
+				"%d server steps, %d of them on that side, their own view rolled %.2f degrees, wall loaded %s",
 				steps,
 				right,
-				seen.frames,
 				lean,
 				tostring(loaded)
 			)
 		)
 		check(
+			`{name}: the watcher's screen shows it from start to end`,
+			drawn and seen.seconds >= steps / 60 * 0.8,
+			string.format(
+				"%d frames over %.2f s of %.2f, at most %.2f s apart",
+				seen.frames,
+				seen.seconds,
+				steps / 60,
+				seen.gap
+			)
+		)
+		check(
 			`{name}: the watcher's view stays level`,
-			ran and lean >= GameConfig.View.WallTilt - 1 and seen.tilt < 0.5,
+			drawn and seen.tilt < 0.5,
 			string.format("tilt %.2f degrees, theirs %.2f", seen.tilt, lean)
 		)
 		check(
 			`{name}: no part of them blocks the view`,
-			ran and seen.cover.middle == 0 and seen.cover.near >= 0.5 and seen.heads == 0,
+			drawn and seen.cover.middle == 0 and seen.cover.near >= 0.5 and seen.heads == 0,
 			`{describe(seen.cover)}, {seen.heads} head or hat parts`
 		)
 		check(
 			`{name}: the view follows them through it`,
-			ran and seen.away < 2 and seen.travelled > 15 and seen.inside == 0,
+			drawn and seen.away < 2 and seen.travelled > 15 and seen.inside == 0,
 			string.format(
 				"up to %.2f studs from the eyes, moved %.1f as they moved %.1f, %d frames in a wall",
 				seen.away,
@@ -544,8 +556,8 @@ local function wallRun(watcher: Player, target: Player)
 			ran and not arms.running and arms.Left and arms.Right,
 			`running {arms.running}, left {arms.Left}, right {arms.Right}`
 		)
-		throughEyes(`{name}: the view is right again after it`, watcher, target, 0.5, ran)
-		local still: Seen.Sample = question(watcher, "sample", { target.UserId, 0.3 })
+		throughEyes(`{name}: the view is right again after it`, watcher, target, 1, ran)
+		local still: Seen.Sample = question(watcher, "sample", { target.UserId, 1 })
 		check(
 			`{name}: and faces the way they do`,
 			ran and still.frames > 5 and still.off < 3,

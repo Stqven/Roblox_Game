@@ -243,6 +243,8 @@ local function watchWallRun(userId: number): Seen.WallRun
 	local camera = Workspace.CurrentCamera :: Camera
 	local out = {
 		frames = 0,
+		seconds = 0,
+		gap = 0,
 		tilt = 0,
 		away = 0,
 		travelled = 0,
@@ -263,7 +265,12 @@ local function watchWallRun(userId: number): Seen.WallRun
 		if not character or not eye or character:GetAttribute("WallRunning") ~= true then
 			return
 		end
-		lastRun = os.clock()
+		local now = os.clock()
+		if lastRun then
+			out.seconds += now - lastRun
+			out.gap = math.max(out.gap, now - lastRun)
+		end
+		lastRun = now
 		local frame = camera.CFrame
 		if not firstEye then
 			firstEye, firstView = eye, frame.Position

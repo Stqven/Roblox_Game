@@ -25,8 +25,11 @@ export type Sample = {
 	limbs: string,
 	inside: number,
 }
+-- seconds is from the first frame that shows the run to the last, and gap the longest between two.
 export type WallRun = {
 	frames: number,
+	seconds: number,
+	gap: number,
 	tilt: number,
 	away: number,
 	travelled: number,

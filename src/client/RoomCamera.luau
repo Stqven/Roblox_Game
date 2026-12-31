@@ -13,12 +13,14 @@ local RoomCamera = {}
 local EDGE = math.cos(math.rad(30)) -- from the middle of the view, further than which they have left it
 local NEAREST = 7 -- studs along the floor, so that it never looks straight down
 local ROOM = 0.6 -- studs kept from the ceiling
+local LOOK_AGAIN = 0.25 -- s until the next look when no place sees them
 
 type Place = { at: Vector3, apart: number }
-export type State = { frame: CFrame?, who: Instance?, cutAt: number }
+-- found says whether a place has seen who yet.
+export type State = { frame: CFrame?, who: Instance?, found: boolean, cutAt: number, lookAt: number }
 
 function RoomCamera.new(): State
-	return { frame = nil, who = nil, cutAt = 0 }
+	return { frame = nil, who = nil, found = false, cutAt = 0, lookAt = 0 }
 end
 
 local function isClear(from: Vector3, to: Vector3): boolean
@@ -59,13 +61,18 @@ end
 -- The view of the target now, or nil if no place has ever seen them. who is the body it belongs to: a
 -- new one is cut to at once.
 function RoomCamera.step(state: State, who: Instance, target: Vector3, now: number): CFrame?
+	if who ~= state.who then
+		state.who, state.found, state.lookAt = who, false, 0
+	end
 	local frame = state.frame
-	local new = who ~= state.who
-	if new or not frame or (now - state.cutAt >= GameConfig.Spectate.RoomCameraStay and not sees(frame, target)) then
-		-- Counted from each look, so that a Student nobody can see isn't looked for on every frame.
-		state.cutAt = now
-		state.who = who
-		state.frame = choose(target) or frame
+	local stayed = now - state.cutAt >= GameConfig.Spectate.RoomCameraStay
+	if now >= state.lookAt and (not frame or not state.found or (stayed and not sees(frame, target))) then
+		-- Some spots are seen from no place. Those are looked for again soon, but not on every frame.
+		state.lookAt = now + LOOK_AGAIN
+		local better = choose(target)
+		if better then
+			state.frame, state.found, state.cutAt = better, true, now
+		end
 	end
 	return state.frame
 end
