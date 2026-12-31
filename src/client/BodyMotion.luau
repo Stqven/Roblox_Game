@@ -19,6 +19,7 @@ local SLIDE_DUCK = 0.03 -- s, the way down with something low overhead
 local DUCKED = 0.25 -- s into the slide clip, where the body is all the way down
 local AIR_IN, AIR_OUT = 0.1, 0.1 -- s
 local REAL_JUMP = 0.2 -- s in the air. A shorter one is a kerb and has no landing
+local QUIET_IN, QUIET_TOP = 0.2, 12 -- s to sink into her sneak, and studs a second it is too fast for
 local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
 -- In your own view the arms pump lower and further ahead, or the hands would fill the screen.
 local OWN_UPPER, OWN_ELBOW = CFrame.Angles(math.rad(-30), 0, 0), CFrame.Angles(math.rad(-52), 0, 0)
@@ -34,6 +35,9 @@ export type Input = {
 	grounded: boolean,
 	held: boolean,
 	own: boolean, -- the body of the player at this screen
+	quiet: boolean?, -- the Chaser's quiet walk
+	chasing: boolean?, -- she has spotted someone
+	busy: boolean?, -- in a grab or a throw, or holding someone
 }
 export type State = {
 	clock: number,
@@ -48,6 +52,9 @@ export type State = {
 	rising: boolean,
 	landFor: number,
 	landing: number,
+	quiet: number, -- how much of the sneak there is
+	chasing: boolean?, -- as last seen, or nil before that
+	spotFor: number, -- s since she spotted someone
 }
 
 type Clip = { frames: number, length: number, loops: boolean, hips: { Vector3 }, turns: { [string]: { CFrame } } }
@@ -129,6 +136,9 @@ function BodyMotion.new(): State
 		rising = false,
 		landFor = math.huge,
 		landing = 0,
+		quiet = 0,
+		chasing = nil,
+		spotFor = math.huge,
 	}
 end
 
@@ -154,7 +164,9 @@ local function steps(state: State, own: boolean, delta: number): Pose
 	turn = state.turn
 
 	local walk, jog, sprint = clips.Walk.length, clips.Jog.length, clips.Sprint.length
-	local loop = (walk + (jog - walk) * brisk + (sprint - jog) * fast) * size
+	local loop = walk + (jog - walk) * brisk + (sprint - jog) * fast
+	local quiet = smooth(state.quiet)
+	loop = (loop + (clips.Quiet.length - loop) * quiet) * size
 	state.phase = (state.phase + way * speed * delta / loop) % 1
 
 	local idle = BodyMotion.sample("Idle", state.clock / clips.Idle.length)
@@ -164,6 +176,9 @@ local function steps(state: State, own: boolean, delta: number): Pose
 	local pose = if fast > 0
 		then mix(BodyMotion.sample("Jog", state.phase), BodyMotion.sample("Sprint", state.phase), fast)
 		else mix(BodyMotion.sample("Walk", state.phase), BodyMotion.sample("Jog", state.phase), brisk)
+	if quiet > 0 then
+		pose = mix(pose, BodyMotion.sample("Quiet", state.phase), quiet)
+	end
 	if own then
 		for _, side in { "Left", "Right" } do
 			pose.turns[side .. "UpperArm"] *= OWN_UPPER
@@ -184,7 +199,18 @@ end
 function BodyMotion.step(state: State, input: Input, delta: number): Pose
 	state.clock += delta
 	state.velocity = state.velocity:Lerp(input.velocity, 1 - math.exp(-delta / SMOOTH))
+	local sneaks = input.quiet == true and state.velocity.Magnitude < QUIET_TOP
+	state.quiet = approach(state.quiet, if sneaks then 1 else 0, delta / QUIET_IN)
 	local pose = steps(state, input.own, delta)
+
+	-- She spots someone: once, as a chase begins, and only with her chest and arms, so her steps go on.
+	-- A grab, a throw or a hold goes first. Not on her own screen, where her arms would fill the view.
+	state.spotFor += delta
+	if input.chasing and state.chasing == false and not (input.busy or input.low or input.own) then
+		state.spotFor = 0
+	end
+	state.chasing = input.chasing == true
+	BodyMotion.act(pose, "Spot", state.spotFor)
 
 	-- In the air.
 	local flying = not input.grounded and not input.low and not input.held
@@ -238,6 +264,11 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 	return pose
 end
 
+-- How much of a body's steps are her sneak, from 0 to 1.
+function BodyMotion.sneaking(state: State): number
+	return smooth(state.quiet)
+end
+
 local ACT_IN, ACT_OUT = 0.05, 0.25 -- s
 BodyMotion.THROW_RELEASE = 0.55 -- s into the throw, where the hand lets go. See tools/body/clips.py
 local LOWER = {
@@ -260,8 +291,8 @@ local UPPER = {
 	"RightHand",
 }
 
--- Puts a grab or a throw, this many seconds in, over a pose. A grab takes the chest and arms, and the
--- legs carry on. A throw takes the whole body. stride, from 0 to 1, is how much of its step there is
+-- Puts a clip that isn't steps, this many seconds in, over a pose. Each takes the chest and arms, and the
+-- legs carry on. Only a throw takes the whole body. stride, from 0 to 1, is how much of its step there is
 -- room for. Returns false once it is over.
 function BodyMotion.act(pose: Pose, name: string, elapsed: number, stride: number?): boolean
 	local length = clips[name].length

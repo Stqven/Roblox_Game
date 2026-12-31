@@ -495,6 +495,9 @@ local function poseFigure(
 	end
 
 	pose.lean, pose.turn = turnOf("UpperTorso"), turnOf("Head")
+	local quiet = BodyAnimator.sneaking(character)
+	local feet: { [string]: CFrame } = {}
+	pose.quiet, pose.feet = quiet, feet
 	local pelvis = character:FindFirstChild("LowerTorso")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if BodyAnimator.acting(character) == "Throw" and pelvis and pelvis:IsA("BasePart") and humanoid then
@@ -523,6 +526,14 @@ local function poseFigure(
 			pose.reach[side] = { UpperArm = aims.UpperArm, LowerArm = aims.LowerArm, Hand = aims.Hand, amount = amount }
 		end
 		look.tuck[side] = approach(look.tuck[side], 0, LET_OUT * delta)
+		-- Her sneak is made for her own legs, so there each joint counts and not the middles of the limbs.
+		if quiet > 0 then
+			for _, limb in { "UpperLeg", "LowerLeg" } do
+				local name = side .. limb
+				limbs[name] = limbs[name]:Lerp(-turnOf(name).UpVector, quiet).Unit
+			end
+			feet[side] = turnOf(side .. "Foot")
+		end
 	end
 	-- While she holds someone, her free arm hangs at her side.
 	look.hang = approach(look.hang, hangs(character), LET_OUT * delta)

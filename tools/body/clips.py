@@ -27,6 +27,10 @@ PARENT = {
     "RightUpperLeg": "LowerTorso", "RightLowerLeg": "RightUpperLeg", "RightFoot": "RightLowerLeg",
 }
 SIDES = {"Left": -1, "Right": 1}
+# The Chaser's own legs, from tools/chaser/model.py: her hip and ankle above the floor, how far out her hips
+# are, her thigh and shin, and the ball of her foot ahead of the ankle.
+HER_HIP, HER_ANKLE, HER_WIDE = 3.6, 0.35, 0.42
+HER_THIGH, HER_SHIN, HER_BALL = 1.65, 1.6, 0.5
 
 
 def turn(x=0.0, y=0.0, z=0.0):
@@ -92,23 +96,25 @@ class Pose:
             parent = ("Left" if side < 0 else "Right") + parent
         return self.joint(parent) + self.world[parent] @ offset
 
-    def leg(self, side, ankle, foot_pitch, out=0.0, up=0.0):
-        """Bends a leg so that its ankle is at a point. The knee points ahead, `out` degrees to its side and `up` degrees above level."""
+    def leg(self, side, ankle, foot_pitch, out=0.0, up=0.0, hip=None, bones=(THIGH, SHIN)):
+        """Bends a leg so that its ankle is at a point. The knee points ahead, `out` degrees to its side and `up` degrees above level.
+        With another hip and bones, it turns the leg as those would bend."""
         s = SIDES[side]
-        hip = self.joint(side + "UpperLeg")
+        hip = hip or self.joint(side + "UpperLeg")
+        thigh_length, shin_length = bones
         way = ankle - hip
         # The knee never quite locks: a leg that straightens fully snaps.
-        full, soft = THIGH + SHIN, 0.045 * (THIGH + SHIN)
+        full, soft = thigh_length + shin_length, 0.045 * (thigh_length + shin_length)
         reach = max(way.length, 0.55)
         if reach > full * 0.945:
             reach = full * 0.945 + soft * (1 - math.exp(-(reach - full * 0.945) / soft))
         way = way.normalized()
-        bend = math.acos(max(-1, min(1, (THIGH**2 + reach**2 - SHIN**2) / (2 * THIGH * reach))))
+        bend = math.acos(max(-1, min(1, (thigh_length**2 + reach**2 - shin_length**2) / (2 * thigh_length * reach))))
         out_r, up_r = math.radians(out), math.radians(up)
         pole = Vector((math.sin(out_r) * math.cos(up_r) * s, math.sin(up_r), -math.cos(out_r) * math.cos(up_r)))
         pole = (pole - way * pole.dot(way)).normalized()
         thigh = way * math.cos(bend) + pole * math.sin(bend)
-        knee = hip + thigh * THIGH
+        knee = hip + thigh * thigh_length
         shin = (hip + way * reach - knee).normalized()
         right = way.cross(pole).normalized()
         for part, down in (("UpperLeg", thigh), ("LowerLeg", shin)):
@@ -134,15 +140,18 @@ def foot(gait, p):
     """Ankle ahead of the hip and above the floor, and the foot's tip: + is toes up."""
     down, loop = gait["down"], gait["loop"]
     strike = gait["strike"]
+    sole, toe = gait.get("foot", (SOLE, BALL))
+    # The shares of its time on the floor when it has come down flat, and when the heel lifts.
+    early, late = gait.get("early", 0.25), gait.get("late", 0.42)
 
     def planted(q):
-        ball = strike + BALL - q * loop
-        lift = gait["heel"] * ease((q / down - 0.42) / 0.58) ** 1.3
-        tip = gait["toes"] * (1 - ease(q / down / 0.25)) - lift
+        ball = strike + toe - q * loop
+        lift = gait["heel"] * ease((q / down - late) / (1 - late)) ** 1.3
+        tip = gait["toes"] * (1 - ease(q / down / early)) - lift
         a = math.radians(max(-tip, 0))
         # Round the ball once the heel lifts, round the heel as it lands.
-        ahead = ball - BALL * math.cos(a) + SOLE * math.sin(a)
-        up = SOLE * math.cos(a) + BALL * math.sin(a)
+        ahead = ball - toe * math.cos(a) + sole * math.sin(a)
+        up = sole * math.cos(a) + toe * math.sin(a)
         return ahead, up, tip
 
     if p <= down:
@@ -206,6 +215,38 @@ def gait(g, p):
         lag = math.cos(2 * math.pi * (q - 0.6))
         rest, wide, elbow, pump = g["arm"]
         pose.arm(side, rest + wide * swing + g["lean"], g["out"] - 3 * swing, elbow + pump * lag, 14 + 10 * swing, 6 * lag)
+    return pose, slack
+
+
+# Her sneak, in her own studs. The toes touch first and the heel comes down after them. One foot is
+# flat on the floor at any moment, so her hips stay level.
+QUIET = {
+    "loop": 5.4, "down": 0.62, "strike": 1.7, "toes": -15, "heel": 34, "early": 0.15, "late": 0.85, "foot": (HER_ANKLE, HER_BALL),
+    "air": [(0.78, (-0.3, 0.8, -32)), (0.91, (1.3, 0.64, -18))],
+    "sink": 0.55, "narrow": 0.5,
+}
+
+
+def quiet(p):
+    """Low and folded forward, with long slow steps. The hands are held up in front and hardly move."""
+    pose = Pose()
+    sway = math.cos(2 * math.pi * (p - 0.06))  # 1 as the left foot takes her weight
+    pose.set("UpperTorso", turn(-30 - 1.2 * math.cos(4 * math.pi * (p - 0.1)), 6 * sway, -2.5 * sway))
+    # Her eyes stay on what is ahead, and her head tips from side to side.
+    pose.set("Head", turn(-2, 1.5 * sway, 5 * math.cos(2 * math.pi * (p - 0.16))))
+    slack = 0
+    for side, q in (("Left", p), ("Right", (p + 0.5) % 1)):
+        ahead, up, tip = foot(QUIET, q)
+        s = SIDES[side]
+        hip = Vector((HER_WIDE * s, HER_HIP - QUIET["sink"], 0))
+        short = pose.leg(side, Vector((HER_WIDE * s * QUIET["narrow"], up, -ahead)), tip, 6, 0, hip, (HER_THIGH, HER_SHIN))
+        if q <= QUIET["down"]:
+            slack = max(slack, short)
+        paw = math.cos(2 * math.pi * (q - 0.56))
+        pose.arm(side, -16 + 6 * paw, 17, 136 - 5 * paw, 22, -34)
+    # This body's legs are shorter than hers. Its lowest foot is put on the floor.
+    lowest = min(pose.spot(side + "Foot", Vector((0, -SOLE, z))).y for side in SIDES for z in (-0.88, 0.48))
+    pose.hips = Vector((0, -lowest, 0))
     return pose, slack
 
 
@@ -309,6 +350,42 @@ def grab(t):
     ], t * 0.9))
 
 
+def react(keys, s):
+    """Like upper, for keys that also turn the head."""
+    chest, head, right, left = flow(keys, s)
+    pose, slack = upper(chest, right, left)
+    pose.set("Head", pose.world["UpperTorso"] @ turn(*head))
+    return pose, slack
+
+
+READY = [(-2, 0), (-0.4, 0, 0), (2, 7, 18, 6), (2, 7, 18, 6)]
+
+
+def spot(t):
+    """0.7 s, as she sees a Student: she jerks upright with her elbows thrown out, then drops her chest and
+    head towards them with both arms wide. Only the chest and arms, so her steps go on."""
+    return react([
+        (0, READY),
+        (0.13, [(13, 6), (9, 0, -7), (-18, 56, 84, 0), (-10, 46, 96, 0)]),
+        (0.3, [(-24, -5), (19, 0, 8), (24, 52, 46, 8), (14, 60, 58, 8)]),
+        (0.46, [(-22, -4), (17, 0, 9), (20, 50, 50, 8), (12, 57, 60, 8)]),
+        (0.7, READY),
+    ], t * 0.7)
+
+
+def notice(t):
+    """1.2 s, as she hears something: her arms stop, she turns an ear one way, listens, then snaps her
+    head the other way. Only the chest and arms."""
+    return react([
+        (0, READY),
+        (0.18, [(4, 12), (4, 30, 13), (-6, 16, 62, 10), (4, 13, 50, 10)]),
+        (0.52, [(3, 14), (3, 33, 16), (-6, 16, 64, 10), (4, 13, 52, 10)]),
+        (0.7, [(-5, -13), (4, -31, -12), (3, 14, 54, 10), (-6, 17, 64, 10)]),
+        (0.92, [(-6, -14), (4, -34, -14), (3, 14, 54, 10), (-6, 17, 64, 10)]),
+        (1.2, READY),
+    ], t * 1.2)
+
+
 def flow(keys, s):
     """Like through, but it only slows down where a value turns back, so that one key runs into the next."""
     times = [t for t, _ in keys]
@@ -396,6 +473,9 @@ CLIPS = {
     "Land": (land, 12, 0.3, False),
     "Grab": (grab, 46, 0.9, False),
     "Throw": (throw, 79, 1.3, False),
+    "Quiet": (quiet, 40, QUIET["loop"], True),  # in studs on her own legs
+    "Spot": (spot, 43, 0.7, False),
+    "Notice": (notice, 61, 1.2, False),
 }
 
 

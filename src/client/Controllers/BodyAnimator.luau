@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 local Authority = require(ReplicatedStorage.Shared.Movement.Authority)
 local BodyMotion = require(script.Parent.Parent.BodyMotion)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
@@ -39,7 +40,7 @@ type Body = {
 	state: BodyMotion.State,
 	at: Vector3?,
 	time: number,
-	act: string?, -- a grab or a throw
+	act: string?, -- a grab, a throw or noticing a noise
 	actAt: number,
 	stride: number,
 	pose: BodyMotion.Pose?,
@@ -114,6 +115,13 @@ local function slideTurn(character: Model, root: BasePart): number
 	return yaw - math.atan2(-right.Z, right.X)
 end
 
+-- Whether she does her quiet walk. The step sets it on her character, so every screen can see it. Nobody
+-- sneaks with a Student in their hand: the hold has its own pose.
+local function isQuiet(player: Player, character: Model): boolean
+	local held = character:GetAttribute("ActionsHeld")
+	return type(held) == "number" and Actions.has(held, "Quiet") and player:GetAttribute("Holding") ~= true
+end
+
 local function update(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -149,6 +157,9 @@ local function update(player: Player)
 			grounded = isGrounded(character, humanoid, root),
 			held = player:GetAttribute("Status") == "Grabbed",
 			own = player == Players.LocalPlayer,
+			quiet = isQuiet(player, character),
+			chasing = character:GetAttribute("SpottedChase") == true,
+			busy = body.act ~= nil or player:GetAttribute("Holding") == true,
 		}, math.max(delta, 0))
 		if body.act and not BodyMotion.act(made, body.act, os.clock() - body.actAt, body.stride) then
 			body.act = nil
@@ -168,8 +179,15 @@ function BodyAnimator.phase(character: Model): number
 	return if body then body.state.phase else 0
 end
 
+-- How much of her sneak a body shows, from 0 to 1.
+function BodyAnimator.sneaking(character: Model): number
+	local body = bodies[character]
+	return if body then BodyMotion.sneaking(body.state) else 0
+end
+
 -- Starts a grab or a throw on a body, or stops it with nil. stride, from 0 to 1, is how much room a
--- throw has for its step.
+-- throw has for its step. "Notice" is ready for when she can hear a noise. Nothing starts it yet, and
+-- it must not be started while acting returns something else.
 function BodyAnimator.act(character: Model, name: string?, stride: number?)
 	local body = bodies[character]
 	if body then
@@ -177,7 +195,7 @@ function BodyAnimator.act(character: Model, name: string?, stride: number?)
 	end
 end
 
--- The grab or throw a body is in the middle of, and for how many seconds.
+-- What a body is in the middle of, and for how many seconds.
 function BodyAnimator.acting(character: Model): (string?, number)
 	local body = bodies[character]
 	if body and body.act then
