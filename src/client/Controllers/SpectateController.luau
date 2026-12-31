@@ -4,7 +4,6 @@
 --
 -- The view follows the Student's place, eye height and left-right turning, smoothed. It is kept level,
 -- because which way others look up or down doesn't reach this client, and it takes no bob, tilt or shake.
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,11 +16,13 @@ local HudController = require(script.Parent.HudController)
 local HudText = require(script.Parent.Parent.HudText)
 local InputController = require(script.Parent.InputController)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local ReducedMotion = require(script.Parent.Parent.ReducedMotion)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RoomCamera = require(script.Parent.Parent.RoomCamera)
 local Spectating = require(ReplicatedStorage.Shared.Spectating)
 local ThrowEffects = require(script.Parent.ThrowEffects)
 local ViewController = require(script.Parent.ViewController)
+local WallRunState = require(ReplicatedStorage.Shared.Movement.WallRunState)
 
 local SpectateController = {}
 
@@ -33,6 +34,7 @@ local MAX_BEHIND, MAX_ABOVE = 0.35, 0.8 -- studs along the floor, and up or down
 local LIMB_NEAR, LIMB_CLEAR = 0.6, 0.9 -- studs
 local TELEPORTED = 10 -- studs, further than this isn't smoothed
 local ANSWER_TIME = 0.5 -- s a request counts as the current choice before the server's answer
+local MISSING_TIME = 0.3 -- s the last view is kept while a body hasn't loaded here
 local DIM = 0.92 -- how dark the Chaser's face goes in a hold, as in HoldView
 
 -- TEMPORARY keys, until there is a settings screen for the room cameras.
@@ -45,15 +47,19 @@ local ORDER = { "Previous", "RoomCamera", "Next" }
 local PANEL_TOP, PANEL_WIDTH = 0.7, 0.5 -- of the safe area
 local NAME_LENGTH, BUTTON_LENGTH = 24, 13 -- how many times its text size each text is wide
 
+local ARM = { "UpperArm", "LowerArm", "Hand" }
+
 type Eyes = { character: Model, position: Vector3, yaw: number }
 
 local active = false
 -- From being caught until the camera follows the player's next body.
 local returning = false
-local calm = false
+-- Whether the player chose the room cameras, or nil until they choose.
+local chosen: boolean? = nil
 local eyes: Eyes? = nil
 local room = RoomCamera.new()
 local lastFrame: CFrame? = nil
+local missingSince: number? = nil
 -- The body whose head is hidden, and how its name was shown.
 local worn: Model? = nil
 local wornName: Enum.HumanoidDisplayDistanceType? = nil
@@ -64,6 +70,14 @@ local holder: Model? = nil
 local heldSince = 0
 local askedFor: number? = nil
 local askedAt = -math.huge
+
+-- Players who ask for less motion start on the fixed cameras.
+local function isCalm(): boolean
+	if chosen ~= nil then
+		return chosen
+	end
+	return ReducedMotion.isOn()
+end
 
 local function yawOf(frame: CFrame): number
 	local right = frame.RightVector
@@ -116,6 +130,39 @@ local function clearView(character: Model, eye: Vector3)
 	end
 end
 
+-- In a wall run the wall-side arm is held straight out ahead, over the middle of the view. A watcher can't
+-- look past it as the runner can, so the whole arm is left out, with anything worn on it. wear shows it
+-- again on the next frame, and takeOff once they are no longer watched.
+local function hideWallArm(character: Model, root: BasePart)
+	local contact = WallRunState.contact(character, root)
+	if not contact then
+		return
+	end
+	-- The same side as WallRunPose.
+	local side = if contact.normal:Dot(root.CFrame.RightVector) < 0 then "Right" else "Left"
+	local arm: { BasePart } = {}
+	for _, limb in ARM do
+		local part = character:FindFirstChild(side .. limb)
+		if part and part:IsA("BasePart") then
+			near[part] = nil
+			part.LocalTransparencyModifier = 1
+			table.insert(arm, part)
+		end
+	end
+	for _, child in character:GetChildren() do
+		local handle = child:IsA("Accessory") and child:FindFirstChild("Handle")
+		local attachment = handle and handle:FindFirstChildOfClass("Attachment")
+		if not handle or not handle:IsA("BasePart") or not attachment then
+			continue
+		end
+		for _, part in arm do
+			if part:FindFirstChild(attachment.Name) then
+				handle.LocalTransparencyModifier = 1
+			end
+		end
+	end
+end
+
 -- Her face goes dark for a watcher as it does for the Student she holds.
 local function dimHolder(target: Player?)
 	local userId = target and target:GetAttribute("HeldBy")
@@ -134,7 +181,22 @@ local function dimHolder(target: Player?)
 	end
 end
 
+-- The Student after the current one, or before if way is less than 0, by the rule the server uses too.
+local function pick(current: number?, way: number): number?
+	local ids = {}
+	for _, other in Players:GetPlayers() do
+		if
+			other ~= Players.LocalPlayer
+			and Spectating.canStart(other:GetAttribute("Role"), other:GetAttribute("Status"))
+		then
+			table.insert(ids, other.UserId)
+		end
+	end
+	return Spectating.pick(ids, current, way)
+end
+
 -- The Student to show, or nil if there is none. A throw is left at once, without waiting for the server.
+-- Until its word arrives, the one it is about to pick is shown, so that nothing else flashes up between.
 local function watchedPlayer(): Player?
 	local userId = Players.LocalPlayer:GetAttribute("Watching")
 	local target = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
@@ -147,7 +209,12 @@ local function watchedPlayer(): Player?
 			target:GetAttribute("Thrown")
 		)
 	then
-		return nil
+		if target then
+			-- Their body is being thrown, so the view must not wait where their eyes were.
+			lastFrame = nil
+		end
+		local id = pick(userId :: any, 1)
+		return if id then Players:GetPlayerByUserId(id) else nil
 	end
 	return target
 end
@@ -181,7 +248,7 @@ local function viewOf(target: Player?, delta: number): CFrame?
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not target then
 		takeOff()
-		eyes, room = nil, RoomCamera.new()
+		eyes, room, missingSince = nil, RoomCamera.new(), nil
 		return ThrowEffects.schoolCamera() or lastFrame
 	end
 	if
@@ -191,12 +258,18 @@ local function viewOf(target: Player?, delta: number): CFrame?
 		or not root
 		or not root:IsA("BasePart")
 	then
-		-- Not loaded here yet: the view waits where it is.
+		-- Not loaded here yet: the view waits where it is, but not for long.
 		takeOff()
 		eyes = nil
-		return lastFrame or ThrowEffects.schoolCamera()
+		local since = missingSince or os.clock()
+		missingSince = since
+		if lastFrame and os.clock() - since < MISSING_TIME then
+			return lastFrame
+		end
+		return ThrowEffects.schoolCamera() or lastFrame
 	end
-	if calm then
+	missingSince = nil
+	if isCalm() then
 		takeOff()
 		eyes = nil
 		return RoomCamera.step(room, character, root.Position, os.clock()) or lastFrame or ThrowEffects.schoolCamera()
@@ -205,6 +278,7 @@ local function viewOf(target: Player?, delta: number): CFrame?
 	wear(character, humanoid)
 	local frame = throughEyes(character, humanoid, root, delta)
 	clearView(character, frame.Position)
+	hideWallArm(character, root)
 	return frame
 end
 
@@ -212,7 +286,7 @@ local function stop()
 	active = false
 	takeOff()
 	dimHolder(nil)
-	eyes, room, lastFrame, askedFor = nil, RoomCamera.new(), nil, nil
+	eyes, room, lastFrame, askedFor, missingSince = nil, RoomCamera.new(), nil, nil, nil
 	local camera = Workspace.CurrentCamera
 	if camera then
 		-- ThrowEffects may keep its own view until the next character. followOwnBody does the rest.
@@ -232,17 +306,11 @@ end
 local function ask(way: number)
 	local player = Players.LocalPlayer
 	local state = round()
-	local ids = {}
-	for _, other in Players:GetPlayers() do
-		if other ~= player and Spectating.canStart(other:GetAttribute("Role"), other:GetAttribute("Status")) then
-			table.insert(ids, other.UserId)
-		end
-	end
 	local current = player:GetAttribute("Watching") :: any
 	if askedFor and os.clock() - askedAt < ANSWER_TIME then
 		current = askedFor
 	end
-	local id = Spectating.pick(ids, current, way)
+	local id = pick(current, way)
 	if state and id and id ~= current then
 		askedFor, askedAt = id, os.clock();
 		(Remotes.get("Spectate") :: RemoteEvent):FireServer(state:GetAttribute("RoundId"), id)
@@ -254,7 +322,7 @@ local function act(name: string)
 		return
 	end
 	if name == "RoomCamera" then
-		calm = not calm
+		chosen = not isCalm()
 	elseif isPlaying() then
 		ask(if name == "Next" then 1 else -1)
 	end
@@ -342,7 +410,7 @@ local function newPanel(parent: Instance): (target: Player?) -> ()
 		local withKeys = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		local texts: { [string]: string } = {
 			Previous = HudText.WatchPrevious,
-			RoomCamera = if calm then HudText.WatchEyes else HudText.WatchRoom,
+			RoomCamera = if isCalm() then HudText.WatchEyes else HudText.WatchRoom,
 			Next = HudText.WatchNext,
 		}
 		for action, button in buttons do
@@ -377,8 +445,6 @@ end
 
 function SpectateController.start()
 	local player = Players.LocalPlayer
-	-- Players who ask their device for less motion start on the fixed cameras.
-	calm = GuiService.ReducedMotionEnabled
 	local draw = newPanel(player:WaitForChild("PlayerGui"))
 
 	-- After ThrowEffects, whose view of the player's own throw is let finish first.

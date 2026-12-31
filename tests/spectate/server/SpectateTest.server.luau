@@ -25,7 +25,9 @@ local GAP_X, GAP_FROM, GAP_SLIDE, GAP_PAST = -8, 20, -15, -30
 -- Bare ground west of the school, for a wall to run along: the run-up, the jump, and the wall. The same
 -- distances as in the wall run's own test.
 local LANE_X, LANE_FROM, LANE_JUMP, LANE_WALL, LANE_END = -110, 60, -6, -10, -70
+local HALL_FROM, HALL_Z = 62, 66 -- the west end of the main building's north hall
 local LANE_FACE = 1.6 -- studs from the runner's line to the wall
+local STREAM_NEAR = 80 -- studs round the watched Student that have to be there
 local FAR = Vector3.new(230, 0, 225) -- the far corner room of the school
 
 local arguments = StudioTestService:GetTestArgs()
@@ -220,7 +222,7 @@ local function throughEyes(name: string, watcher: Player, target: Player, second
 	)
 end
 
-local function refusals(watcher: Player, target: Player, chaser: Player)
+local function refusals(watcher: Player, target: Player, chaser: Player, spare: Player?)
 	local id = RoundState.getId()
 	local bad: { { any } } = {
 		{ id, chaser.UserId },
@@ -240,6 +242,21 @@ local function refusals(watcher: Player, target: Player, chaser: Player)
 		"the server refuses the Chaser, oneself and nonsense",
 		watching(watcher) == before,
 		`{before} to {watching(watcher)}`
+	)
+	if not spare then
+		return
+	end
+	-- A Student who may be watched, so that only the round is wrong. Then the same with the right round.
+	local other = if before == target.UserId then spare else target
+	question(watcher, "ask", { { id + 1, other.UserId }, { id - 1, other.UserId } })
+	task.wait(1.2)
+	local stale = watching(watcher)
+	question(watcher, "ask", { { id, other.UserId } })
+	local taken = question(watcher, "watches", other.UserId)
+	check(
+		"the server refuses another round's request, and takes the same one for this round",
+		stale == before and taken,
+		`{before} to {stale}, then {watching(watcher)}`
 	)
 end
 
@@ -361,51 +378,85 @@ local function lowGap(watcher: Player, target: Player)
 	)
 end
 
--- A real wall run, on each side, as a watcher sees it. Every line needs the run to have happened.
-local function wallRun(watcher: Player, target: Player)
-	-- Its jump is an input action, so that the runner's own screen predicts it. It stays until they leave, as
-	-- taking it away could make their client send an action the server no longer has.
-	local context = Instance.new("InputContext")
-	context.Name = SprintBot.CONTEXT
-	local action = Instance.new("InputAction")
-	action.Name = "BotJump"
-	action.Type = Enum.InputActionType.Bool
-	local binding = Instance.new("InputBinding")
-	binding.Name = "Test"
-	binding.Type = Enum.InputBindingType.Scriptable
-	binding.Parent = action
-	action.Parent = context
-	context.Parent = target
+-- Builds a wall beside the lane, and stands the Student at the start of the run-up.
+local function readyRun(watcher: Player, target: Player, side: number): (Part, boolean)
+	if not target:FindFirstChild(SprintBot.CONTEXT) then
+		-- Its jump is an input action, so that the runner's own screen predicts it. It stays until they leave, as
+		-- taking it away could make their client send an action the server no longer has.
+		local context = Instance.new("InputContext")
+		context.Name = SprintBot.CONTEXT
+		local action = Instance.new("InputAction")
+		action.Name = "BotJump"
+		action.Type = Enum.InputActionType.Bool
+		local binding = Instance.new("InputBinding")
+		binding.Name = "Test"
+		binding.Type = Enum.InputBindingType.Scriptable
+		binding.Parent = action
+		action.Parent = context
+		context.Parent = target
+	end
 
-	for side, sideName in { [1] = "right", [-1] = "left" } do
-		local wall = Instance.new("Part")
-		wall.Name = `SpectateTestWall_{sideName}`
-		wall.Anchored = true
-		wall.Size = Vector3.new(2, 20, LANE_WALL - LANE_END)
-		wall.CFrame = CFrame.new(LANE_X + side * (LANE_FACE + 1), 10, (LANE_WALL + LANE_END) / 2)
-		wall:AddTag("WallRunnable")
-		wall.Parent = Workspace:FindFirstChild("Map")
+	local wall = Instance.new("Part")
+	wall.Name = `SpectateTestWall_{side}`
+	wall.Anchored = true
+	wall.Size = Vector3.new(2, 20, LANE_WALL - LANE_END)
+	wall.CFrame = CFrame.new(LANE_X + side * (LANE_FACE + 1), 10, (LANE_WALL + LANE_END) / 2)
+	wall:AddTag("WallRunnable")
+	wall.Parent = Workspace:FindFirstChild("Map")
 
-		stand(target, LANE_X, LANE_FROM)
-		question(target, "face", 0)
-		target:SetAttribute("WallTestStamina", 100)
-		task.wait(0.5)
-		local loaded = question(target, "loaded", wall.Name) and question(watcher, "loaded", wall.Name)
-		show(watcher, target)
+	stand(target, LANE_X, LANE_FROM)
+	question(target, "face", 0)
+	target:SetAttribute("WallTestStamina", 100)
+	task.wait(0.5)
+	local loaded = question(target, "loaded", wall.Name) and question(watcher, "loaded", wall.Name)
+	show(watcher, target)
+	return wall, loaded
+end
 
-		local driven: any = nil
-		WallBot.record(target)
-		target:SetAttribute("TestWalk", Vector3.new(0, 0, -1))
-		task.spawn(function()
-			driven = question(target, "runWall", LANE_JUMP)
-			target:SetAttribute("TestWalk", nil)
-		end)
-		local seen = question(watcher, "watchWallRun", target.UserId)
+-- Sets the Student off. Returns what waits for their run to be over and gives what their screen showed.
+local function startRun(target: Player): () -> any
+	local driven: any = nil
+	target:SetAttribute("TestWalk", Vector3.new(0, 0, -1))
+	task.spawn(function()
+		driven = question(target, "runWall", LANE_JUMP)
+		target:SetAttribute("TestWalk", nil)
+	end)
+	return function(): any
 		waitFor(14, function()
 			return driven ~= nil
 		end)
 		target:SetAttribute("TestWalk", nil)
 		target:SetAttribute("WallTestStamina", nil)
+		return driven
+	end
+end
+
+local function isWallRunning(player: Player): boolean
+	return player.Character ~= nil and (player.Character :: Model):GetAttribute("WallRunning") == true
+end
+
+local function describe(cover: any): string
+	return string.format(
+		"nearest %s at %.2f studs with %.1f%% of the screen, largest %s with %.1f%%, all together %.1f%%, in the middle third %d rays (%s)",
+		cover.nearPart,
+		cover.near,
+		cover.nearShare * 100,
+		cover.mostPart,
+		cover.most * 100,
+		cover.covered * 100,
+		cover.middle,
+		cover.middlePart
+	)
+end
+
+-- A real wall run, on each side, as a watcher sees it. Every line needs the run to have happened.
+local function wallRun(watcher: Player, target: Player)
+	for side, sideName in { [1] = "right", [-1] = "left" } do
+		local wall, loaded = readyRun(watcher, target, side)
+		WallBot.record(target)
+		local finished = startRun(target)
+		local seen = question(watcher, "watchWallRun", target.UserId)
+		local driven = finished()
 
 		local steps, right = 0, 0
 		for _, entry in WallBot.take(target) do
@@ -436,7 +487,7 @@ local function wallRun(watcher: Player, target: Player)
 		)
 		check(
 			`{name}: no part of them blocks the view`,
-			ran and seen.middle == 0 and seen.near >= 0.5 and seen.heads == 0,
+			ran and seen.cover.middle == 0 and seen.cover.near >= 0.5 and seen.heads == 0,
 			string.format(
 				"nearest %s at %.2f studs with %.1f%% of the screen, largest %s with %.1f%%, all together %.1f%%, in the middle third %d rays (%s), %d head or hat parts",
 				seen.nearPart,
@@ -461,7 +512,16 @@ local function wallRun(watcher: Player, target: Player)
 				seen.inside
 			)
 		)
+		if driven then
+			say(`INFO {name}: on the runner's own screen, {describe(driven.cover)}`)
+		end
 		task.wait(1.5)
+		local arms = question(watcher, "arms", target.UserId)
+		check(
+			`{name}: both arms are back after it`,
+			ran and not arms.running and arms.Left and arms.Right,
+			`running {arms.running}, left {arms.Left}, right {arms.Right}`
+		)
 		throughEyes(`{name}: the view is right again after it`, watcher, target, 0.5, ran)
 		local still = question(watcher, "sample", { target.UserId, 0.3 })
 		check(
@@ -471,6 +531,118 @@ local function wallRun(watcher: Player, target: Player)
 		)
 		wall:Destroy()
 	end
+end
+
+-- The watcher turns to someone else in the middle of a wall run: the arm that was left out is back at once.
+local function leaveMidRun(watcher: Player, target: Player, spare: Player)
+	local wall = readyRun(watcher, target, 1)
+	local finished = startRun(target)
+	waitFor(12, function()
+		return isWallRunning(target)
+	end)
+	task.wait(0.3)
+	local before = question(watcher, "arms", target.UserId)
+	question(watcher, "ask", { { RoundState.getId(), spare.UserId } })
+	local shown = question(watcher, "watches", spare.UserId)
+	local after = question(watcher, "arms", target.UserId)
+	local head = question(watcher, "head", target.UserId)
+	check(
+		"wall run left in the middle: the whole body is back",
+		before.running and not before.Right and shown and after.running and after.Left and after.Right and head >= 2,
+		string.format(
+			"before: running %s, right arm drawn %s. After: running %s, arms %s and %s, %d head and hat parts",
+			tostring(before.running),
+			tostring(before.Right),
+			tostring(after.running),
+			tostring(after.Left),
+			tostring(after.Right),
+			head
+		)
+	)
+	finished()
+	wall:Destroy()
+end
+
+-- The Chaser really grabs the watched Student in the middle of a wall run, kept behind them as they go.
+local function grabMidRun(chaser: Player, watcher: Player, target: Player)
+	local wall = readyRun(watcher, target, 1)
+	stand(chaser, LANE_X - 8, LANE_FROM)
+	question(chaser, "face", 0)
+	local finished = startRun(target)
+	waitFor(12, function()
+		return isWallRunning(target)
+	end)
+	task.spawn(question, chaser, "press", { "ChaserContext", "Grab" })
+	local ran = false
+	local grabbed = waitFor(1.5, function()
+		if PlayerState.getStatus(target) == "Grabbed" then
+			return true
+		end
+		ran = isWallRunning(target)
+		local character = chaser.Character :: Model
+		character:PivotTo(CFrame.new(rootOf(target).Position + Vector3.new(0, 0, 4)))
+		rootOf(chaser).AssemblyLinearVelocity = rootOf(target).AssemblyLinearVelocity
+		return false
+	end)
+	target:SetAttribute("TestWalk", nil)
+	check(
+		"the watched Student is grabbed in a wall run",
+		grabbed and ran,
+		`{PlayerState.getStatus(target)}, running {ran}`
+	)
+	if not grabbed then
+		-- What follows needs a grab all the same.
+		finished()
+		grab(chaser, target)
+	end
+	task.wait(0.5)
+	local arms = question(watcher, "arms", target.UserId)
+	check(
+		"grabbed in a wall run: both arms are back",
+		grabbed and ran and not arms.running and arms.Left and arms.Right,
+		`running {arms.running}, left {arms.Left}, right {arms.Right}`
+	)
+	throughEyes("the view stays with a Student grabbed in a wall run", watcher, target, 0.5, grabbed and ran)
+	finished()
+	wall:Destroy()
+end
+
+local function handedOver(name: string, moved: boolean, took: number, seen: any)
+	check(
+		name,
+		moved and took < 1 and seen ~= nil and seen.took >= 0 and seen.took < 1,
+		string.format("%.2f s, %.2f s on their screen", took, if seen then seen.took else -1)
+	)
+	check(
+		`{name}: straight from one to the other`,
+		seen ~= nil and seen.first > 0 and seen.second > 0 and seen.other == 0 and seen.stayed == 0,
+		if seen
+			then string.format(
+				"%d frames with the first, %d with the second, %d elsewhere, %d in the first one's place in their throw",
+				seen.first,
+				seen.second,
+				seen.other,
+				seen.stayed
+			)
+			else "no answer"
+	)
+end
+
+-- With another Student still in, the view moves on to them as the throw starts.
+local function throwOneOfTwo(chaser: Player, watcher: Player, target: Player, spare: Player)
+	local seen: any = nil
+	task.spawn(function()
+		seen = question(watcher, "handover", { target.UserId, spare.UserId, 7 })
+	end)
+	local threw = throw(chaser, target)
+	local at = os.clock()
+	local moved = question(watcher, "watches", spare.UserId)
+	local took = os.clock() - at
+	waitFor(8, function()
+		return seen ~= nil
+	end)
+	handedOver("AC1 moves on when they are caught with another still in", threw and moved, took, seen)
+	throughEyes("AC2 through the next one's eyes", watcher, spare, 0.5)
 end
 
 local function roomCamera(watcher: Player, target: Player)
@@ -498,12 +670,102 @@ local function roomCamera(watcher: Player, target: Player)
 			seen.shown
 		)
 	)
+	-- Along the main building's north hall, out of sight of any one camera.
+	stand(target, HALL_FROM, HALL_Z)
+	question(target, "face", EAST)
+	task.wait(GameConfig.Spectate.RoomCameraStay + 0.5)
+	local from = rootOf(target).Position
+	target:SetAttribute("TestWalk", Vector3.new(1, 0, 0))
+	local walk = question(watcher, "roomWalk", { target.UserId, 5.5 })
+	target:SetAttribute("TestWalk", nil)
+	local walked = (rootOf(target).Position - from).Magnitude
+	check(
+		"AC4 the room camera only cuts as they walk, and never moves",
+		walked > 50
+			and walk.cuts >= 1
+			and walk.moved < 0.01
+			and walk.turned < 0.1
+			and walk.gap >= GameConfig.Spectate.RoomCameraStay - 0.1
+			and walk.lost <= GameConfig.Spectate.RoomCameraStay + 0.5,
+		string.format(
+			"walked %.1f, %d cuts at least %.1f s apart, between them moved %.3f and turned %.2f, out of view for %.1f s at most",
+			walked,
+			walk.cuts,
+			walk.gap,
+			walk.moved,
+			walk.turned,
+			walk.lost
+		)
+	)
 	local off = question(watcher, "press", { "SpectateContext", "RoomCamera" })
 	check(
 		"and back through their eyes",
 		question(watcher, "watches", target.UserId) and off == 1,
 		`pressed {off} times`
 	)
+end
+
+-- Real keys can't be pressed from a script. This checks which are set, and that typing keeps them off.
+local function keys(watcher: Player)
+	local found = question(watcher, "keys")
+	check(
+		"each action has its keys and its button",
+		found.Previous == "DPadLeft Left button"
+			and found.RoomCamera == "DPadUp V button"
+			and found.Next == "DPadRight Right button",
+		`Previous: {found.Previous}. RoomCamera: {found.RoomCamera}. Next: {found.Next}`
+	)
+	local before = watching(watcher)
+	local typed = question(watcher, "typing")
+	check(
+		"a press while typing does nothing",
+		typed.focused and typed.elsewhere and watching(watcher) == before,
+		`text box focused {typed.focused}, pressed {typed.pressed} times, {before} to {watching(watcher)}`
+	)
+end
+
+-- With little of the school loaded round each player: from watching someone near to someone far off, in a
+-- part this client has never loaded.
+local function streamed(watcher: Player, target: Player, spare: Player, reach: number)
+	show(watcher, spare)
+	task.wait(1)
+	local at = rootOf(target).Position
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace:FindFirstChild("Map") :: Instance }
+	params.MaxParts = 0
+	local here = #Workspace:GetPartBoundsInRadius(at, STREAM_NEAR, params)
+	local seen = question(watcher, "cold", {
+		userId = target.UserId,
+		roundId = RoundState.getId(),
+		at = at,
+		radius = STREAM_NEAR,
+		seconds = 3,
+		expected = here,
+	})
+	local far = (at - rootOf(spare).Position).Magnitude
+	check(
+		"the far end wasn't loaded before",
+		here > 0 and seen.before <= here * 0.1 and far > reach + STREAM_NEAR,
+		`{seen.before} of {here} parts, {math.floor(far)} studs away, {reach} loaded round a player`
+	)
+	check(
+		"AC3 from a cold start, nothing missing near them after 3 s",
+		here > 0 and seen.before < here and seen.after == here and seen.body,
+		string.format(
+			"%d of %d parts, all of them after %.2f s, body %s",
+			seen.after,
+			here,
+			seen.loadedIn,
+			tostring(seen.body)
+		)
+	)
+	check(
+		"AC3 the game isn't paused after 3 s",
+		not seen.pausedNow,
+		string.format("paused for %.2f s of them", seen.paused)
+	)
+	throughEyes("AC2 through their eyes from a cold start", watcher, target, 1)
 end
 
 local function run()
@@ -527,6 +789,11 @@ local function run()
 		end
 	end
 	local chaser, watcher, target, spare = readyPlayers[1], readyPlayers[2], readyPlayers[3], readyPlayers[4]
+	local reach = Workspace:GetAttribute("SpectateStreamRadius") :: any
+	if reach and spare and target.UserId < spare.UserId then
+		-- The lowest id is watched first. That has to be the near one, or the far end would load early.
+		target, spare = spare, target
+	end
 	local roles: { [Player]: string } = {}
 	for index, player in readyPlayers do
 		roles[player] = if index == 1 then "Chaser" else "Student"
@@ -549,7 +816,11 @@ local function run()
 		giveHats(spare)
 		stand(spare, -45, 45)
 	end
-	stand(target, -45, 39)
+	if reach then
+		stand(target, FAR.X, FAR.Z)
+	else
+		stand(target, -45, 39)
+	end
 	question(watcher, "ask", { { RoundState.getId(), target.UserId } })
 	task.wait(0.5)
 	check("someone still in can't watch", watching(watcher) == nil, tostring(watching(watcher)))
@@ -564,18 +835,29 @@ local function run()
 	check("someone to watch is picked at once", chosen, tostring(watching(watcher)))
 	-- Their own throw is shown to its end first.
 	task.wait(3)
+	if reach then
+		if spare then
+			streamed(watcher, target, spare, reach)
+		else
+			say("SKIPPED everything on streaming: needs 4 players")
+		end
+		return
+	end
 	local view = question(watcher, "view")
+	local tasks = (ReplicatedStorage:WaitForChild("RoundState"):GetAttribute("TasksTotal") or 0) :: any
 	local first = if watching(watcher) == target.UserId then target else (spare or target)
 	check(
-		"the name, the timer and the buttons show",
+		"the name, the timer, the tasks and the buttons show",
 		view.panel
 			and view.buttons
 			and string.find(view.name, first.DisplayName, 1, true) ~= nil
-			and string.find(view.timer, ":") ~= nil,
-		`"{view.name}", timer "{view.timer}", mouse {view.mouse}`
+			and string.find(view.timer, ":") ~= nil
+			and tasks > 0
+			and string.find(view.tasks, tostring(tasks), 1, true) ~= nil,
+		`"{view.name}", timer "{view.timer}", tasks "{view.tasks}" of {tasks}, mouse {view.mouse}`
 	)
 	throughEyes("AC2 no head or hat in the view", watcher, first, 1)
-	refusals(watcher, target, chaser)
+	refusals(watcher, target, chaser, spare)
 
 	if spare then
 		choosing(watcher, target, spare)
@@ -587,24 +869,29 @@ local function run()
 	moving(watcher, target)
 	lowGap(watcher, target)
 	wallRun(watcher, target)
-	roomCamera(watcher, target)
-
 	if spare then
-		show(watcher, spare)
-		local at = os.clock()
-		spare:Destroy()
-		local moved = question(watcher, "watches", target.UserId)
-		local took = os.clock() - at
-		check("AC1 moves on when they leave", moved and took < 1, string.format("%.2f s", took))
+		leaveMidRun(watcher, target, spare)
+		show(watcher, target)
+	end
+	roomCamera(watcher, target)
+	keys(watcher)
+	say(`INFO what the Chaser's client can read of the watcher: {question(chaser, "reads", watcher.UserId)}`)
+
+	-- The last Student in.
+	local last = target
+	if spare then
+		grabMidRun(chaser, watcher, target)
+		throwOneOfTwo(chaser, watcher, target, spare)
+		last = spare
 	else
-		say("SKIPPED AC1 the watched Student leaves: needs 4 players")
+		say("SKIPPED grabs in a wall run, and AC1 caught with another still in: needs 4 players")
 	end
 
-	check("the watched Student is grabbed", grab(chaser, target), PlayerState.getStatus(target))
+	check("the watched Student is grabbed", grab(chaser, last), PlayerState.getStatus(last))
 	task.wait(0.5)
-	throughEyes("the view stays with a grabbed Student", watcher, target, 0.5)
-	question(watcher, "ask", { { RoundState.getId(), target.UserId } })
-	local threw = throw(chaser, target)
+	throughEyes("the view stays with a grabbed Student", watcher, last, 0.5)
+	question(watcher, "ask", { { RoundState.getId(), last.UserId } })
+	local threw = throw(chaser, last)
 	local at = os.clock()
 	local moved = question(watcher, "watches", false)
 	local took = os.clock() - at
@@ -623,16 +910,28 @@ local function run()
 	Workspace:SetAttribute("RoundSpeed", 60)
 	waitState("Waiting")
 	task.wait(3)
-	for _, player in { watcher, target } do
+	local back = { watcher, target }
+	if spare then
+		table.insert(back, spare)
+	end
+	for _, player in back do
 		view = question(player, "view")
+		local who = if player == watcher
+			then "the watcher"
+			elseif player == last then "the last one caught"
+			else "another"
 		check(
-			`back in the lobby as {if player == watcher then "the watcher" else "the last one caught"}`,
+			`back in the lobby as {who}`,
 			view.type == "Custom" and view.mine and not view.panel and player.ReplicationFocus == nil,
 			`camera {view.type} on {view.subject}, body {view.humanoid}, panel {view.panel}, focus {player.ReplicationFocus}`
 		)
 	end
-	begin({ [watcher] = "Chaser", [chaser] = "Student", [target] = "Student" })
-	for _, player in { watcher, target } do
+	local nextRoles: { [Player]: string } = { [watcher] = "Chaser", [chaser] = "Student", [target] = "Student" }
+	if spare then
+		nextRoles[spare] = "Student"
+	end
+	begin(nextRoles)
+	for _, player in back do
 		view = question(player, "view")
 		local from = rootOf(player).Position
 		player:SetAttribute("TestWalk", rootOf(player).CFrame.LookVector)
@@ -658,6 +957,31 @@ local function run()
 		)
 	end
 	check("AC5 the new Chaser can grab", grab(watcher, target), PlayerState.getStatus(target))
+	if spare then
+		-- Now that one watches, with two still in.
+		check("AC5 and throw", throw(watcher, target), PlayerState.getStatus(target))
+		waitFor(4, function()
+			return PlayerState.getStatus(target) == "Spectating"
+		end)
+		-- Their own throw is shown to its end first.
+		task.wait(3.5)
+		show(target, spare)
+		local seen: any = nil
+		task.spawn(function()
+			seen = question(target, "handover", { spare.UserId, chaser.UserId, 3 })
+		end)
+		task.wait(0.5)
+		local leftAt = os.clock()
+		spare:Destroy()
+		local followed = question(target, "watches", chaser.UserId)
+		local lasted = os.clock() - leftAt
+		waitFor(4, function()
+			return seen ~= nil
+		end)
+		handedOver("AC1 moves on when they leave", followed, lasted, seen)
+	else
+		say("SKIPPED AC1 the watched Student leaves: needs 4 players")
+	end
 	check("no key press the server doesn't know", unknownActions == 0, `{unknownActions} errors`)
 end
 

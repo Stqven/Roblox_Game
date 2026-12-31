@@ -28,6 +28,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `spectate.project.json` | The spectating test place, with `tests/spectate`, on the school map: run it as a multiplayer test with 4 players. With 3 it skips the checks that need a second Student to watch. Never published |
+| `spectate-stream.project.json` | The same test place with only 128 studs of the school loaded round each player. It checks only that a far part of the school loads for a watcher. Needs 4 players. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |

@@ -15,6 +15,7 @@ local LowBody = require(Shared:WaitForChild("Movement"):WaitForChild("LowBody") 
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local SprintBot = require(ReplicatedStorage:WaitForChild("SprintBot") :: ModuleScript) :: any
 local WallBot = require(ReplicatedStorage:WaitForChild("WallBot") :: ModuleScript) :: any
+local ThrowEffects = require(controllers:WaitForChild("ThrowEffects") :: ModuleScript) :: any
 local WallRunEffects = require(controllers:WaitForChild("WallRunEffects") :: ModuleScript) :: any
 local ReducedMotion = require(controllers.Parent:WaitForChild("ReducedMotion") :: ModuleScript) :: any
 
@@ -179,6 +180,61 @@ local function meets(part: BasePart, from: Vector3, way: Vector3): boolean
 	return leaves > 0 and math.max(near.X, near.Y, near.Z) <= leaves
 end
 
+-- How much of the screen a body covers over some frames. The runner's own screen and the watcher's are
+-- measured by the same code.
+local function newCover()
+	return {
+		frames = 0,
+		near = math.huge,
+		nearPart = "nothing",
+		nearShare = 0,
+		most = 0,
+		mostPart = "nothing",
+		covered = 0,
+		middle = 0,
+		middlePart = "nothing",
+	}
+end
+
+local function cover(out: any, character: Model, camera: Camera)
+	local from = camera.CFrame.Position
+	local rays = screenRays(camera)
+	local hit: { [Ray]: boolean } = {}
+	local shares: { [string]: number } = {}
+	local covered, middle = 0, 0
+	for _, part in character:GetDescendants() do
+		if not part:IsA("BasePart") or part.Transparency >= 1 or part.LocalTransparencyModifier >= 1 then
+			continue
+		end
+		local count = 0
+		for _, ray in rays do
+			if meets(part, from, ray.way) then
+				count += 1
+				if not hit[ray] then
+					hit[ray] = true
+					covered += 1
+					middle += if ray.middle then 1 else 0
+				end
+				if ray.middle then
+					out.middlePart = part.Name
+				end
+			end
+		end
+		local share = count / #rays
+		shares[part.Name] = math.max(shares[part.Name] or 0, share)
+		if share > out.most then
+			out.most, out.mostPart = share, part.Name
+		end
+	end
+	out.frames += 1
+	out.covered = math.max(out.covered, covered / #rays)
+	out.middle = math.max(out.middle, middle)
+	local apart, name = nearest(character, from)
+	if apart < out.near then
+		out.near, out.nearPart, out.nearShare = apart, name, shares[name] or 0
+	end
+end
+
 -- What this screen, a watcher's, shows of that Student's wall run: from its first frame to its last.
 local function watchWallRun(userId: number): any
 	local camera = Workspace.CurrentCamera :: Camera
@@ -190,14 +246,7 @@ local function watchWallRun(userId: number): any
 		followed = 0,
 		inside = 0,
 		heads = 0,
-		near = math.huge,
-		nearPart = "nothing",
-		nearShare = 0,
-		most = 0,
-		mostPart = "nothing",
-		covered = 0,
-		middle = 0,
-		middlePart = "nothing",
+		cover = newCover(),
 	}
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
@@ -225,41 +274,7 @@ local function watchWallRun(userId: number): any
 		if #Workspace:GetPartBoundsInRadius(frame.Position, 0.05, params) > 0 then
 			out.inside += 1
 		end
-
-		local rays = screenRays(camera)
-		local hit: { [Ray]: boolean } = {}
-		local shares: { [string]: number } = {}
-		local covered, middle = 0, 0
-		for _, part in character:GetDescendants() do
-			if not part:IsA("BasePart") or part.Transparency >= 1 or part.LocalTransparencyModifier >= 1 then
-				continue
-			end
-			local count = 0
-			for _, ray in rays do
-				if meets(part, frame.Position, ray.way) then
-					count += 1
-					if not hit[ray] then
-						hit[ray] = true
-						covered += 1
-						middle += if ray.middle then 1 else 0
-					end
-					if ray.middle then
-						out.middlePart = part.Name
-					end
-				end
-			end
-			local share = count / #rays
-			shares[part.Name] = math.max(shares[part.Name] or 0, share)
-			if share > out.most then
-				out.most, out.mostPart = share, part.Name
-			end
-		end
-		out.covered = math.max(out.covered, covered / #rays)
-		out.middle = math.max(out.middle, middle)
-		local apart, name = nearest(character, frame.Position)
-		if apart < out.near then
-			out.near, out.nearPart, out.nearShare = apart, name, shares[name] or 0
-		end
+		cover(out.cover, character, camera)
 	end
 	-- As it is about to be drawn.
 	RunService:BindToRenderStep("SpectateWallWatch", Enum.RenderPriority.Last.Value, look)
@@ -271,13 +286,170 @@ local function watchWallRun(userId: number): any
 	return out
 end
 
+-- Which arms this screen draws whole, and whether that body is in a wall run now.
+local function armsOf(userId: number): any
+	local character = characterOf(userId)
+	local out = { Left = character ~= nil, Right = character ~= nil, running = false }
+	if character then
+		out.running = character:GetAttribute("WallRunning") == true
+		for _, side in { "Left", "Right" } do
+			for _, limb in { "UpperArm", "LowerArm", "Hand" } do
+				local part = character:FindFirstChild(side .. limb) :: BasePart?
+				if not part or part.LocalTransparencyModifier > 0 then
+					(out :: any)[side] = false
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- The room cameras over some seconds while the Student walks: how much the view moves between cuts, how
+-- many cuts there are and the least time between two, and the longest that Student was out of it.
+local function roomWalk(userId: number, seconds: number): any
+	local camera = Workspace.CurrentCamera :: Camera
+	local last = camera.CFrame
+	local out = { frames = 0, moved = 0, turned = 0, cuts = 0, gap = math.huge, lost = 0 }
+	local cutAt: number? = nil
+	local seenAt = os.clock()
+	RunService:BindToRenderStep("SpectateRoomWalk", Enum.RenderPriority.Last.Value, function()
+		local frame, now = camera.CFrame, os.clock()
+		local moved, turned = (frame.Position - last.Position).Magnitude, degrees(frame.LookVector:Dot(last.LookVector))
+		if moved > 0.5 or turned > 2 then
+			out.cuts += 1
+			if cutAt then
+				out.gap = math.min(out.gap, now - cutAt)
+			end
+			cutAt = now
+		else
+			out.moved, out.turned = math.max(out.moved, moved), math.max(out.turned, turned)
+		end
+		last = frame
+		out.frames += 1
+		local character = characterOf(userId)
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and select(2, camera:WorldToViewportPoint(root.Position)) then
+			seenAt = now
+		end
+		out.lost = math.max(out.lost, now - seenAt)
+	end)
+	task.wait(seconds)
+	RunService:UnbindFromRenderStep("SpectateRoomWalk")
+	return out
+end
+
+-- Each frame while the view goes from one Student to another: through whose eyes it is, how long it took
+-- once the first was out, and whether it stayed in the first one's place once their throw showed.
+local function handover(firstId: number, secondId: number, seconds: number): any
+	local camera = Workspace.CurrentCamera :: Camera
+	local first = Players:GetPlayerByUserId(firstId) :: Player
+	local out = { first = 0, second = 0, other = 0, stayed = 0, took = -1 }
+	local lastEye: Vector3? = nil
+	local goneAt: number? = nil
+	RunService:BindToRenderStep("SpectateHandover", Enum.RenderPriority.Last.Value, function()
+		local at = camera.CFrame.Position
+		local body, nextBody = first.Character, characterOf(secondId)
+		local eye = (body and eyeOf(body)) or lastEye
+		local nextEye = nextBody and eyeOf(nextBody)
+		lastEye = eye
+		local throwing = ThrowEffects.isShowing(first) or first:GetAttribute("Thrown") == true
+		if not goneAt and (throwing or not first.Parent) then
+			goneAt = os.clock()
+		end
+		if nextEye and (at - nextEye).Magnitude < 2 then
+			out.second += 1
+			if goneAt and out.took < 0 then
+				out.took = os.clock() - goneAt
+			end
+		elseif eye and (at - eye).Magnitude < 2 then
+			out.first += 1
+			out.stayed += if throwing then 1 else 0
+		else
+			out.other += 1
+		end
+	end)
+	task.wait(seconds)
+	RunService:UnbindFromRenderStep("SpectateHandover")
+	return out
+end
+
+-- From asking to watch a Student in a part of the school this client hasn't loaded: what arrives, and for
+-- how long the engine paused the game meanwhile.
+local function cold(value: any): any
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace:WaitForChild("Map") }
+	params.MaxParts = 0
+	local function count(): number
+		return #Workspace:GetPartBoundsInRadius(value.at, value.radius, params)
+	end
+	local out = { before = count(), after = 0, loadedIn = -1, paused = 0, pausedNow = false, body = false }
+	local remote = (ReplicatedStorage :: any).RemoteEvents.Spectate :: RemoteEvent
+	remote:FireServer(value.roundId, value.userId)
+	local startedAt = os.clock()
+	while os.clock() - startedAt < value.seconds do
+		local delta = RunService.Heartbeat:Wait()
+		if player.GameplayPaused then
+			out.paused += delta
+		end
+		if out.loadedIn < 0 and count() >= value.expected then
+			out.loadedIn = os.clock() - startedAt
+		end
+	end
+	local character = characterOf(value.userId)
+	out.after, out.pausedNow = count(), player.GameplayPaused
+	out.body = character ~= nil and character:FindFirstChild("HumanoidRootPart") ~= nil
+	return out
+end
+
+-- Presses Next while a text box has the keys, with the game's own guard on.
+local function typing(press: () -> number): any
+	local screen = Instance.new("ScreenGui")
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.fromOffset(200, 40)
+	box.Parent = screen
+	screen.Parent = gui
+	InputController.setForced(false)
+	box:CaptureFocus()
+	task.wait(0.2)
+	local out = {
+		focused = UserInputService:GetFocusedTextBox() == box,
+		elsewhere = InputController.keysElsewhere(),
+		pressed = press(),
+	}
+	box:ReleaseFocus()
+	screen:Destroy()
+	InputController.setForced(true)
+	-- For the server to hear that the keys are back.
+	task.wait(0.6)
+	return out
+end
+
+-- The keys on each spectating action, and whether its button can be pressed.
+local function keysOf(): { [string]: string }
+	local out = {}
+	for _, action in ReplicatedStorage:WaitForChild("SpectateContext"):GetChildren() do
+		local keys = {}
+		for _, binding in action:GetChildren() do
+			if binding:IsA("InputBinding") and binding.Name ~= "Test" then
+				table.insert(keys, binding.KeyCode.Name)
+			end
+		end
+		table.sort(keys)
+		local button = gui.Spectate:FindFirstChild(action.Name)
+		local ready = button ~= nil and button.Visible and button.Active and button.Modal
+		out[action.Name] = table.concat(keys, " ") .. (if ready then " button" else " no button")
+	end
+	return out
+end
+
 -- Sprints, jumps past this Z and keeps on until the wall run is over. The server says which way to walk.
--- Returns how far this screen, the runner's own, leaned.
+-- Returns how far this screen, the runner's own, leaned, and how much of it their body covers.
 local function runWall(jumpZ: number): any
 	local camera = Workspace.CurrentCamera :: Camera
 	local sprint = player:WaitForChild("StudentContext"):WaitForChild("Sprint"):WaitForChild("Test") :: InputBinding
 	local jump = player:WaitForChild(SprintBot.CONTEXT):WaitForChild("BotJump"):WaitForChild("Test") :: InputBinding
-	local out = { frames = 0, roll = 0, lean = 0 }
+	local out = { frames = 0, roll = 0, lean = 0, cover = newCover() }
 	local lastRun: number? = nil
 	-- A tester's own setting may turn the lean off.
 	ReducedMotion.setOverride(false)
@@ -288,6 +460,7 @@ local function runWall(jumpZ: number): any
 			out.frames += 1
 			out.roll = math.max(out.roll, math.deg(math.asin(math.clamp(math.abs(camera.CFrame.RightVector.Y), 0, 1))))
 			out.lean = math.max(out.lean, math.abs(WallRunEffects.lean))
+			cover(out.cover, character, camera)
 		end
 	end)
 	sprint:Fire(true)
@@ -314,7 +487,8 @@ local function runWall(jumpZ: number): any
 	return out
 end
 
-local function answer(question: string, value: any): any
+local answer: (question: string, value: any) -> any
+function answer(question: string, value: any): any
 	if question == "where" then
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		return if root then (root :: BasePart).Position else nil
@@ -399,6 +573,24 @@ local function answer(question: string, value: any): any
 		return map:WaitForChild(value, 5) ~= nil
 	elseif question == "watchWallRun" then
 		return watchWallRun(value)
+	elseif question == "arms" then
+		return armsOf(value)
+	elseif question == "roomWalk" then
+		return roomWalk(value[1], value[2])
+	elseif question == "handover" then
+		return handover(value[1], value[2], value[3])
+	elseif question == "cold" then
+		return cold(value)
+	elseif question == "keys" then
+		return keysOf()
+	elseif question == "typing" then
+		return typing(function(): number
+			return answer("press", { "SpectateContext", "Next" })
+		end)
+	elseif question == "reads" then
+		-- What any client can read of another player.
+		local other = Players:GetPlayerByUserId(value) :: Player
+		return `Watching {other:GetAttribute("Watching")}, ReplicationFocus {other.ReplicationFocus}`
 	elseif question == "runWall" then
 		return runWall(value)
 	elseif question == "sample" then
@@ -450,6 +642,7 @@ local function answer(question: string, value: any): any
 			name = panel.Watching.Text,
 			buttons = panel.Next.Visible,
 			timer = top.Status.Visible and top.Status.Text or "",
+			tasks = if top.Parent.TasksSlot.Tasks.Visible then top.Parent.TasksSlot.Tasks.Text else "",
 			result = top.Result.Visible and top.Result.Text or "",
 			spotted = SpottedView.amount,
 			mouse = UserInputService.MouseBehavior.Name,
