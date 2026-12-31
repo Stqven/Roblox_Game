@@ -39,7 +39,7 @@ local FAR = Vector3.new(230, 0, 225) -- the far corner room of the school
 
 local arguments = StudioTestService:GetTestArgs()
 local wanted = if type(arguments) == "number" then arguments else 3
-local passed, failed = 0, 0
+local passed, failed, unjudged = 0, 0, 0
 
 local function say(text: string)
 	print(`[SpectateTest] {text}`)
@@ -52,6 +52,28 @@ local function check(name: string, ok: boolean, detail: string)
 		failed += 1
 	end
 	say(`{if ok then "PASS" else "FAIL"} {name}: {detail}`)
+end
+
+local FEWEST = 6 -- frames a second a screen has to draw for its measurements to count
+local LONGEST_GAP = 0.3 -- s between two frames of a wall run
+
+local function enoughFrames(frames: number, seconds: number): boolean
+	return frames >= FEWEST * seconds
+end
+
+-- For what is measured on a watcher's screen. set says whether what it looks at really happened. If it did
+-- but the screen drew too little of it, the line says so: it isn't passed, but it is no fault of the game.
+local function judge(name: string, set: boolean, enough: boolean, ok: boolean, frames: number, detail: string)
+	if set and not enough then
+		unjudged += 1
+		check(
+			name,
+			false,
+			`CAN'T JUDGE, the screen drew too few frames ({frames}), which says nothing about the game. {detail}`
+		)
+	else
+		check(name, set and ok, detail)
+	end
 end
 
 -- What the engine says when a client sends an input action the server doesn't have.
@@ -230,17 +252,14 @@ local function show(watcher: Player, target: Player)
 end
 
 -- set says whether what is being looked at really happened.
-local function throughEyes(name: string, watcher: Player, target: Player, seconds: number, set: boolean?)
+local function throughEyes(name: string, watcher: Player, target: Player, seconds: number, set: boolean?): Seen.Sample
 	local seen: Seen.Sample = question(watcher, "sample", { target.UserId, seconds })
-	check(
+	judge(
 		name,
-		set ~= false
-			and seen.frames > 5
-			and seen.away < 2
-			and seen.tilt < 0.5
-			and seen.shown == 0
-			and seen.near >= 0.5
-			and seen.inside == 0,
+		set ~= false,
+		enoughFrames(seen.frames, seconds),
+		seen.away < 2 and seen.tilt < 0.5 and seen.shown == 0 and seen.near >= 0.5 and seen.inside == 0,
+		seen.frames,
 		string.format(
 			"%d frames, up to %.2f studs from the eyes, tilt %.2f degrees, %d head or hat parts shown, nearest %s at %.2f, %d frames in a wall, hidden as too near: %s",
 			seen.frames,
@@ -251,6 +270,29 @@ local function throughEyes(name: string, watcher: Player, target: Player, second
 			seen.near,
 			seen.inside,
 			if seen.limbs == "" then "none" else seen.limbs
+		)
+	)
+	return seen
+end
+
+-- That the view went down or up as fast as it is meant to, and not in one step. Half as much again is
+-- allowed, for uneven frames. Something overhead may push it down faster, which is only told. set says
+-- whether the eyes really went down. On a screen so slow that one step would look no faster, it can't tell.
+local function noJolt(name: string, seen: Seen.Sample, seconds: number, set: boolean)
+	local view = GameConfig.View
+	local most = (view.StandEyeHeight - view.GroundEyeHeight) / GameConfig.Fall.ViewTime * 1.5
+	judge(
+		name,
+		set,
+		seen.fastest > most or (enoughFrames(seen.frames, seconds) and seen.inOneStep > most),
+		seen.fastest > 1 and seen.fastest <= most,
+		seen.frames,
+		string.format(
+			"at most %.1f studs/s up or down, %.1f allowed, in one step it would be %.1f. Under something low %.1f",
+			seen.fastest,
+			most,
+			seen.inOneStep,
+			seen.pushed
 		)
 	)
 end
@@ -339,7 +381,7 @@ local function farEnd(watcher: Player, target: Player)
 		watcher.ReplicationFocus == rootOf(target),
 		tostring(watcher.ReplicationFocus)
 	)
-	throughEyes("AC2 through their eyes at the far end", watcher, target, 0.5)
+	throughEyes("AC2 through their eyes at the far end", watcher, target, 1)
 end
 
 local function moving(watcher: Player, target: Player)
@@ -353,8 +395,15 @@ local function moving(watcher: Player, target: Player)
 	target:SetAttribute("TestWalk", nil)
 	question(target, "face", EAST)
 	task.wait(0.7)
-	local still: Seen.Sample = question(watcher, "sample", { target.UserId, 0.3 })
-	check("AC4 faces the way they do", still.off < 3, string.format("%.1f degrees off", still.off))
+	local still: Seen.Sample = question(watcher, "sample", { target.UserId, 1 })
+	judge(
+		"AC4 faces the way they do",
+		true,
+		enoughFrames(still.frames, 1),
+		still.off < 3,
+		still.frames,
+		string.format("%.1f degrees off", still.off)
+	)
 
 	-- Both screens, with the Student looking level and then up.
 	local level: Seen.Looks = question(watcher, "looks", target.UserId)
@@ -399,7 +448,14 @@ local function lowGap(watcher: Player, target: Player)
 		end)
 		target:SetAttribute("TestWalk", nil)
 	end)
-	throughEyes("AC2 through a sprint and a slide under a low gap", watcher, target, 3.5)
+	-- Someone who runs into a wall after the slide goes lower still.
+	local fell = false
+	local watchFall = RunService.Heartbeat:Connect(function()
+		local character = target.Character
+		fell = fell or (character ~= nil and Knockdown.isDown(character))
+	end)
+	local seen = throughEyes("AC2 through a sprint and a slide under a low gap", watcher, target, 3.5)
+	watchFall:Disconnect()
 	waitFor(3, function()
 		return result ~= nil
 	end)
@@ -411,6 +467,17 @@ local function lowGap(watcher: Player, target: Player)
 			then string.format("%.1f studs/s, slid %s, now at z %.1f", result.top, tostring(result.slid), z)
 			else "no answer"
 	)
+	local slid = result ~= nil and result.slid
+	local lowest = if fell then GameConfig.View.GroundEyeHeight else GameConfig.View.SlideEyeHeight
+	judge(
+		"a slide: the watcher goes down with them",
+		slid,
+		enoughFrames(seen.frames, 3.5),
+		math.abs(seen.low - lowest) < 0.2,
+		seen.frames,
+		string.format("down to %.2f studs, wanted %.1f, ran into a wall %s", seen.low, lowest, tostring(fell))
+	)
+	noJolt("a slide: with no jolt", seen, 3.5, slid)
 end
 
 -- The watched Student is knocked down where they stand, as a crash does it. The watcher goes down with
@@ -431,27 +498,31 @@ local function falling(watcher: Player, target: Player)
 	end)
 	local seen: Seen.Sample = question(watcher, "sample", { target.UserId, 3.5 })
 	local view = GameConfig.View
-	local speed = (view.StandEyeHeight - view.GroundEyeHeight) / GameConfig.Fall.ViewTime
+	local enough = enoughFrames(seen.frames, 3.5)
 	local fell = downFor > GameConfig.Fall.KnockdownTime - 0.3 and downFor < 3
-	check(
+	judge(
 		"a fall: the watcher goes down with them, and up again",
-		fell and seen.low < view.GroundEyeHeight + 0.2 and math.abs(seen.height - view.StandEyeHeight) < 0.2,
+		fell,
+		enough,
+		seen.low < view.GroundEyeHeight + 0.2 and math.abs(seen.height - view.StandEyeHeight) < 0.2,
+		seen.frames,
 		string.format("down for %.2f s, the view down to %.2f studs, then at %.2f", downFor, seen.low, seen.height)
 	)
-	-- Twice the speed it is meant to have, for uneven frames. In one step it would be 33 at 15 frames a second.
-	check(
-		"a fall: with no jolt, no shake and no tilt",
-		fell and seen.fastest > 1 and seen.fastest < speed * 2 and seen.side < 0.3 and seen.tilt < 0.5,
-		string.format(
-			"at most %.1f studs/s up or down, %.2f studs to the side, tilt %.2f degrees",
-			seen.fastest,
-			seen.side,
-			seen.tilt
-		)
+	noJolt("a fall: with no jolt", seen, 3.5, fell)
+	judge(
+		"a fall: with no shake and no tilt",
+		fell,
+		enough,
+		seen.side < 0.3 and seen.tilt < 0.5,
+		seen.frames,
+		string.format("%.2f studs to the side, tilt %.2f degrees", seen.side, seen.tilt)
 	)
-	check(
+	judge(
 		"a fall: nothing of their body in the view",
-		fell and seen.shown == 0 and seen.near >= 0.5 and seen.inside == 0 and seen.away < 2,
+		fell,
+		enough,
+		seen.shown == 0 and seen.near >= 0.5 and seen.inside == 0 and seen.away < 2,
+		seen.frames,
 		string.format(
 			"%d head or hat parts, nearest %s at %.2f, %d frames in a wall, %.2f studs from the eyes",
 			seen.shown,
@@ -553,7 +624,9 @@ local function wallRun(watcher: Player, target: Player)
 		end
 		local lean = if driven then driven.roll else 0
 		local ran = steps > 30 and right == steps
-		local drawn = ran and seen.frames > 0
+		-- A screen that drew all the while and never showed a run is a fault, and is judged.
+		local enough = seen.gap <= LONGEST_GAP and seen.drawn >= FEWEST
+		local drawn = seen.frames > 0
 		local name = `wall run, wall on the {sideName}`
 		check(
 			`{name}: they really ran, and their own view leaned`,
@@ -566,9 +639,12 @@ local function wallRun(watcher: Player, target: Player)
 				tostring(loaded)
 			)
 		)
-		check(
+		judge(
 			`{name}: the watcher's screen shows it from start to end`,
+			ran,
+			enough,
 			drawn and seen.seconds >= steps / 60 * 0.8,
+			seen.drawn,
 			string.format(
 				"%d frames over %.2f s of %.2f, at most %.2f s apart",
 				seen.frames,
@@ -577,19 +653,28 @@ local function wallRun(watcher: Player, target: Player)
 				seen.gap
 			)
 		)
-		check(
+		judge(
 			`{name}: the watcher's view stays level`,
+			ran,
+			enough,
 			drawn and seen.tilt < 0.5,
+			seen.drawn,
 			string.format("tilt %.2f degrees, theirs %.2f", seen.tilt, lean)
 		)
-		check(
+		judge(
 			`{name}: no part of them blocks the view`,
+			ran,
+			enough,
 			drawn and seen.cover.middle == 0 and seen.cover.near >= 0.5 and seen.heads == 0,
+			seen.drawn,
 			`{describe(seen.cover)}, {seen.heads} head or hat parts`
 		)
-		check(
+		judge(
 			`{name}: the view follows them through it`,
+			ran,
+			enough,
 			drawn and seen.away < 2 and seen.travelled > 15 and seen.inside == 0,
+			seen.drawn,
 			string.format(
 				"up to %.2f studs from the eyes, moved %.1f as they moved %.1f, %d frames in a wall",
 				seen.away,
@@ -610,9 +695,12 @@ local function wallRun(watcher: Player, target: Player)
 		)
 		throughEyes(`{name}: the view is right again after it`, watcher, target, 1, ran)
 		local still: Seen.Sample = question(watcher, "sample", { target.UserId, 1 })
-		check(
+		judge(
 			`{name}: and faces the way they do`,
-			ran and still.frames > 5 and still.off < 3,
+			ran,
+			enoughFrames(still.frames, 1),
+			still.off < 3,
+			still.frames,
 			string.format("%.1f degrees off", still.off)
 		)
 		wall:Destroy()
@@ -688,28 +776,35 @@ local function grabMidRun(chaser: Player, watcher: Player, target: Player)
 		grabbed and ran and not arms.running and arms.Left and arms.Right,
 		`running {arms.running}, left {arms.Left}, right {arms.Right}`
 	)
-	throughEyes("the view stays with a Student grabbed in a wall run", watcher, target, 0.5, grabbed and ran)
+	throughEyes("the view stays with a Student grabbed in a wall run", watcher, target, 1, grabbed and ran)
 	finished()
 	wall:Destroy()
 end
 
 -- delay is how the server's word was kept back meanwhile. A screen that waits for it shows the school in
 -- between, so without the delay the second line could pass by luck.
-local function handedOver(name: string, moved: boolean, took: number, seen: Seen.Handover?, delay: Delay)
+local function handedOver(
+	name: string,
+	moved: boolean,
+	took: number,
+	seen: Seen.Handover?,
+	delay: Delay,
+	seconds: number
+)
 	local kept = delay.passed or 0
+	local frames = if seen then seen.first + seen.second + seen.other else 0
 	check(
 		name,
 		moved and took < 1 and seen ~= nil and seen.took >= 0 and seen.took < 1,
 		string.format("%.2f s, %.2f s on their screen", took, if seen then seen.took else -1)
 	)
-	check(
+	-- At least two frames before the server's word.
+	judge(
 		`{name}: straight from one to the other`,
-		seen ~= nil
-			and kept >= WORD_DELAY
-			and seen.first > 0
-			and seen.early > 0
-			and seen.other == 0
-			and seen.stayed == 0,
+		seen ~= nil and kept >= WORD_DELAY,
+		frames >= 2 / WORD_DELAY * seconds,
+		seen ~= nil and seen.first > 0 and seen.early > 0 and seen.other == 0 and seen.stayed == 0,
+		frames,
 		if seen
 			then string.format(
 				"%d frames with the first, %d with the second, %d of them before the server's word, kept back %.2f s, %d elsewhere, %d in the first one's place in their throw",
@@ -739,17 +834,19 @@ local function throwOneOfTwo(chaser: Player, watcher: Player, target: Player, sp
 	waitFor(8, function()
 		return seen ~= nil
 	end)
-	handedOver("AC1 moves on when they are caught with another still in", threw and moved, took, seen, delay)
+	handedOver("AC1 moves on when they are caught with another still in", threw and moved, took, seen, delay, 7)
 	delays[watcher] = nil
-	throughEyes("AC2 through the next one's eyes", watcher, spare, 0.5)
+	throughEyes("AC2 through the next one's eyes", watcher, spare, 1)
 end
 
 -- What the watcher sees, and whether it is a room camera.
-local function inRoomCamera(watcher: Player, target: Player): (boolean, string)
+local function inRoomCamera(watcher: Player, target: Player): (boolean, string, number)
 	local view: Seen.View = question(watcher, "view")
-	local seen: Seen.Sample = question(watcher, "sample", { target.UserId, 0.3 })
+	local seen: Seen.Sample = question(watcher, "sample", { target.UserId, 1 })
 	local label = string.find(view.room, "Their eyes") ~= nil
-	return label and seen.away > 5, string.format("button %s, %.1f studs from their eyes", view.room, seen.away)
+	return label and seen.away > 5,
+		string.format("button %s, %.1f studs from their eyes", view.room, seen.away),
+		seen.frames
 end
 
 -- A lost item in the watched Student's hand, joined to it as LostItemService does. The real ones are off
@@ -785,8 +882,11 @@ local function carrying(watcher: Player, target: Player)
 	local fromRoom: Seen.Item = question(watcher, "item", target.UserId)
 	question(watcher, "reducedMotion", false)
 	local again: Seen.Item = question(watcher, "item", target.UserId)
-	check(
+	local frames = math.min(through.frames, fromRoom.frames, again.frames)
+	judge(
 		"what they carry is left out through their eyes, and shows from a room camera",
+		true,
+		enoughFrames(frames, 1),
 		through.parts > 0
 			and through.shown == 0
 			and not through.label
@@ -796,6 +896,7 @@ local function carrying(watcher: Player, target: Player)
 			and again.parts > 0
 			and again.shown == 0
 			and not again.label,
+		frames,
 		`eyes: {describeItem(through)}. Room: {describeItem(fromRoom)}. Eyes again: {describeItem(again)}`
 	)
 	local theirs: Seen.Item = question(target, "item", target.UserId)
@@ -804,9 +905,13 @@ local function carrying(watcher: Player, target: Player)
 		theirs.prompts and not through.prompts,
 		`theirs {theirs.prompts}, the watcher's {through.prompts}`
 	)
-	check(
+	local fewest = math.min(theirs.frames, through.frames, fromRoom.frames)
+	judge(
 		"the picture of an item in the hand is only on the carrier's own screen",
+		true,
+		enoughFrames(fewest, 1),
 		theirs.held and not through.held and not fromRoom.held,
+		fewest,
 		`theirs {theirs.held}, the watcher's {through.held} and {fromRoom.held}`
 	)
 	folder:SetAttribute("Carrier", nil)
@@ -868,12 +973,16 @@ end
 local function reducedMotion(watcher: Player, target: Player)
 	stand(target, -30, 39)
 	question(watcher, "reducedMotion", true)
-	local on, seenOn = inRoomCamera(watcher, target)
+	local on, seenOn, framesOn = inRoomCamera(watcher, target)
 	question(watcher, "reducedMotion", false)
-	local off, seenOff = inRoomCamera(watcher, target)
-	check(
+	local off, seenOff, framesOff = inRoomCamera(watcher, target)
+	local frames = math.min(framesOn, framesOff)
+	judge(
 		"reduced motion turned on while watching shows the room cameras, and off their eyes",
+		true,
+		enoughFrames(frames, 1),
 		on and not off and question(watcher, "watches", target.UserId),
+		frames,
 		`on: {seenOn}. Off: {seenOff}`
 	)
 end
@@ -885,15 +994,16 @@ local function roomCamera(watcher: Player, target: Player)
 	local view: Seen.View = question(watcher, "view")
 	local label = view.room
 	local seen: Seen.Sample = question(watcher, "sample", { target.UserId, 1 })
-	check(
+	judge(
 		"AC4 the room camera is still, with a whole body in it",
-		on == 1
-			and watching(watcher) == target.UserId
-			and string.find(label, "Their eyes") ~= nil
+		on == 1 and watching(watcher) == target.UserId,
+		enoughFrames(seen.frames, 1),
+		string.find(label, "Their eyes") ~= nil
 			and seen.moved < 0.01
 			and seen.turned < 0.1
 			and seen.away > 5
 			and seen.shown >= 2,
+		seen.frames,
 		string.format(
 			"pressed %d times, button %s, moved %.3f, turned %.2f, %.1f studs away, head shown %d",
 			on,
@@ -913,14 +1023,16 @@ local function roomCamera(watcher: Player, target: Player)
 	local walk: Seen.RoomWalk = question(watcher, "roomWalk", { target.UserId, 5.5 })
 	target:SetAttribute("TestWalk", nil)
 	local walked = (rootOf(target).Position - from).Magnitude
-	check(
+	judge(
 		"AC4 the room camera only cuts as they walk, and never moves",
-		walked > 50
-			and walk.cuts >= 1
+		walked > 50,
+		enoughFrames(walk.frames, 5.5),
+		walk.cuts >= 1
 			and walk.moved < 0.01
 			and walk.turned < 0.1
 			and walk.gap >= GameConfig.Spectate.RoomCameraStay - 0.1
 			and walk.lost <= GameConfig.Spectate.RoomCameraStay + 0.5,
+		walk.frames,
 		string.format(
 			"walked %.1f, %d cuts at least %.1f s apart, between them moved %.3f and turned %.2f, out of view for %.1f s at most",
 			walked,
@@ -938,9 +1050,16 @@ local function roomCamera(watcher: Player, target: Player)
 		`pressed {off} times`
 	)
 	question(watcher, "reducedMotion", true)
-	local forced, seenForced = inRoomCamera(watcher, target)
+	local forced, seenForced, framesForced = inRoomCamera(watcher, target)
 	question(watcher, "reducedMotion", nil)
-	check("a view chosen with V stays, whatever the setting", not forced, seenForced)
+	judge(
+		"a view chosen with V stays, whatever the setting",
+		true,
+		enoughFrames(framesForced, 1),
+		not forced,
+		framesForced,
+		seenForced
+	)
 end
 
 -- Real keys can't be pressed from a script. This checks which are set, and that typing keeps them off.
@@ -1131,7 +1250,7 @@ local function run()
 
 	check("the watched Student is grabbed", grab(chaser, last), PlayerState.getStatus(last))
 	task.wait(0.5)
-	throughEyes("the view stays with a grabbed Student", watcher, last, 0.5)
+	throughEyes("the view stays with a grabbed Student", watcher, last, 1)
 	question(watcher, "ask", { { RoundState.getId(), last.UserId } })
 	local threw = throw(chaser, last)
 	local at = os.clock()
@@ -1223,15 +1342,18 @@ local function run()
 		waitFor(4, function()
 			return seen ~= nil
 		end)
-		handedOver("AC1 moves on when they leave", followed, lasted, seen, delay)
+		handedOver("AC1 moves on when they leave", followed, lasted, seen, delay, 3)
 		delays[target] = nil
 
 		stand(chaser, -45, 39)
 		task.wait(1)
 		local gone: Seen.Unloaded = question(target, "unload", chaser.UserId)
-		check(
+		judge(
 			"a body that isn't loaded: the view waits 0.3 s, then shows the school",
+			true,
+			enoughFrames(gone.frames, 1),
 			gone.left >= 0.3 and gone.kept <= 0.4 and gone.school < 0.5,
+			gone.frames,
 			string.format(
 				"still there at %.2f s, gone at %.2f s, then %.2f studs from the school camera",
 				gone.kept,
@@ -1254,4 +1376,4 @@ local ok, err = xpcall(run :: () -> ...any, debug.traceback)
 if not ok then
 	check("test run", false, tostring(err))
 end
-say(`DONE {passed} passed, {failed} failed`)
+say(`DONE {passed} passed, {failed} failed, {unjudged} of them only for too few frames`)

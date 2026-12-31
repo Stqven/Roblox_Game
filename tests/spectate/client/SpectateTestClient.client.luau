@@ -14,11 +14,13 @@ local controllers = script.Parent.Parent:WaitForChild("Client"):WaitForChild("Co
 local InputController = require(controllers:WaitForChild("InputController") :: ModuleScript) :: any
 local SpottedView = require(controllers:WaitForChild("SpottedView") :: ModuleScript) :: any
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LowBody = require(Shared:WaitForChild("Movement"):WaitForChild("LowBody") :: ModuleScript) :: any
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local SprintBot = require(ReplicatedStorage:WaitForChild("SprintBot") :: ModuleScript) :: any
 local WallBot = require(ReplicatedStorage:WaitForChild("WallBot") :: ModuleScript) :: any
 local ThrowEffects = require(controllers:WaitForChild("ThrowEffects") :: ModuleScript) :: any
+local ViewController = require(controllers:WaitForChild("ViewController") :: ModuleScript) :: any
 local WallRunEffects = require(controllers:WaitForChild("WallRunEffects") :: ModuleScript) :: any
 local ReducedMotion = require(controllers.Parent:WaitForChild("ReducedMotion") :: ModuleScript) :: any
 
@@ -99,6 +101,8 @@ local function sample(userId: number, seconds: number): Seen.Sample
 		height = 0,
 		side = 0,
 		fastest = 0,
+		pushed = 0,
+		inOneStep = 0,
 		away = 0,
 		tilt = 0,
 		moved = 0,
@@ -116,18 +120,28 @@ local function sample(userId: number, seconds: number): Seen.Sample
 	params.FilterDescendantsInstances = { Workspace:WaitForChild("Map") }
 	local untilTime = os.clock() + seconds
 	local wanted, wantedSince = -1, -math.huge
-	local lastHeight, lastAt = 0, 0
-	local function look()
+	local lastHeight: number? = nil
+	local wasPushed = false
+	-- Whether something overhead holds the view at this height above the floor.
+	local function isPushed(eye: Vector3, eyes: number, root: BasePart, height: number): boolean
+		local stand = GameConfig.View.StandEyeHeight
+		local most = ViewController.underCeiling(eye.Y - eyes, root, stand)
+		return most < stand - 0.01 and height >= most - 0.02
+	end
+	-- delta is the time the view was given for this frame too.
+	local function look(delta: number)
 		local character = characterOf(userId)
 		local eye = character and eyeOf(character)
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not character or not eye or not root then
+			lastHeight = nil
 			return
 		end
 		local frame = camera.CFrame
 		out.frames += 1
 		local now, flat = os.clock(), Vector3.new(1, 0, 1)
 		local eyes = LowBody.eyeHeight(character)
+		local dropped = math.max(wanted - eyes, 0)
 		if eyes ~= wanted then
 			wantedSince = if wanted < 0 then -math.huge else now
 			wanted = eyes
@@ -137,10 +151,19 @@ local function sample(userId: number, seconds: number): Seen.Sample
 		out.height = frame.Position.Y - eye.Y + eyes
 		out.low = math.min(out.low, out.height)
 		out.side = math.max(out.side, ((frame.Position - first.Position) * flat).Magnitude)
-		if lastAt > 0 then
-			out.fastest = math.max(out.fastest, math.abs(out.height - lastHeight) / (now - lastAt))
+		local pushed = isPushed(eye, eyes, root, out.height)
+		if lastHeight then
+			local speed = math.abs(out.height - lastHeight) / delta
+			if pushed or wasPushed then
+				out.pushed = math.max(out.pushed, speed)
+			else
+				out.fastest = math.max(out.fastest, speed)
+				-- The view settles by 95% in SmoothTime.
+				local settled = 1 - math.exp(-3 * delta / GameConfig.Spectate.SmoothTime)
+				out.inOneStep = math.max(out.inOneStep, dropped * settled / delta)
+			end
 		end
-		lastHeight, lastAt = out.height, now
+		lastHeight, wasPushed = out.height, pushed
 		out.tilt = math.max(out.tilt, degrees(frame.UpVector.Y))
 		out.moved = math.max(out.moved, (frame.Position - first.Position).Magnitude)
 		out.turned = math.max(out.turned, degrees(frame.LookVector:Dot(first.LookVector)))
@@ -175,6 +198,7 @@ end
 -- each way.
 local COLUMNS, ROWS = 33, 21
 local WALL_RUN_OVER = 0.3 -- s without a run before it counts as ended
+local WATCH_OVER = 0.6 -- s, the same for a watcher: longer than the longest gap that the test allows
 
 type Ray = { way: Vector3, middle: boolean }
 
@@ -264,6 +288,7 @@ end
 local function watchWallRun(userId: number): Seen.WallRun
 	local camera = Workspace.CurrentCamera :: Camera
 	local out = {
+		drawn = 0,
 		frames = 0,
 		seconds = 0,
 		gap = 0,
@@ -281,16 +306,22 @@ local function watchWallRun(userId: number): Seen.WallRun
 	local firstEye: Vector3? = nil
 	local firstView = Vector3.zero
 	local lastRun: number? = nil
+	local lastLook, wasRunning = os.clock(), false
 	local function look()
 		local character = characterOf(userId)
 		local eye = character and eyeOf(character)
-		if not character or not eye or character:GetAttribute("WallRunning") ~= true then
+		local running = character ~= nil and character:GetAttribute("WallRunning") == true
+		local now = os.clock()
+		if running or wasRunning then
+			out.gap = math.max(out.gap, now - lastLook)
+		end
+		out.drawn += 1
+		lastLook, wasRunning = now, running
+		if not character or not eye or not running then
 			return
 		end
-		local now = os.clock()
 		if lastRun then
 			out.seconds += now - lastRun
-			out.gap = math.max(out.gap, now - lastRun)
 		end
 		lastRun = now
 		local frame = camera.CFrame
@@ -311,7 +342,7 @@ local function watchWallRun(userId: number): Seen.WallRun
 	-- As it is about to be drawn.
 	RunService:BindToRenderStep("SpectateWallWatch", Enum.RenderPriority.Last.Value, look)
 	local untilTime = os.clock() + 12
-	while os.clock() < untilTime and not (lastRun and os.clock() - lastRun > WALL_RUN_OVER) do
+	while os.clock() < untilTime and not (lastRun and os.clock() - lastRun > WATCH_OVER) do
 		RunService.Heartbeat:Wait()
 	end
 	RunService:UnbindFromRenderStep("SpectateWallWatch")
@@ -467,9 +498,10 @@ local function unload(userId: number): Seen.Unloaded
 	local character = characterOf(userId) :: Model
 	local parent = character.Parent
 	local from, startedAt = camera.CFrame.Position, os.clock()
-	local out = { kept = 0, left = -1, school = math.huge }
+	local out = { frames = 0, kept = 0, left = -1, school = math.huge }
 	character.Parent = nil
 	RunService:BindToRenderStep("SpectateUnload", Enum.RenderPriority.Last.Value, function()
+		out.frames += 1
 		local at = camera.CFrame.Position
 		if (at - from).Magnitude < 0.5 then
 			out.kept = os.clock() - startedAt
@@ -487,10 +519,12 @@ end
 
 -- What another Student carries, as it is drawn on this screen.
 local function itemOf(userId: number): Seen.Item
-	local out = { parts = 0, shown = 0, label = false, prompts = ProximityPromptService.Enabled, held = false }
+	local out =
+		{ frames = 0, parts = 0, shown = 0, label = false, prompts = ProximityPromptService.Enabled, held = false }
 	local made: Instance? = Workspace:FindFirstChild("Tasks")
 	local tasks: { Instance } = if made then made:GetChildren() else {}
 	RunService:BindToRenderStep("SpectateItem", Enum.RenderPriority.Last.Value, function()
+		out.frames += 1
 		out.parts, out.shown, out.label = 0, 0, false
 		out.held = (Workspace.CurrentCamera :: Camera):FindFirstChild("HeldItem") ~= nil
 		for _, folder in tasks do
@@ -507,7 +541,7 @@ local function itemOf(userId: number): Seen.Item
 			end
 		end
 	end)
-	task.wait(0.3)
+	task.wait(1)
 	RunService:UnbindFromRenderStep("SpectateItem")
 	return out
 end
