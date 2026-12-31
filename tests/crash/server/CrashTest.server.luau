@@ -230,7 +230,7 @@ type Route = {
 	walk: boolean?,
 	seconds: number,
 	slideAt: number?, -- the z to press slide at
-	jumpAt: number?, -- the z to jump at
+	jumpAt: number?, -- the z to jump at. It then goes on for 1.5 s at least
 }
 
 local function jump(player: Player)
@@ -259,7 +259,7 @@ local function run(player: Player, route: Route): { any }
 			jump(player)
 		end
 	end
-	task.wait(math.max(0, route.seconds - (os.clock() - began)))
+	task.wait(math.max(if route.jumpAt then 1.5 else 0, route.seconds - (os.clock() - began)))
 	return finish({ player })[1]
 end
 
@@ -395,6 +395,34 @@ local function judge(name: string, log: { any }, falls: number, more: boolean?, 
 	)
 end
 
+-- Whether a runner who jumped at the straight wall was fast and off the floor when they reached it, and
+-- what happened, so that a jump that never came or a run that stopped short can't pass for one.
+local function metInAir(log: { any }): (boolean, string)
+	local floor, highest = log[1].position.Y, -math.huge
+	-- The front of the body this close to the wall's face.
+	local reach = WALL_Z + 1 + GameConfig.Body.Diameter / 2 + 0.3
+	for index, entry in log do
+		highest = math.max(highest, entry.position.Y - floor)
+		if entry.position.Z > reach or index == 1 then
+			continue
+		end
+		local before, speeds = log[index - 1], {}
+		for step = index - 1, math.min(index + 4, #log) do
+			table.insert(speeds, string.format("%.0f", log[step].speed))
+		end
+		local up = entry.position.Y - floor
+		return entry.air and up > 1 and before.speed > 22,
+			string.format(
+				", reached the wall %.1f studs up, in the air: %s, jumped to %.1f, speeds %s",
+				up,
+				tostring(entry.air),
+				highest,
+				table.concat(speeds, " ")
+			)
+	end
+	return false, string.format(", never reached the wall: z %.1f, jumped to %.1f", log[#log].position.Z, highest)
+end
+
 local function angles(player: Player)
 	for _, case in { { 45, 0 }, { -45, 0 }, { 34, 0 }, { 26, 1 }, { -26, 1 } } do
 		local wall = wallAt(case[1])
@@ -411,14 +439,8 @@ local function angles(player: Player)
 
 	-- 9 studs before it: well off the floor when the body arrives.
 	log = run(player, { jumpAt = WALL_Z + 1 + 9, seconds = 3.5 })
-	local airborne = false
-	for index = 2, #log do
-		-- The step on which the wall took the speed.
-		if log[index - 1].speed > 20 and log[index].speed < 10 then
-			airborne = log[index].air
-		end
-	end
-	judge("a wall met in the air does nothing", log, 0, airborne, `, was in the air: {airborne}`)
+	local met, how = metInAir(log)
+	judge("a wall met in the air does nothing", log, 0, met, how)
 	wall:Destroy()
 end
 
@@ -547,7 +569,8 @@ local function wallRuns(player: Player)
 	wall = runnable(CFrame.new(LANE_X, 10, WALL_Z), Vector3.new(40, 20, 2))
 	log = run(player, { jumpAt = WALL_Z + 10, seconds = 4 })
 	wall:Destroy()
-	judge("jumping straight at a runnable wall is no crash", log, 0, nil, `, {onWall(log)} steps on it`)
+	local met, how = metInAir(log)
+	judge("jumping straight at a runnable wall is no crash", log, 0, met, how)
 end
 
 local function slides(player: Player)
