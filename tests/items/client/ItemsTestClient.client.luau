@@ -1,5 +1,6 @@
 -- Test only, built by items.project.json and never published. Presses prompts through the engine and
 -- reports which prompts, labels and carried item this screen shows.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,7 +29,8 @@ end)
 
 -- While set, the view is kept on this point, as prompts are only shown on screen.
 local aim: Vector3? = nil
-RunService:BindToRenderStep("ItemsTest", Enum.RenderPriority.Camera.Value + 1, function()
+-- After ViewController has put the eyes in place, as up close that changes the direction.
+RunService:BindToRenderStep("ItemsTest", Enum.RenderPriority.Camera.Value + 3, function()
 	local camera = Workspace.CurrentCamera
 	if aim and camera then
 		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, aim)
@@ -62,11 +64,55 @@ local function promptOf(part: Instance, taskId: number): ProximityPrompt?
 	return nil
 end
 
--- Holds E on a task's prompt through the engine. force switches it on first, as a changed client could.
+-- Makes this screen treat another Student's prompt as its own, as a changed client could, and hides its
+-- own ones at the same place. Returns what puts them back.
+local function steal(found: ProximityPrompt): () -> ()
+	local changed: { { prompt: Instance, name: string, old: any } } = {}
+	local function set(prompt: Instance, name: string, new: any)
+		table.insert(changed, { prompt = prompt, name = name, old = prompt:GetAttribute(name) })
+		prompt:SetAttribute(name, new)
+	end
+	for _, other in (found.Parent :: Instance):GetChildren() do
+		if other:IsA("ProximityPrompt") and other ~= found then
+			set(other, "OnlyFor", 0)
+		end
+	end
+	local made = Workspace:FindFirstChild("Tasks")
+	for _, folder in if made then made:GetChildren() else {} do
+		if folder:GetAttribute("Carrier") == player.UserId then
+			set(found, "TaskId", tonumber(folder.Name))
+		end
+	end
+	set(found, "OnlyFor", player.UserId)
+	return function()
+		for _, change in changed do
+			change.prompt:SetAttribute(change.name, change.old)
+		end
+	end
+end
+
+-- Looks at a task's prompt and waits until it is on this screen. Keeps looking at it.
+local function look(value: any): boolean
+	local part, taskId = value[1] :: BasePart, value[2] :: number
+	InputController.setForced(true)
+	aim = part.Position
+	local deadline = os.clock() + 8
+	while os.clock() < deadline do
+		local prompt = promptOf(part, taskId)
+		if prompt and shownNow[prompt] then
+			return true
+		end
+		RunService.Heartbeat:Wait()
+	end
+	return false
+end
+
+-- Holds E on a task's prompt through the engine. With force, it is another Student's. The view is on the
+-- prompt, or on the point value[4].
 local function press(value: any): any
 	local part, taskId, force = value[1] :: BasePart, value[2] :: number, value[3] == true
 	InputController.setForced(true)
-	aim = part.Position
+	aim = value[4] or part.Position
 	local prompt: ProximityPrompt? = nil
 	local deadline = os.clock() + 8
 	repeat
@@ -79,27 +125,21 @@ local function press(value: any): any
 		InputController.setForced(false)
 		return { found = false, shown = false, pressed = false, detail = "found false" }
 	end
-	-- As a player would, only once it is on the screen. A forced one may never be.
-	local shownBy = os.clock() + (if force then 0.4 else 8)
+	local restore = if force then steal(found) else nil
+	-- As a player would, only once it is on the screen.
+	local shownBy = os.clock() + 8
 	while not shownNow[found] and os.clock() < shownBy do
 		RunService.Heartbeat:Wait()
 	end
 	local shown = shownNow[found] == true
 	local enabled, blocker = found.Enabled, between(part.Position)
-	local away = ((Workspace.CurrentCamera :: Camera).CFrame.Position - part.Position).Magnitude
+	local eye = (Workspace.CurrentCamera :: Camera).CFrame
+	local away = (eye.Position - part.Position).Magnitude
+	local at, onScreen = (Workspace.CurrentCamera :: Camera):WorldToViewportPoint(part.Position)
 	local pressed = false
 	local connection = found.Triggered:Connect(function()
 		pressed = true
 	end)
-	local keep = if force
-		then RunService.Heartbeat:Connect(function()
-			found.Enabled = true
-		end)
-		else nil
-	if force then
-		found.Enabled = true
-		task.wait(0.2)
-	end
 	found:InputHoldBegin()
 	local untilTime = os.clock() + found.HoldDuration + 2
 	while not pressed and os.clock() < untilTime do
@@ -108,8 +148,8 @@ local function press(value: any): any
 	found:InputHoldEnd()
 	task.wait(0.3)
 	connection:Disconnect()
-	if keep then
-		keep:Disconnect()
+	if restore then
+		restore()
 	end
 	aim = nil
 	InputController.setForced(false)
@@ -118,11 +158,13 @@ local function press(value: any): any
 		shown = shown,
 		pressed = pressed,
 		detail = string.format(
-			"found true, enabled %s, shown %s, pressed %s, %.1f studs away, in the way: %s",
+			"found true, enabled %s, shown %s, pressed %s, %.1f studs away, %.2f down the screen, on it %s, in the way: %s",
 			tostring(enabled),
 			tostring(shown),
 			tostring(pressed),
 			away,
+			at.Y / (Workspace.CurrentCamera :: Camera).ViewportSize.Y,
+			tostring(onScreen),
 			blocker
 		),
 	}
@@ -138,6 +180,73 @@ local function lockerPrompts(): { [string]: number }
 		end
 	end
 	return on
+end
+
+-- The pick-up prompts of one task's item: how many there are here, and how many are on.
+local function itemPrompts(taskId: number): { found: number, on: number }
+	task.wait(0.5)
+	local result = { found = 0, on = 0 }
+	local made = Workspace:FindFirstChild("Tasks")
+	local folder = made and made:FindFirstChild(tostring(taskId))
+	for _, instance in if folder then folder:GetDescendants() else {} do
+		if instance:IsA("ProximityPrompt") then
+			result.found += 1
+			result.on += if instance.Enabled then 1 else 0
+		end
+	end
+	return result
+end
+
+-- Turns the view all the way round, level and looking down, and counts the corners of the carried item
+-- that are inside the map. Also the farthest corner from the eyes and the nearest wall to them.
+local function clipping(): any
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace:FindFirstChild("Map") :: Instance }
+	local corners, inside = 0, 0
+	local farthest, nearest = 0, math.huge
+	InputController.setForced(true)
+	for _, down in { 0, 30, 60 } do
+		for turn = 0, 345, 15 do
+			local way = CFrame.Angles(0, math.rad(turn), 0) * CFrame.Angles(-math.rad(down), 0, 0)
+			local camera = Workspace.CurrentCamera :: Camera
+			aim = camera.CFrame.Position + way.LookVector * 100
+			-- The first frame turns the view, and the next ones move the eyes with it.
+			for _ = 1, 3 do
+				RunService.PreSimulation:Wait()
+			end
+			local eye = camera.CFrame.Position
+			local flat = Vector3.new(way.LookVector.X, 0, way.LookVector.Z).Unit
+			local wall = Workspace:Raycast(eye, flat * 20, params)
+			nearest = if wall then math.min(nearest, wall.Distance) else nearest
+			local model = camera:FindFirstChild("HeldItem")
+			for _, part in if model then model:GetChildren() else {} do
+				-- The arm goes on down, out of the view.
+				if not part:IsA("BasePart") or part.Name == "Arm" then
+					continue
+				end
+				for x = -1, 1, 2 do
+					for y = -1, 1, 2 do
+						for z = -1, 1, 2 do
+							local corner = part.CFrame * (part.Size / 2 * Vector3.new(x, y, z))
+							corners += 1
+							farthest = math.max(farthest, (corner - eye).Magnitude)
+							inside += if Workspace:Raycast(eye, corner - eye, params) then 1 else 0
+						end
+					end
+				end
+			end
+		end
+	end
+	aim = nil
+	InputController.setForced(false)
+	return {
+		corners = corners,
+		inside = inside,
+		farthest = farthest,
+		nearest = nearest,
+		nearPlane = (Workspace.CurrentCamera :: Camera).NearPlaneZ,
+	}
 end
 
 -- The part of the screen the carried item takes, with everything but what is off the screen. In
@@ -231,7 +340,18 @@ local function answer(question: string, value: any): any
 		return press(value)
 	elseif question == "lockers" then
 		task.wait(0.3)
-		return lockerPrompts()
+		-- With how many lockers this client has, as it may not have streamed in the farthest.
+		local here = 0
+		for _, part in CollectionService:GetTagged("Locker") do
+			here += if part:IsDescendantOf(Workspace) then 1 else 0
+		end
+		return { on = lockerPrompts(), here = here }
+	elseif question == "look" then
+		return look(value)
+	elseif question == "item" then
+		return itemPrompts(value)
+	elseif question == "clipping" then
+		return clipping()
 	elseif question == "watch" then
 		return watchHeld(value)
 	elseif question == "label" then
@@ -244,6 +364,13 @@ local function answer(question: string, value: any): any
 		InputController.setForced(value[3])
 		local binding = player:WaitForChild(value[1]):WaitForChild(value[2]):WaitForChild("Test") :: InputBinding
 		binding:Fire(value[3])
+	elseif question == "force" then
+		InputController.setForced(value)
+	elseif question == "tap" then
+		local binding = player:WaitForChild(value[1]):WaitForChild(value[2]):WaitForChild("Test") :: InputBinding
+		binding:Fire(true)
+		task.wait(0.1)
+		binding:Fire(false)
 	elseif question == "aim" then
 		aim = value
 	end

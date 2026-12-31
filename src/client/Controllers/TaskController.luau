@@ -41,6 +41,13 @@ local function isComplete(taskId: unknown): boolean
 	return false
 end
 
+-- Whether someone has the thing a task is about in their hands.
+local function isCarried(taskId: unknown): boolean
+	local made = Workspace:FindFirstChild("Tasks")
+	local folder = made and made:FindFirstChild(tostring(taskId))
+	return folder ~= nil and folder:GetAttribute("Carrier") ~= nil
+end
+
 local function filterPrompts()
 	local userId = Players.LocalPlayer.UserId
 	local carried = TaskController.getCarried()
@@ -54,7 +61,13 @@ local function filterPrompts()
 			continue
 		end
 		local taskId, onlyFor = prompt:GetAttribute("TaskId"), prompt:GetAttribute("OnlyFor")
-		local mine = if carried then taskId == carried and onlyFor == userId else onlyFor == nil
+		local mine: boolean
+		if carried then
+			mine = taskId == carried and onlyFor == userId
+		else
+			-- What another Student is carrying can't be picked up until they lose it.
+			mine = onlyFor == nil and not isCarried(taskId)
+		end
 		if not mine and prompt.Enabled then
 			hidden[prompt] = true
 			prompt.Enabled = false

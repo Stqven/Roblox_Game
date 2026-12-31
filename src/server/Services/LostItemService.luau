@@ -107,8 +107,43 @@ local function floorPoint(part: BasePart): Vector3
 	return part.Position - Vector3.new(0, part.Size.Y / 2, 0)
 end
 
--- The lockers an item may belong to: numbered, with a readable plate, and reached on foot from every
--- place where Students start.
+-- The walk that comes by the most starts. The others are cut off, which is a fault in the map: they are
+-- left out with a warning, so that one bad start doesn't take the task away from everyone.
+local function walkFromStarts(starts: { BasePart }): ReachCheck.Reach
+	local best: ReachCheck.Reach = {}
+	local bestStarts: { [BasePart]: boolean } = {}
+	local most = 0
+	local walked: { [BasePart]: boolean } = {}
+	for _, start in starts do
+		if walked[start] then
+			continue
+		end
+		local reach = ReachCheck.from(floorPoint(start))
+		local joined: { [BasePart]: boolean } = { [start] = true }
+		local count = 1
+		for _, other in starts do
+			if other ~= start and ReachCheck.includes(reach, floorPoint(other)) then
+				joined[other] = true
+				count += 1
+			end
+		end
+		for other in joined do
+			walked[other] = true
+		end
+		if count > most then
+			best, bestStarts, most = reach, joined, count
+		end
+	end
+	for _, start in starts do
+		if not bestStarts[start] then
+			warn(`Lost items: {start.Name} is cut off from the other starts, so it is left out`)
+		end
+	end
+	return best
+end
+
+-- The lockers an item may belong to: numbered, with a readable plate, and reached on foot from the
+-- places where Students start.
 function LostItemService.findLockers(): { Locker }
 	local found: { Locker } = {}
 	local starts = taggedParts("StudentSpawn")
@@ -117,14 +152,7 @@ function LostItemService.findLockers(): { Locker }
 		return found
 	end
 	local floor = floorPoint(starts[1]).Y
-	local reach = ReachCheck.from(floorPoint(starts[1]))
-	-- One walk is enough while it comes by every start. If not, no locker can be reached from them all.
-	for _, start in starts do
-		if not ReachCheck.includes(reach, floorPoint(start)) then
-			warn(`Lost items: nobody can walk between {starts[1].Name} and {start.Name}, so no locker is used`)
-			return found
-		end
-	end
+	local reach = walkFromStarts(starts)
 	local seen: { [number]: boolean } = {}
 	for _, part in taggedParts("Locker") do
 		local number, symbol = part:GetAttribute("Number"), part:GetAttribute("Symbol")

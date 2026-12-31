@@ -314,8 +314,9 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 
 ## Lost item test
 
-It picks up, carries, returns and drops items between three players, forces another carrier's prompt, and
-prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see that no item is given to it.
+It picks up, carries, returns and drops items between three players, forces another carrier's prompt, has
+the Chaser grab a carrier, and prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see
+that no item is given to it, and walls in a start to see that the other Students keep their lockers.
 Use a multiplayer test with 3 clients.
 
 ```

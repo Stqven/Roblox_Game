@@ -146,9 +146,9 @@ local function showHeld(made: Instance?, carried: number?)
 	held = current
 
 	local viewport = camera.ViewportSize
-	local scale, offset = HeldItemPlace.get(viewport.X / math.max(viewport.Y, 1), camera.FieldOfView)
+	local scale, offset = HeldItemPlace.get(viewport.X / math.max(viewport.Y, 1), camera.FieldOfView, camera.NearPlaneZ)
 	-- Sprinting changes the field of view, and scaling is not free.
-	if math.abs(scale - current.scale) > 0.001 then
+	if math.abs(scale - current.scale) > 0.002 * scale then
 		current.scale = scale
 		current.model:ScaleTo(scale)
 	end

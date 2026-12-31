@@ -508,7 +508,10 @@ SAFE_POINTS = {
     "Link8N": (236, 161),
     "Cafeteria": (200, 120),
 }
-LOCKER_MARKER_HEIGHT = 3.5
+# Where the locker's prompt is: on the bank, just under its number plate, so that someone who looks at
+# the plate also looks at the prompt, even pressed against the bank.
+LOCKER_MARKER_HEIGHT = 3.8
+LOCKER_MARKER_OUT = 0.15  # studs in front of the bank's face
 
 # One number plate on the middle of each bank, in the order of BANKS. The first digit is the grade.
 # A symbol goes with each number, so that colour is never the only clue. The symbols are plain
@@ -1258,8 +1261,9 @@ def build_markers(layout):
             parts.append(marker("TaskSpot_%s%d" % (room, index), "TaskSpot", position, (1, 1, 1)))
     for index, bank in enumerate(layout["banks"]):
         axis, plane, middle, into = bank_front(layout, bank)
-        # One stud in front of the bank's face, on the side its area is.
-        x, z = (middle, plane + into) if axis == "x" else (plane + into, middle)
+        # On the side its area is.
+        out = plane + into * LOCKER_MARKER_OUT
+        x, z = (middle, out) if axis == "x" else (out, middle)
         position = (x, LOCKER_MARKER_HEIGHT, z)
         entry = marker("Locker_%s_%d" % (bank[0], index + 1), "Locker", position, (1, 1, 1))
         number, symbol = locker_label(index)
@@ -1824,7 +1828,7 @@ def check_walking(boxes, layout, config, doorways, fail):
         point = (box.centre[0], box.centre[2])
         for tag in box.tags:
             if tag == "LockerPlate":
-                continue  # on the wall behind its locker point
+                continue  # on the wall above its locker point
             if tag in ("TaskSpot", "Locker"):
                 reached = walk.gets_within(ENDS[0], point)
             else:
@@ -1924,7 +1928,7 @@ def check_stairs(boxes, fail):
 
 
 def check_plates(boxes, fail):
-    """Every locker point has its own number, on a plate at eye level right behind it."""
+    """Every locker point has its own number, on a plate at eye level right above it."""
     plates = [b for b in boxes if "LockerPlate" in b.tags]
     lockers = [b for b in boxes if "Locker" in b.tags]
     numbers = [b.attributes.get("Number") for b in lockers]
@@ -1943,7 +1947,7 @@ def check_plates(boxes, fail):
         faces = {"Front": (0, -1), "Back": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
         out = faces[plate.text()[1]]
         ahead = apart[0] * out[0] + apart[1] * out[1]
-        if not 0 < ahead < 1.5 or math.hypot(*apart) > 1.5:
+        if not 0 < ahead < 0.5 or math.hypot(*apart) > 0.5 or not 0 < plate.low[1] - locker.centre[1] < 0.5:
             fail("%s does not face %s" % (plate.name, locker.name))
 
 

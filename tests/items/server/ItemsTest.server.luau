@@ -26,6 +26,7 @@ local HeldItemPlace = require(clientScripts:WaitForChild("HeldItemPlace") :: Mod
 
 local HELD = 100 -- a minimum no test reaches, so no round starts
 local LOCKERS = 22
+local STAND_OFF = 2.85 -- studs from a locker's point, so 3 from the bank
 local PICKUP, DELIVER = GameConfig.Tasks.PickupHold, GameConfig.Tasks.LockerHold
 
 local passed, failed = 0, 0
@@ -154,7 +155,7 @@ local function before(number: number, along: number?): Vector3
 		local apart = (part.Position - plate.Position) * Vector3.new(1, 0, 1)
 		if apart.Magnitude < 2 then
 			local out = apart.Unit
-			return part.Position * Vector3.new(1, 0, 1) + out * 2 + out:Cross(Vector3.yAxis) * (along or 0)
+			return part.Position * Vector3.new(1, 0, 1) + out * STAND_OFF + out:Cross(Vector3.yAxis) * (along or 0)
 		end
 	end
 	error(`Locker {number} has no plate`)
@@ -266,12 +267,14 @@ local function lockerRules()
 
 	local pads: { any } = CollectionService:GetTagged("StudentSpawn")
 	local hall = Vector3.new(-20, 0, -38)
-	local slowest, points = 0, 0
+	local times: { number } = {}
+	local points = 0
 	for _ = 1, 5 do
 		local from = os.clock()
 		LostItemService.findLockers()
-		slowest = math.max(slowest, os.clock() - from)
+		table.insert(times, os.clock() - from)
 	end
+	table.sort(times)
 	local bad = {}
 	for _, pad in pads do
 		local reach = ReachCheck.from(pad.Position - Vector3.new(0, pad.Size.Y / 2, 0))
@@ -308,8 +311,9 @@ local function lockerRules()
 		orders += 1
 	end
 	check("edge 6, in any order of the list", least == LOCKERS, `{least} lockers at least, {orders} different firsts`)
-	lockerTime = `locker check {math.round(slowest * 1000)} ms at most of 5`
-	check("the locker check is quick", slowest < 0.25, `{math.round(slowest * 1000)} ms at most of 5, {points} points`)
+	lockerTime = `locker check {math.round(times[3] * 1000)} ms, {math.round(times[5] * 1000)} ms at most`
+	-- The middle one of 5, as three test windows share this computer.
+	check("the locker check is quick", times[3] < 0.05, `{lockerTime}, {points} points`)
 
 	local part = lockers[701]
 	local function without(name: string, change: () -> () -> ())
@@ -339,14 +343,14 @@ local function lockerRules()
 		end
 		error("no plate")
 	end)
-	local function cutOff(): () -> ()
-		-- Around one pad, so that its Students could get to no locker.
+	local function cutOff(pad: any): () -> ()
+		-- So that its Students could get to no locker.
 		local walls = Instance.new("Folder")
 		for _, side in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
 			local wall = Instance.new("Part")
 			wall.Anchored = true
 			wall.Size = if side.X ~= 0 then Vector3.new(1, 14, 17) else Vector3.new(17, 14, 1)
-			wall.CFrame = CFrame.new(pads[1].Position + side * 8)
+			wall.CFrame = CFrame.new(pad.Position + side * 8)
 			wall.Parent = walls
 		end
 		walls.Parent = Workspace:FindFirstChild("Map")
@@ -354,10 +358,21 @@ local function lockerRules()
 			walls:Destroy()
 		end
 	end
-	local open = cutOff()
-	local none = #LostItemService.findLockers()
-	open()
-	check("edge 6, a start that is walled in is noticed", none == 0, `{none} lockers`)
+	-- The first by name is where the check starts walking.
+	table.sort(pads, function(a: any, b: any)
+		return a.Name < b.Name
+	end)
+	for _, pad in { pads[1], pads[#pads] } do
+		local open = cutOff(pad)
+		local alone = not ReachCheck.includes(ReachCheck.from(pad.Position - Vector3.new(0, pad.Size.Y / 2, 0)), hall)
+		local kept = #LostItemService.findLockers()
+		open()
+		check(
+			`edge 6, {pad.Name} walled in takes no locker from the others`,
+			alone and kept == LOCKERS,
+			`cut off {alone}, {kept} lockers`
+		)
+	end
 	without("behind a wall", function()
 		local wall = Instance.new("Part")
 		wall.Anchored = true
@@ -374,9 +389,10 @@ end
 -- AC3 on paper, for screens and views the test windows don't have.
 local function heldRoom()
 	local left: number, top: number, area: number = 1, 1, 0
+	local far: number, uneven: number = 0, 0
 	for _, aspect in { 0.45, 0.56, 0.75, 1, 4 / 3, 1.6, 16 / 9, 19.5 / 9, 2.4 } do
 		for _, view in { 60, 70, 75, 80, 90, 100 } do
-			local scale, offset = HeldItemPlace.get(aspect, view)
+			local scale, offset = HeldItemPlace.get(aspect, view, -0.1)
 			local size = LostItem.SIZE * scale
 			local x0: number, x1: number, y0: number, y1: number = 1, 0, 1, 0
 			for x = -1, 1, 2 do
@@ -393,12 +409,31 @@ local function heldRoom()
 			left, top = math.min(left, x0), math.min(top, y0)
 			-- Down to the edge of the screen, for the arm.
 			area = math.max(area, (x1 - x0) * (1 - y0))
+
+			-- The same size on every device, and short of a wall 1.2 studs from the eyes, for the views and
+			-- screens there are.
+			local high = scale / -(offset.Z + size.Z / 2)
+			for _, near in { -0.1, -0.25, -0.5 } do
+				local otherScale, other = HeldItemPlace.get(aspect, view, near)
+				local otherSize = LostItem.SIZE * otherScale
+				local front = -(other.Z + otherSize.Z / 2)
+				uneven = math.max(uneven, math.abs(otherScale / front / high - 1), if front > -near then 0 else 1)
+				if view <= 75 and aspect < 2.2 then
+					local reach = Vector2.new(other.X + otherSize.X / 2, -other.Z + otherSize.Z / 2).Magnitude
+					far = math.max(far, reach)
+				end
+			end
 		end
 	end
 	check(
 		"AC3 room on every shape of screen",
 		left >= HeldItemPlace.LEFT and top >= HeldItemPlace.TOP and area <= HeldItemPlace.MOST,
 		string.format("left %.3f, top %.3f, area %.3f", left, top, area)
+	)
+	check(
+		"AC3 short of a wall, and the same size on every device",
+		far < 1.2 and uneven < 0.001,
+		string.format("%.2f studs from the eyes at most, size differs by %.4f", far, uneven)
 	)
 end
 
@@ -498,7 +533,7 @@ local function delivering()
 		`accepted {right}, done {done()}, item left {bodyOf(item) ~= nil}`
 	)
 	local after = question(one, "lockers")
-	check("no locker prompts afterwards", next(after) == nil, `{next(after)}`)
+	check("no locker prompts afterwards", next(after.on) == nil, `{next(after.on)}`)
 	check("free to carry again", pickUp(one, entries[2]), "another item")
 	finish()
 end
@@ -555,23 +590,23 @@ local function clients()
 	local took = question(one, "press", { bodyOf(first), first.id })
 	check("the first of two picks up", took.pressed and carrierOf(first) == one.UserId, took.detail)
 	local idle = question(two, "lockers")
-	check("empty hands see no locker prompt", next(idle) == nil, `{next(idle)}`)
+	check("empty hands see no locker prompt", next(idle.on) == nil, `{next(idle.on)}`)
 
 	besideItem(two, second)
 	question(two, "press", { bodyOf(second), second.id })
 	local mine, theirs = question(one, "lockers"), question(two, "lockers")
 	local function only(shown: any, entry: Entry): boolean
 		local count = 0
-		for _ in shown do
+		for _ in shown.on do
 			count += 1
 		end
-		-- A client may not have streamed in the farthest lockers.
-		return count == 1 and shown[tostring(entry.id)] ~= nil
+		-- One at every locker that the client has streamed in.
+		return count == 1 and shown.here > 0 and shown.on[tostring(entry.id)] == shown.here
 	end
 	check(
 		"two carriers see only their own prompts",
 		only(mine, first) and only(theirs, second),
-		`{mine[tostring(first.id)]} and {theirs[tostring(second.id)]}`
+		`{mine.on[tostring(first.id)]} at {mine.here} lockers and {theirs.on[tostring(second.id)]} at {theirs.here}`
 	)
 
 	-- Both at the locker of the first, side by side, as two bodies stand. The second one's client forces
@@ -580,12 +615,25 @@ local function clients()
 	arrive(two, before(first.number, -1.5))
 	local locker = lockers[first.number]
 	table.clear(raised)
+	local arrived = 0
+	for _, prompt in locker:GetChildren() do
+		if prompt:IsA("ProximityPrompt") and prompt:GetAttribute("TaskId") == first.id then
+			prompt.Triggered:Connect(function(player)
+				arrived += if player == two then 1 else 0
+			end)
+		end
+	end
 	local forced = question(two, "press", { locker, first.id, true })
+	check(
+		"another's prompt, forced on the client, reaches the server",
+		forced.pressed and arrived == 1,
+		`{arrived} triggers, {forced.detail}`
+	)
 	local direct = use(two, first, locker, DELIVER)
 	check(
 		"another's prompt is refused",
 		not direct and done() == 0 and #raised == 0 and carrierOf(first) == one.UserId,
-		`on the server {direct}, on the client: {forced.detail}`
+		`on the server {direct}, done {done()}, {#raised} TaskMistake`
 	)
 	local tried = question(two, "press", { locker, second.id })
 	check(
@@ -603,7 +651,142 @@ local function clients()
 	arrive(one, before(second.number, 1.5))
 	arrive(two, before(second.number, -1.5))
 	tried = question(two, "press", { lockers[second.number], second.id })
-	check("AC1 the second of two delivers", done() == 2 and #raised == 1, `done {done()}, {tried.detail}`)
+	check(
+		"AC1 the second of two delivers",
+		tried.shown and tried.pressed and done() == 2 and #raised == 1,
+		`done {done()}, {tried.detail}`
+	)
+	finish()
+end
+
+-- What a Student with empty hands sees at an item that another one carries.
+local function stale()
+	everyone()
+	local entries = begin()
+	local first, second, third = entries[1], entries[2], entries[3]
+	check("both carry", pickUp(one, first) and pickUp(two, second), "one item each")
+	local before2 = question(one, "item", second.id)
+	check("the first of two delivers", deliver(one, first, first.number), `done {done()}`)
+	-- Beside the other carrier, so that its item is sure to be on this client.
+	local beside = rootOf(two).Position - Vector3.new(-3, legs(two), 0)
+	arrive(one, beside)
+	local seen = question(one, "item", second.id)
+	check(
+		"no pick-up prompt on what another carries",
+		seen.found == 1 and seen.on == 0 and carrierOf(second) == two.UserId,
+		`{seen.on} on of {seen.found}, {before2.on} while carrying`
+	)
+	besideItem(one, third)
+	local open = question(one, "item", third.id)
+	check("the pick-up prompt of a free item is back", open.found == 1 and open.on == 1, `{open.on} of {open.found}`)
+	arrive(one, beside)
+	PlayerState.setStatus(two, "Grabbed")
+	task.wait(0.3)
+	seen = question(one, "item", second.id)
+	check(
+		"the pick-up prompt is back once it is dropped",
+		seen.found == 1 and seen.on == 1 and not carrierOf(second),
+		`{seen.on} of {seen.found}`
+	)
+	-- Off the item, so that they don't hide it.
+	PlayerState.setStatus(two, "Alive")
+	stand(two, Vector3.new(-20, 0, -38))
+	besideItem(one, second)
+	local took = question(one, "press", { bodyOf(second), second.id })
+	check("a dropped item is taken with E", took.shown and carrierOf(second) == one.UserId, took.detail)
+	finish()
+end
+
+-- Walked up against a locker, looking at its plate: the item stays out of the wall, and E delivers.
+local function pressed()
+	everyone()
+	local entries = begin()
+	local item = entries[1]
+	arrive(two, Vector3.new(-20, 0, -38))
+	check("picked up for the wall", pickUp(one, item), `carrier {carrierOf(item)}`)
+	local locker = lockers[item.number]
+	local spot = before(item.number)
+	local out = ((spot - locker.Position) * Vector3.new(1, 0, 1)).Unit
+	arrive(one, spot)
+	rootOf(one).Anchored = false
+	one:SetAttribute("TestWalk", -out)
+	task.wait(1.5)
+	local gap = ((rootOf(one).Position - locker.Position) * Vector3.new(1, 0, 1)):Dot(out)
+	check("stands against the bank", gap > 0.5 and gap < 1.6, string.format("%.2f studs from its point", gap))
+
+	local seen = question(one, "clipping")
+	check(
+		"AC3 the item never goes into the wall",
+		seen.corners > 0 and seen.inside == 0 and seen.nearest < 1.6,
+		string.format(
+			"%d of %d corners inside, %.2f studs from the eyes at most, wall at %.2f, near plane %.2f",
+			seen.inside,
+			seen.corners,
+			seen.farthest,
+			seen.nearest,
+			seen.nearPlane
+		)
+	)
+	local plate = Vector3.new(locker.Position.X, 4.5, locker.Position.Z)
+	local result = question(one, "press", { locker, item.id, false, plate })
+	one:SetAttribute("TestWalk", nil)
+	check(
+		"AC1 delivers against the locker, looking at the plate",
+		result.shown and result.pressed and done() == 1,
+		`done {done()}, {result.detail}`
+	)
+	finish()
+end
+
+-- The Chaser's own grab of a carrier, and her letting go.
+local function grabbed()
+	everyone()
+	local entries = begin()
+	local item = entries[1]
+	local at = Vector3.new(-20, 0, -38)
+	local floor = at + Vector3.new(6, 0, 0)
+	arrive(two, at + Vector3.new(-20, 0, 0))
+	check("picked up for the grab", pickUp(one, item), `carrier {carrierOf(item)}`)
+	arrive(one, floor)
+	arrive(chaser, at)
+	rootOf(one).Anchored = false
+	rootOf(chaser).Anchored = false
+	question(chaser, "force", true)
+	question(chaser, "aim", at + Vector3.new(1000, 4.5, 0))
+	task.wait(1)
+	local held = false
+	-- Now and then a frozen window loses a press.
+	for _ = 1, 4 do
+		question(chaser, "tap", { "ChaserContext", "Grab" })
+		held = waitFor(2.5, function()
+			return chaser:GetAttribute("Holding") == true
+		end)
+		if held then
+			break
+		end
+	end
+	local status = PlayerState.getStatus(one)
+	check("AC4 the Chaser grabs a carrier", held and status == "Grabbed", `holding {held}, status {status}`)
+	task.wait(0.3)
+	local apart = if bodyOf(item) then (floorOf(item) - floor).Magnitude else math.huge
+	check(
+		"AC4 a real grab drops the item",
+		carrierOf(item) == nil and apart < 0.5,
+		string.format("%.2f studs from where they stood", apart)
+	)
+	local saved, how = rescued(two, item)
+	check("AC4 another Student delivers it during the hold", saved, how)
+	local free = waitFor(GameConfig.Finisher.ReleaseTime + 5, function()
+		return PlayerState.getStatus(one) == "Alive"
+	end)
+	local view = question(one, "watch", 0.3)
+	check(
+		"AC4 let go by the Chaser, without the item",
+		free and view.all == nil,
+		`status {PlayerState.getStatus(one)}, in view {view.all ~= nil}`
+	)
+	question(chaser, "aim", nil)
+	question(chaser, "force", false)
 	finish()
 end
 
@@ -627,22 +810,27 @@ local function race()
 	-- The first one already carries, so it needs empty hands for the next.
 	deliver(one, item, item.number)
 
-	local wrong, races = 0, 0
+	local wrong, races, looked = 0, 0, 0
 	for index = 2, 3 do
 		local entry = entries[index]
 		besideItem(one, entry)
 		besideItem(two, entry, -1)
 		local target = bodyOf(entry)
+		-- Both have it on the screen before either presses.
 		local finished = 0
-		for _, player in { one, two } do
-			task.spawn(function()
-				question(player, "press", { target, entry.id })
-				finished += 1
+		for _, name in { "look", "press" } do
+			finished = 0
+			for _, player in { one, two } do
+				task.spawn(function()
+					local answer = question(player, name, { target, entry.id })
+					looked += if answer == true then 1 else 0
+					finished += 1
+				end)
+			end
+			waitFor(30, function()
+				return finished == 2
 			end)
 		end
-		waitFor(30, function()
-			return finished == 2
-		end)
 		local holder = carrierOf(entry)
 		races += 1
 		wrong += if holder == one.UserId or holder == two.UserId then 0 else 1
@@ -653,8 +841,8 @@ local function race()
 	end
 	check(
 		"edge 7, two clients",
-		wrong == 0 and done() == 1 + races,
-		`{races} races, {wrong} with no holder, done {done()}`
+		wrong == 0 and looked == 2 * races and done() == 1 + races,
+		`{races} races, prompt shown {looked} times, {wrong} with no holder, done {done()}`
 	)
 	finish()
 end
@@ -764,6 +952,15 @@ local function drops()
 	ok, detail = landed(entries[2], top)
 	check("edge 5, grabbed on the stairs", ok, detail)
 	PlayerState.setStatus(one, "Alive")
+	-- Off the item, so that they don't hide it.
+	stand(one, floor)
+	local lower = (Workspace:FindFirstChild("Map") :: Instance):FindFirstChild("Stair_West_06", true) :: BasePart
+	arrive(two, lower.Position + Vector3.new(0, lower.Size.Y / 2, 0))
+	local took = question(two, "press", { bodyOf(entries[2]), entries[2].id })
+	check("edge 5, taken again from the stairs with E", took.shown and carrierOf(entries[2]) == two.UserId, took.detail)
+	local count = done()
+	local home = deliver(two, entries[2], entries[2].number)
+	check("edge 5, an item from the stairs is delivered", home and done() == count + 1, `done {done()}`)
 
 	-- Out of the map, and back 2 s later.
 	pickUp(two, entries[3])
@@ -853,20 +1050,27 @@ local function run()
 			return quick >= 3
 		end)
 	end
-	local context = one:WaitForChild("StudentContext", 10) :: Instance
-	local binding = Instance.new("InputBinding")
-	binding.Name = "Test"
-	binding.Type = Enum.InputBindingType.Scriptable
-	binding.Parent = context:WaitForChild("Sprint")
+	local function addBinding(player: Player, contextName: string, actionName: string)
+		local context = player:WaitForChild(contextName, 10) :: Instance
+		local binding = Instance.new("InputBinding")
+		binding.Name = "Test"
+		binding.Type = Enum.InputBindingType.Scriptable
+		binding.Parent = context:WaitForChild(actionName)
+	end
+	addBinding(one, "StudentContext", "Sprint")
+	addBinding(chaser, "ChaserContext", "Grab")
 
 	lockerRules()
 	heldRoom()
 	delivering()
 	alone()
+	pressed()
 	clients()
+	stale()
 	race()
 	walking()
 	drops()
+	grabbed()
 	leaver()
 end
 
