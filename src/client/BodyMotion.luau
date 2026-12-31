@@ -216,7 +216,7 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 		state.spotFor = 0
 	end
 	state.chasing = input.chasing == true
-	BodyMotion.act(pose, "Spot", state.spotFor)
+	BodyMotion.act(pose, "Spot", state.spotFor, nil, smooth(state.quiet))
 
 	-- In the air.
 	local flying = not input.grounded and not input.low and not input.held
@@ -275,7 +275,15 @@ function BodyMotion.sneaking(state: State): number
 	return smooth(state.quiet)
 end
 
+-- Whether a body is reacting to someone it spotted.
+function BodyMotion.spotting(state: State): boolean
+	return state.spotFor < clips.Spot.length
+end
+
 local ACT_IN, ACT_OUT = 0.05, 0.25 -- s
+-- s, from her sneak, where her arms are far from where these begin. A grab has to be all there before its
+-- arm shoots out, at 0.12 s.
+local SNEAK_IN: { [string]: number } = { Grab = 0.12, Spot = 0.15, Notice = 0.15 }
 BodyMotion.THROW_RELEASE = 0.55 -- s into the throw, where the hand lets go. See tools/body/clips.py
 local LOWER = {
 	"LowerTorso",
@@ -299,14 +307,15 @@ local UPPER = {
 
 -- Puts a clip that isn't steps, this many seconds in, over a pose. Each takes the chest and arms, and the
 -- legs carry on. Only a throw takes the whole body. stride, from 0 to 1, is how much of its step there is
--- room for. Returns false once it is over.
-function BodyMotion.act(pose: Pose, name: string, elapsed: number, stride: number?): boolean
+-- room for. sneak, from 0 to 1, is how much of the pose is her sneak. Returns false once it is over.
+function BodyMotion.act(pose: Pose, name: string, elapsed: number, stride: number?, sneak: number?): boolean
 	local length = clips[name].length
 	if elapsed < 0 or elapsed >= length then
 		return false
 	end
 	local over = BodyMotion.sample(name, elapsed / length)
-	local share = math.min(smooth(elapsed / ACT_IN), smooth((length - elapsed) / ACT_OUT))
+	local rise = ACT_IN + ((SNEAK_IN[name] or ACT_IN) - ACT_IN) * (sneak or 0)
+	local share = math.min(smooth(elapsed / rise), smooth((length - elapsed) / ACT_OUT))
 	for _, part in UPPER do
 		pose.turns[part] = pose.turns[part]:Lerp(over.turns[part], share)
 	end
