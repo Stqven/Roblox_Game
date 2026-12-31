@@ -12,6 +12,8 @@ local Workspace = game:GetService("Workspace")
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LostItem = require(ReplicatedStorage.Shared.LostItem)
+local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
+local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
 local Server = ServerScriptService:WaitForChild("Server")
 local ReachCheck = require(Server:WaitForChild("ReachCheck") :: ModuleScript) :: any
 local Services = Server:WaitForChild("Services")
@@ -22,11 +24,12 @@ local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScri
 local RoundState = require(Services:WaitForChild("RoundState") :: ModuleScript) :: any
 local TaskService = require(Services:WaitForChild("TaskService") :: ModuleScript) :: any
 local clientScripts = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("Client")
+local PromptPlace = require(clientScripts:WaitForChild("PromptPlace") :: ModuleScript) :: any
 local HeldItemPlace = require(clientScripts:WaitForChild("HeldItemPlace") :: ModuleScript) :: any
 
 local HELD = 100 -- a minimum no test reaches, so no round starts
 local LOCKERS = 22
-local STAND_OFF = 2.85 -- studs from a locker's point, so 3 from the bank
+local STAND_OFF = 2.8 -- studs from a locker's point, so 3 from the bank
 local PICKUP, DELIVER = GameConfig.Tasks.PickupHold, GameConfig.Tasks.LockerHold
 
 local passed, failed = 0, 0
@@ -437,6 +440,106 @@ local function heldRoom()
 	)
 end
 
+-- The locker prompt's picture against every plate, for screens the test windows don't have: from pressed
+-- against the lockers out to the farthest the prompt shows, and from the side.
+local function promptRoom()
+	local plates: { any } = CollectionService:GetTagged("LockerPlate")
+	local half = Vector2.new(170, 72) / 2 -- pixels
+	local number = Vector2.new(1.27, 0.32) -- studs, half the writing on a plate, as measured
+	for name, screen in
+		{
+			["desktop window"] = Vector2.new(812, 663),
+			["full screen"] = Vector2.new(1920, 1080),
+			["phone"] = Vector2.new(844, 390),
+			["small phone"] = Vector2.new(667, 375),
+		}
+	do
+		local offset = PromptPlace.offset(screen.Y)
+		local pixels = screen.Y / 2 / math.tan(math.rad(GameConfig.View.FieldOfView) / 2)
+		local views, off, covered, others, lowest = 0, 0, 0, 0, 0
+		for id, part in lockers do
+			local out = (before(id) - part.Position) * Vector3.new(1, 0, 1)
+			out = out.Unit
+			local side = out:Cross(Vector3.yAxis)
+			for _, away in { 1, 1.25, 1.5, 2, 3, 4.5, 6, 7.75 } do
+				for _, along in { -4, -1.5, 0, 1.5, 4 } do
+					if math.abs(along) > away * 1.5 or Vector2.new(away, along).Magnitude > 8 then
+						continue
+					end
+					local eye = part.Position + out * away + side * along
+					local view = CFrame.lookAt(eye, part.Position)
+					local function seen(point: Vector3): Vector2?
+						local at = view:PointToObjectSpace(point)
+						return if at.Z < -0.1 then screen / 2 + Vector2.new(at.X, -at.Y) / -at.Z * pixels else nil
+					end
+					local middle = (seen(part.Position) :: Vector2) + Vector2.new(offset.X, -offset.Y)
+					local low, high = middle - half, middle + half
+					views += 1
+					off += if low.X < 0 or low.Y < 0 or high.X > screen.X or high.Y > screen.Y then 1 else 0
+					lowest = math.max(lowest, high.Y / screen.Y)
+					for _, plate in plates do
+						local own = (plate.Position - part.Position).Magnitude < 1
+						if not own and (plate.Position - eye).Magnitude > 40 then
+							continue
+						end
+						local wide = if plate.Size.X > plate.Size.Z then Vector3.xAxis else Vector3.zAxis
+						-- All of a neighbour's plate, but only the writing on its own.
+						local reach = if own then number else Vector2.new(1.5, 0.5)
+						local hit = false
+						for x = -1, 1, 0.05 do
+							for y = -1, 1, 0.5 do
+								local at = seen(plate.Position + wide * x * reach.X + Vector3.yAxis * y * reach.Y)
+								hit = hit
+									or at ~= nil
+										and at.X > low.X
+										and at.X < high.X
+										and at.Y > low.Y
+										and at.Y < high.Y
+							end
+						end
+						if hit and own then
+							covered += 1
+						elseif hit then
+							others += 1
+						end
+					end
+				end
+			end
+		end
+		check(
+			`the locker prompt leaves the number free, {name}`,
+			views > 0 and off == 0 and covered == 0 and others == 0,
+			string.format(
+				"%d views: %d off the screen, %d over the number, %d over another plate, down to %.2f",
+				views,
+				off,
+				covered,
+				others,
+				lowest
+			)
+		)
+	end
+end
+
+-- Roblox's own picture of a locker's prompt, as the client found it.
+local function realPicture(where: string, real: any)
+	check(
+		`Roblox's own prompt has the size and offset, {where}`,
+		real ~= nil and real.ok,
+		if real then real.detail else "none"
+	)
+	if real and not real.readable then
+		-- Not a pass: then only a person or a screenshot can tell where it is drawn.
+		say(`NOT CHECKED where Roblox draws the prompt, {where}: its position reads as 0, 0`)
+	else
+		check(
+			`Roblox draws the prompt where expected, {where}`,
+			real ~= nil and real.placed,
+			if real then real.detail else "none"
+		)
+	end
+end
+
 -- Rounds.
 
 local function secrets(entries: { Entry })
@@ -571,8 +674,21 @@ local function alone()
 		)
 	end
 	check("a bank of each facing", count == 4, `{count} facings`)
-	arrive(one, before(item.number))
-	local result = question(one, "press", { lockers[item.number], item.id })
+	local spot, part = before(item.number), lockers[item.number]
+	local out = ((spot - part.Position) * Vector3.new(1, 0, 1)).Unit
+	for _, away in { 7, 4.5, 3 } do
+		arrive(one, spot + out * (away - STAND_OFF))
+		local seen = question(one, "picture", { part, item.id })
+		local picture = seen.picture
+		check(
+			`the number is free of the prompt from {away} studs`,
+			seen.shown and picture and picture.moved and picture.whole and picture.covered == 0,
+			if picture then picture.detail else "no prompt"
+		)
+		realPicture(`{away} studs`, seen.real)
+	end
+	arrive(one, spot)
+	local result = question(one, "press", { part, item.id })
 	check(
 		"AC1 client delivers",
 		result.shown and done() == 1 and #raised == count and not carrierOf(item),
@@ -697,6 +813,149 @@ local function stale()
 	finish()
 end
 
+-- A crash knocks a Student down: no E until they stand, and what they carry stays in their hands.
+local function fallen()
+	everyone()
+	local entries = begin()
+	local first, second, third = entries[1], entries[2], entries[3]
+	local away = Vector3.new(-20, 0, -38)
+
+	local function isDown(): boolean
+		return Knockdown.isDown(one.Character :: Model)
+	end
+	-- As CrashService does when two Students meet. Some checks need longer than a real fall.
+	local function fall(seconds: number?)
+		local character = one.Character :: Model
+		CrashState.knock(character, "Student", time())
+		if seconds then
+			(rootOf(one) :: BasePart):SetAttribute("KnockedUntil", time() + seconds)
+		end
+	end
+	local function getUp()
+		if isDown() then
+			(rootOf(one) :: BasePart):SetAttribute("KnockedUntil", time())
+		end
+		check(
+			"stands up again",
+			waitFor(3, function()
+				return not isDown()
+			end),
+			"after the fall"
+		)
+	end
+	-- Held still, a character can't fall.
+	local function letLoose()
+		rootOf(one).Anchored = false
+		task.wait(0.4)
+	end
+
+	-- The server's rules, at an item.
+	besideItem(one, first)
+	besideItem(two, first, -1)
+	letLoose()
+	local body = bodyOf(first) :: BasePart
+	local held = TaskService.tryHold(one, first.id, body)
+	task.wait(0.1)
+	fall()
+	task.wait(PICKUP)
+	local late = TaskService.tryInteract(one, first.id, body)
+	local again = TaskService.tryHold(one, first.id, body)
+	local freed = TaskService.tryHold(two, first.id, body)
+	check(
+		"a fall stops a hold",
+		held and isDown() and not late and freed and not carrierOf(first),
+		`held {held}, finished {late}, free for another {freed}`
+	)
+	check("no new hold while down", not again and isDown(), `accepted {again}`)
+	TaskService.endHold(two, first.id, body)
+	stand(two, away)
+	getUp()
+	task.wait(0.3)
+	local took = use(one, first, body, PICKUP)
+	check("E works again after standing up", took and carrierOf(first) == one.UserId, `accepted {took}`)
+
+	-- The same with the item in their hands, at its locker.
+	local spot = before(first.number)
+	stand(one, spot)
+	arrive(two, spot + (spot - lockers[first.number].Position * Vector3.new(1, 0, 1)).Unit * 5)
+	letLoose()
+	table.clear(raised)
+	local locker = lockers[first.number]
+	held = TaskService.tryHold(one, first.id, locker)
+	task.wait(0.1)
+	fall(6)
+	task.wait(DELIVER)
+	late = TaskService.tryInteract(one, first.id, locker)
+	local model = first.folder:FindFirstChild("Item")
+	local inHand = model ~= nil and model:FindFirstChild("InHand", true) ~= nil
+	local seen = question(two, "item", first.id)
+	check(
+		"a carrier who falls keeps the item",
+		held and not late and isDown() and inHand and carrierOf(first) == one.UserId and done() == 0 and #raised == 0,
+		`delivered {late}, in hand {inHand}, {#raised} mistakes`
+	)
+	check("nobody else is offered it", seen.found == 1 and seen.on == 0, `{seen.on} on of {seen.found}`)
+	getUp()
+	local after = question(two, "item", first.id)
+	check("nor after the fall", after.found == 1 and after.on == 0, `{after.on} on of {after.found}`)
+	arrive(one, spot)
+	local result = question(one, "press", { locker, first.id })
+	check("and it can still be delivered with E", result.shown and done() == 1, `done {done()}, {result.detail}`)
+	stand(two, away)
+
+	-- Through a real client: E is down when the fall begins.
+	local target = bodyOf(second) :: BasePart
+	local prompt = target:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	local began, triggers = false, 0
+	prompt.PromptButtonHoldBegan:Once(function()
+		began = true
+		fall(5)
+	end)
+	prompt.Triggered:Connect(function()
+		triggers += 1
+	end)
+	arrive(one, Vector3.new(target.Position.X + 3, 0, target.Position.Z))
+	letLoose()
+	result = question(one, "press", { target, second.id })
+	check(
+		"a real E that is down when the fall begins does nothing",
+		result.shown and began and not carrierOf(second),
+		`{triggers} triggers, {result.detail}`
+	)
+	getUp()
+
+	-- A changed client that keeps its prompts on.
+	triggers = 0
+	question(one, "deny", true)
+	fall(25)
+	result = question(one, "press", { target, second.id })
+	local stillDown = isDown()
+	question(one, "deny", false)
+	check(
+		"a prompt forced on the client while down is refused",
+		result.pressed and triggers == 1 and stillDown and not carrierOf(second),
+		`{triggers} triggers reached the server, {result.detail}`
+	)
+	getUp()
+	task.wait(0.3)
+	result = question(one, "press", { target, second.id })
+	check("a real E works after it", result.shown and carrierOf(second) == one.UserId, result.detail)
+	deliver(one, second, second.number)
+
+	besideItem(one, third)
+	letLoose()
+	task.delay(1, function()
+		fall()
+	end)
+	local watched = question(one, "fall", 4)
+	check(
+		"prompts are off for the 1.5 s, and back at once",
+		watched.off > 1.3 and watched.off < 1.8 and watched.late < 0.2,
+		string.format("off for %.2f s, at most %.2f s late", watched.off, watched.late)
+	)
+	finish()
+end
+
 -- Walked up against a locker, looking at its plate: the item stays out of the wall, and E delivers.
 local function pressed()
 	everyone()
@@ -735,6 +994,13 @@ local function pressed()
 		result.shown and result.pressed and done() == 1,
 		`done {done()}, {result.detail}`
 	)
+	local picture = result.picture
+	check(
+		"the whole prompt is on the screen there, off the number",
+		picture and picture.moved and picture.whole and picture.covered == 0,
+		if picture then picture.detail else "no prompt"
+	)
+	realPicture("against the locker", result.real)
 	finish()
 end
 
@@ -1062,11 +1328,13 @@ local function run()
 
 	lockerRules()
 	heldRoom()
+	promptRoom()
 	delivering()
 	alone()
 	pressed()
 	clients()
 	stale()
+	fallen()
 	race()
 	walking()
 	drops()

@@ -12,7 +12,9 @@ local Workspace = game:GetService("Workspace")
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local SprintBot = require(ReplicatedStorage:WaitForChild("SprintBot") :: ModuleScript) :: any
 local WallBot = require(ReplicatedStorage:WaitForChild("WallBot") :: ModuleScript) :: any
+local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
 local LostItem = require(ReplicatedStorage.Shared.LostItem)
 local Seen = require(ReplicatedStorage.SpectateSeen)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
@@ -408,6 +410,56 @@ local function lowGap(watcher: Player, target: Player)
 		if result
 			then string.format("%.1f studs/s, slid %s, now at z %.1f", result.top, tostring(result.slid), z)
 			else "no answer"
+	)
+end
+
+-- The watched Student is knocked down where they stand, as a crash does it. The watcher goes down with
+-- them, not in a jolt and without the shake of their own view, and up again after it.
+local function falling(watcher: Player, target: Player)
+	stand(target, -30, 39)
+	task.wait(0.5)
+	local character = target.Character :: Model
+	local downFor = 0
+	task.spawn(function()
+		task.wait(0.5)
+		CrashState.knock(character, "Wall", time())
+		local since = os.clock()
+		waitFor(4, function()
+			return not Knockdown.isDown(character)
+		end)
+		downFor = os.clock() - since
+	end)
+	local seen: Seen.Sample = question(watcher, "sample", { target.UserId, 3.5 })
+	local view = GameConfig.View
+	local speed = (view.StandEyeHeight - view.GroundEyeHeight) / GameConfig.Fall.ViewTime
+	local fell = downFor > GameConfig.Fall.KnockdownTime - 0.3 and downFor < 3
+	check(
+		"a fall: the watcher goes down with them, and up again",
+		fell and seen.low < view.GroundEyeHeight + 0.2 and math.abs(seen.height - view.StandEyeHeight) < 0.2,
+		string.format("down for %.2f s, the view down to %.2f studs, then at %.2f", downFor, seen.low, seen.height)
+	)
+	-- Twice the speed it is meant to have, for uneven frames. In one step it would be 33 at 15 frames a second.
+	check(
+		"a fall: with no jolt, no shake and no tilt",
+		fell and seen.fastest > 1 and seen.fastest < speed * 2 and seen.side < 0.3 and seen.tilt < 0.5,
+		string.format(
+			"at most %.1f studs/s up or down, %.2f studs to the side, tilt %.2f degrees",
+			seen.fastest,
+			seen.side,
+			seen.tilt
+		)
+	)
+	check(
+		"a fall: nothing of their body in the view",
+		fell and seen.shown == 0 and seen.near >= 0.5 and seen.inside == 0 and seen.away < 2,
+		string.format(
+			"%d head or hat parts, nearest %s at %.2f, %d frames in a wall, %.2f studs from the eyes",
+			seen.shown,
+			seen.part,
+			seen.near,
+			seen.inside,
+			seen.away
+		)
 	)
 end
 
@@ -1054,6 +1106,7 @@ local function run()
 	farEnd(watcher, target)
 	moving(watcher, target)
 	lowGap(watcher, target)
+	falling(watcher, target)
 	wallRun(watcher, target)
 	if spare then
 		leaveMidRun(watcher, target, spare)

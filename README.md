@@ -24,6 +24,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `slide.project.json` | The slide test place, with `tests/slide`, on the gym map. Never published |
+| `crash.project.json` | The crash test place, with `tests/crash`, on the gym map: run it as a multiplayer test with 3 players. Never published |
 | `wall.project.json` | The wall run test place, with `tests/wall`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
@@ -202,7 +203,9 @@ In her own view the Chaser sees her dress, arms, hands, legs and shoes, made of 
 ## Movement clips
 
 Every player's body is moved by our own clips and not by Roblox's standard ones: standing, a walk, a
-jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and throw. They are written as numbers in `tools/body/clips.py`:
+jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab, throw and quiet walk, and how she
+spots a Student or notices a noise. Nothing starts that last one yet. They are written as numbers in
+`tools/body/clips.py`:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
@@ -211,7 +214,11 @@ jog, a sprint, a slide, a jump, a fall, a landing, and the Chaser's grab and thr
 
 This checks the clips (feet that stay put, nothing under the floor, no snapping limbs, a slide that
 fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
-fails, and nothing has to be uploaded. Add `--video` for a film of a chase, or `--chaser` for her walk, grab and throw, in `build/body`.
+fails, and nothing has to be uploaded. In `build/body`, `--video` films a chase, `--chaser` her walk,
+grab and throw, and `--quiet` her own model in her walk and quiet walk, noticing a noise and spotting a Student.
+
+`tools/body/figure.py` poses her model as `PrincipalFigure` and `ChaserLook` do in the game, to check and film
+the quiet walk. Change them together.
 
 - `src/client/BodyMotion.luau` picks and mixes the clips. Steps go by the distance covered.
 - `src/client/Controllers/BodyAnimator.luau` puts them on each body. Every screen does this by itself,
@@ -229,9 +236,9 @@ that the joints of the real body follow. The result is in the output as `[Motion
 ## Chase run test
 
 It checks the wild run: when it starts and ends, that her feet stay put on the floor, and that no part of
-her goes through a wall. Press Play to check the figure on its own, in about 30 seconds. For the rest, run
-a multiplayer test with 2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it
-back to 0 afterwards.
+her goes through a wall. It also checks that the other player sees her quiet walk and how she spots them.
+Press Play to check the figure on its own, in about 30 seconds. For the rest, run a multiplayer test with
+2 players, with 75 ms of delay each way set in Studio's `NetworkSettings`. Set it back to 0 afterwards.
 
 ```
 .tools/rojo build run.project.json --output build/run.rbxl
@@ -285,6 +292,18 @@ judge.
 .tools/rojo build slide.project.json --output build/slide.rbxl
 ```
 
+## Crash test
+
+It runs Students into walls and into each other by itself, and prints `PASS` and `FAIL` lines. Use a
+multiplayer test with 3 players; a plain Play checks the walls only. Run it again with the inbound and
+outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whether the bump sound
+tells a Student that it was a player and not the Chaser is for people to judge, and so is how fair it
+feels when two friends who run together fall: the `FELL` lines give the speeds and angles.
+
+```
+.tools/rojo build crash.project.json --output build/crash.rbxl
+```
+
 ## Wall run test
 
 It drives one character itself and prints `PASS`, `FAIL` and `SKIPPED` lines. Press Play (1 player,
@@ -323,11 +342,16 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 It picks up, carries, returns and drops items between three players, forces another carrier's prompt, has
 the Chaser grab a carrier, and prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see
 that no item is given to it, and walls in a start to see that the other Students keep their lockers.
+It knocks a carrier down too, to see that E does nothing until they stand and that they keep the item.
 Use a multiplayer test with 3 clients.
 
 ```
 .tools/rojo build items.project.json --output build/items.rbxl
 ```
+
+It works out where the locker's prompt is drawn against the number on the plate, for several screens and
+distances, and compares that with the prompt Roblox really drew, in `PlayerGui.ProximityPrompts`. A
+`NOT CHECKED` line means that Roblox didn't say where it drew it: then look at it.
 
 Whether the number is easy to read while running, and how the labels and symbols look, is for people to
 judge.

@@ -12,7 +12,14 @@ export type Cover = {
 	middle: number,
 	middlePart: string,
 }
+-- away leaves out the height for a moment after the eyes' height changes, as the view takes time to follow.
+-- low and height are the view's lowest and last height above the floor, side how far it moved along the
+-- floor, and fastest its quickest move up or down, in studs/s.
 export type Sample = {
+	low: number,
+	height: number,
+	side: number,
+	fastest: number,
 	away: number,
 	tilt: number,
 	moved: number,

@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 local BodyAnimator = require(script.Parent.BodyAnimator)
+local CrashView = require(script.Parent.Parent.CrashView)
 local SprintFeel = require(script.Parent.Parent.SprintFeel)
 local ViewGlide = require(script.Parent.Parent.ViewGlide)
 
@@ -254,7 +255,12 @@ function ViewController.start()
 			if act == "Throw" then
 				bob, roll = SprintFeel.throw(elapsed)
 			end
-			eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
+			local fallen, shake = CrashView.step(character, humanoid, root, eyeHeight, delta)
+			if fallen then
+				eyeHeight, bob, roll = fallen, shake, 0
+			else
+				eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
+			end
 			moveCamera(camera, humanoid, root, glide, bob, roll, eyeHeight, delta)
 		else
 			SprintFeel.reset(feel)

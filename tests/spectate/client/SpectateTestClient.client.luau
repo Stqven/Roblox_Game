@@ -86,6 +86,8 @@ local function nearest(character: Model, from: Vector3): (number, string)
 	return best, name
 end
 
+local EYES_SETTLE = 0.5 -- s
+
 -- The view over some seconds, as each frame is drawn, against the body with that id: the farthest from its
 -- eyes, the most tilt, how far the view itself moved and turned, how often the head showed, the nearest
 -- part that shows, the limbs hidden for being too near, and the frames with the view inside the map.
@@ -93,6 +95,10 @@ local function sample(userId: number, seconds: number): Seen.Sample
 	local camera = Workspace.CurrentCamera :: Camera
 	local first = camera.CFrame
 	local out = {
+		low = math.huge,
+		height = 0,
+		side = 0,
+		fastest = 0,
 		away = 0,
 		tilt = 0,
 		moved = 0,
@@ -109,6 +115,8 @@ local function sample(userId: number, seconds: number): Seen.Sample
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { Workspace:WaitForChild("Map") }
 	local untilTime = os.clock() + seconds
+	local wanted, wantedSince = -1, -math.huge
+	local lastHeight, lastAt = 0, 0
 	local function look()
 		local character = characterOf(userId)
 		local eye = character and eyeOf(character)
@@ -118,7 +126,21 @@ local function sample(userId: number, seconds: number): Seen.Sample
 		end
 		local frame = camera.CFrame
 		out.frames += 1
-		out.away = math.max(out.away, (frame.Position - eye).Magnitude)
+		local now, flat = os.clock(), Vector3.new(1, 0, 1)
+		local eyes = LowBody.eyeHeight(character)
+		if eyes ~= wanted then
+			wantedSince = if wanted < 0 then -math.huge else now
+			wanted = eyes
+		end
+		local apart3 = frame.Position - eye
+		out.away = math.max(out.away, (if now - wantedSince < EYES_SETTLE then apart3 * flat else apart3).Magnitude)
+		out.height = frame.Position.Y - eye.Y + eyes
+		out.low = math.min(out.low, out.height)
+		out.side = math.max(out.side, ((frame.Position - first.Position) * flat).Magnitude)
+		if lastAt > 0 then
+			out.fastest = math.max(out.fastest, math.abs(out.height - lastHeight) / (now - lastAt))
+		end
+		lastHeight, lastAt = out.height, now
 		out.tilt = math.max(out.tilt, degrees(frame.UpVector.Y))
 		out.moved = math.max(out.moved, (frame.Position - first.Position).Magnitude)
 		out.turned = math.max(out.turned, degrees(frame.LookVector:Dot(first.LookVector)))

@@ -32,6 +32,9 @@ local MAX_BEHIND, MAX_ABOVE = 0.35, 0.8 -- studs along the floor, and up or down
 -- A limb nearer the view than the first is hidden, and shown again past the second. The body is posed for
 -- others to look at, so an arm or a knee can come where the player's own view would have none.
 local LIMB_NEAR, LIMB_CLEAR = 0.6, 0.9 -- studs
+-- How fast the view goes down with a slide or a fall, and up again: as fast as the Student's own view falls.
+-- LowBody's height changes at once, and following that would be a jolt.
+local HEIGHT_SPEED = (GameConfig.View.StandEyeHeight - GameConfig.View.GroundEyeHeight) / GameConfig.Fall.ViewTime -- studs/s
 local TELEPORTED = 10 -- studs, further than this isn't smoothed
 local ANSWER_TIME = 0.5 -- s a request counts as the current choice before the server's answer
 local MISSING_TIME = 0.3 -- s the last view is kept while a body hasn't loaded here
@@ -49,7 +52,8 @@ local NAME_LENGTH, BUTTON_LENGTH = 24, 13 -- how many times its text size each t
 
 local ARM = { "UpperArm", "LowerArm", "Hand" }
 
-type Eyes = { character: Model, position: Vector3, yaw: number }
+-- height is the eyes' height above the floor, on its way between standing and lying low.
+type Eyes = { character: Model, position: Vector3, yaw: number, height: number }
 
 local active = false
 -- From being caught until the camera follows the player's next body.
@@ -257,14 +261,18 @@ end
 
 local function throughEyes(character: Model, humanoid: Humanoid, root: BasePart, delta: number): CFrame
 	local floor = LowBody.floorHeight(humanoid, root)
-	local goal = Vector3.new(root.Position.X, floor + LowBody.eyeHeight(character), root.Position.Z)
+	local wanted = LowBody.eyeHeight(character)
+	local place = Vector3.new(root.Position.X, floor + wanted, root.Position.Z)
 	local yaw = yawOf(root.CFrame)
 	local state = eyes
-	if not state or state.character ~= character or (state.position - goal).Magnitude > TELEPORTED then
-		state = { character = character, position = goal, yaw = yaw }
+	if not state or state.character ~= character or (state.position - place).Magnitude > TELEPORTED then
+		state = { character = character, position = place, yaw = yaw, height = wanted }
 		eyes = state
 	end
 	local now = state :: Eyes
+	local most = HEIGHT_SPEED * delta
+	now.height += math.clamp(wanted - now.height, -most, most)
+	local goal = Vector3.new(place.X, floor + now.height, place.Z)
 	local left = math.exp(-SETTLED * delta / GameConfig.Spectate.SmoothTime)
 	local behind = (now.position - goal) * left
 	local flat = Vector3.new(behind.X, 0, behind.Z)
