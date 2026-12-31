@@ -6,6 +6,7 @@
 --   StudioTestService:ExecuteMultiplayerTestAsync(3, 3)
 -- With 2, only the checks that need a third player are skipped. Run it again with the inbound and
 -- outbound minimum delay in Studio's NetworkSettings at 75 ms each, and set them back to 0 after.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -73,11 +74,69 @@ end)
 local logs: { [Player]: { any } } = {}
 
 local function characterOf(player: Player): (Model, Humanoid, BasePart)
-	local character = player.Character :: Model
-	return character,
-		character:FindFirstChildOfClass("Humanoid") :: Humanoid,
-		character:FindFirstChild("HumanoidRootPart") :: BasePart
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not humanoid or not root or not root:IsA("BasePart") then
+		error(`{player.Name} has no body. Did they fall off the floor?`)
+	end
+	return character, humanoid, root
 end
+
+local function hasBody(player: Player): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return humanoid ~= nil
+		and humanoid.Health > 0
+		and character ~= nil
+		and character:FindFirstChild("HumanoidRootPart") ~= nil
+		and character:IsDescendantOf(Workspace)
+end
+
+-- Someone who died in one check comes back for the next, so that one fault doesn't fail everything after.
+local function waitForBody(player: Player)
+	if hasBody(player) then
+		return
+	end
+	say(`NOTE {player.Name} had no body and has to spawn again`)
+	local deadline = os.clock() + 15
+	while true do
+		if hasBody(player) then
+			local _, _, root = characterOf(player)
+			if not root.Anchored then
+				return
+			end
+		end
+		if os.clock() > deadline then
+			error(`{player.Name} didn't spawn again in 15 s`)
+		end
+		RunService.Heartbeat:Wait()
+	end
+end
+
+-- A runner goes on until the test stops them, which takes longer with a slow connection. This stops
+-- anyone who heads out over the edge of the floor, from any route.
+local EDGE = 8 -- studs
+RunService.Heartbeat:Connect(function()
+	local floor = Workspace:FindFirstChild("Baseplate")
+	if not floor or not floor:IsA("BasePart") then
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		local way = player:GetAttribute("TestWalk")
+		if typeof(way) ~= "Vector3" or not hasBody(player) then
+			continue
+		end
+		local _, _, root = characterOf(player)
+		local out = root.Position - floor.Position
+		local overX = math.abs(out.X) > floor.Size.X / 2 - EDGE and out.X * way.X > 0
+		local overZ = math.abs(out.Z) > floor.Size.Z / 2 - EDGE and out.Z * way.Z > 0
+		if overX or overZ then
+			player:SetAttribute("TestWalk", nil)
+			say(string.format("NOTE %s stopped at the edge of the floor, z %.1f", player.Name, root.Position.Z))
+		end
+	end
+end)
 
 local function zOf(player: Player): number
 	local _, _, root = characterOf(player)
@@ -167,6 +226,7 @@ end
 -- Stands a player still, with a full stamina bar.
 local function place(player: Player, role: string, x: number, z: number, way: Vector3)
 	player:SetAttribute("TestWalk", nil)
+	waitForBody(player)
 	ask:InvokeClient(player, "sprint", false)
 	ask:InvokeClient(player, "slide", false)
 	ask:InvokeClient(player, "face", math.deg(math.atan2(-way.X, -way.Z)))
