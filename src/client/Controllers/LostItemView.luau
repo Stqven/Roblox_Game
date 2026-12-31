@@ -2,6 +2,8 @@
 -- local player carries at the lower right of their view, held in a hand. It is a picture only. The
 -- number comes from TaskController's places, which the Chaser never gets, so her screen shows
 -- blank cards. It reads the camera and never moves it.
+-- It also keeps the prompts at the lockers from hiding the numbers on their plates.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -9,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local TaskController = require(script.Parent.TaskController)
 local HeldItemPlace = require(script.Parent.Parent.HeldItemPlace)
+local PromptPlace = require(script.Parent.Parent.PromptPlace)
 local LostItem = require(ReplicatedStorage.Shared.LostItem)
 local TaskTypes = require(ReplicatedStorage.Shared.TaskTypes)
 
@@ -158,7 +161,23 @@ local function showHeld(made: Instance?, carried: number?)
 	end
 end
 
+-- Keeps the lockers' prompts off their numbers. Set only when it changes, which is when the window does.
+local function placePrompts()
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local offset = PromptPlace.offset(camera.ViewportSize.Y)
+	for _, prompt in CollectionService:GetTagged("TaskPrompt") do
+		local part = prompt.Parent
+		if prompt:IsA("ProximityPrompt") and part and part:HasTag("Locker") and prompt.UIOffset ~= offset then
+			prompt.UIOffset = offset
+		end
+	end
+end
+
 local function update()
+	placePrompts()
 	local made = Workspace:FindFirstChild("Tasks")
 	local carried = TaskController.getCarried()
 	if made then

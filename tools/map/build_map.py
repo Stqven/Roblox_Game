@@ -508,10 +508,10 @@ SAFE_POINTS = {
     "Link8N": (236, 161),
     "Cafeteria": (200, 120),
 }
-# Where the locker's prompt is: on the bank, just under its number plate, so that someone who looks at
-# the plate also looks at the prompt, even pressed against the bank.
-LOCKER_MARKER_HEIGHT = 3.8
-LOCKER_MARKER_OUT = 0.15  # studs in front of the bank's face
+# Where the locker's prompt is: in front of the middle of its number plate, so that someone who looks at
+# the plate also looks at the prompt. The game draws the prompt's picture below the number.
+LOCKER_MARKER_HEIGHT = 4.5
+LOCKER_MARKER_OUT = 0.2  # studs in front of the bank's face
 
 # One number plate on the middle of each bank, in the order of BANKS. The first digit is the grade.
 # A symbol goes with each number, so that colour is never the only clue. The symbols are plain
@@ -1828,7 +1828,7 @@ def check_walking(boxes, layout, config, doorways, fail):
         point = (box.centre[0], box.centre[2])
         for tag in box.tags:
             if tag == "LockerPlate":
-                continue  # on the wall above its locker point
+                continue  # on the wall behind its locker point
             if tag in ("TaskSpot", "Locker"):
                 reached = walk.gets_within(ENDS[0], point)
             else:
@@ -1928,7 +1928,7 @@ def check_stairs(boxes, fail):
 
 
 def check_plates(boxes, fail):
-    """Every locker point has its own number, on a plate at eye level right above it."""
+    """Every locker point has its own number, on a plate at eye level right behind it."""
     plates = [b for b in boxes if "LockerPlate" in b.tags]
     lockers = [b for b in boxes if "Locker" in b.tags]
     numbers = [b.attributes.get("Number") for b in lockers]
@@ -1947,7 +1947,7 @@ def check_plates(boxes, fail):
         faces = {"Front": (0, -1), "Back": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
         out = faces[plate.text()[1]]
         ahead = apart[0] * out[0] + apart[1] * out[1]
-        if not 0 < ahead < 0.5 or math.hypot(*apart) > 0.5 or not 0 < plate.low[1] - locker.centre[1] < 0.5:
+        if not 0 < ahead < 0.5 or math.hypot(*apart) > 0.5 or abs(plate.centre[1] - locker.centre[1]) > EPS:
             fail("%s does not face %s" % (plate.name, locker.name))
 
 
