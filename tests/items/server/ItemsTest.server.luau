@@ -18,7 +18,7 @@ local Server = ServerScriptService:WaitForChild("Server")
 local ReachCheck = require(Server:WaitForChild("ReachCheck") :: ModuleScript) :: any
 local Services = Server:WaitForChild("Services")
 local LostItemService = require(Services:WaitForChild("LostItemService") :: ModuleScript) :: any
-local NoiseEvents = require(Services:WaitForChild("NoiseEvents") :: ModuleScript) :: any
+local NoiseService = require(Services:WaitForChild("NoiseService") :: ModuleScript) :: any
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScript) :: any
 local RoundState = require(Services:WaitForChild("RoundState") :: ModuleScript) :: any
@@ -67,11 +67,12 @@ ready.OnServerEvent:Connect(function(player)
 end)
 
 local raised: { { position: Vector3, player: Player } } = {}
-NoiseEvents.onRaised(function(kind: string, position: Vector3, player: Player)
+-- Every call, also one that comes too soon after another to count. tests/noise checks which count.
+NoiseService.observer = function(kind: string, position: Vector3, player: Player)
 	if kind == "TaskMistake" then
 		table.insert(raised, { position = position, player = player })
 	end
-end)
+end
 
 local chaser: Player
 local one: Player

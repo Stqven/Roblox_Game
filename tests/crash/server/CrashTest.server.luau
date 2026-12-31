@@ -21,7 +21,7 @@ local Crash = require(ReplicatedStorage.Shared.Movement.Crash)
 local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
 local Sprint = require(ReplicatedStorage.Shared.Movement.Sprint)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
-local NoiseEvents = require(Services:WaitForChild("NoiseEvents") :: ModuleScript) :: any
+local NoiseService = require(Services:WaitForChild("NoiseService") :: ModuleScript) :: any
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local PureCrash = require(script.Parent:WaitForChild("PureCrash") :: ModuleScript) :: any
@@ -68,9 +68,10 @@ ready.OnServerEvent:Connect(function(player)
 end)
 
 local noises: { { kind: string, player: Player, t: number, position: Vector3 } } = {}
-NoiseEvents.onRaised(function(kind: string, position: Vector3, player: Player)
+-- Every call, also one that comes too soon after another to count. tests/noise checks which count.
+NoiseService.observer = function(kind: string, position: Vector3, player: Player)
 	table.insert(noises, { kind = kind, player = player, t = time(), position = position })
-end)
+end
 
 local logs: { [Player]: { any } } = {}
 

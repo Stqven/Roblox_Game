@@ -46,6 +46,8 @@ Remotes.list = table.freeze({
 	ThrowStarted = { unreliable = false },
 	-- Whether the Chaser sees the Student it is sent to. No one else is told.
 	Spotted = { unreliable = false },
+	-- A noise's kind and place, for its sound. Only players in range are told.
+	NoiseMade = { unreliable = false },
 }) :: { [string]: Definition }
 
 -- Yields until the server has created the remote.
