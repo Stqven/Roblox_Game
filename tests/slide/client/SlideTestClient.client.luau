@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local LowBody = require(Shared:WaitForChild("Movement").LowBody)
 local Sprint = require(Shared:WaitForChild("Movement").Sprint)
+local SlideState = require(Shared:WaitForChild("Movement").SlideState)
 local SprintBot = require(ReplicatedStorage:WaitForChild("SprintTestShared").SprintBot)
 local SlideBot = require(ReplicatedStorage:WaitForChild("SlideTestShared").SlideBot)
 
@@ -127,8 +128,8 @@ local function sample(): { [string]: any }
 		ring = ring ~= nil and ring.Visible,
 		fill = ring and ring:GetAttribute("Fill"),
 		sound = SlideEffects.playing,
-		standing = character ~= nil and character:GetAttribute("StandingUp") == true,
-		standAt = character and character:GetAttribute("StandUpStartedAt"),
+		standing = character ~= nil and SlideState.isStandingUp(character),
+		standAt = character and SlideState.standUpStartedAt(character),
 		bar = bar ~= nil and bar.Visible,
 		barFill = bar and bar:GetAttribute("Fill"),
 	}

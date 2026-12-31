@@ -675,11 +675,10 @@ local function standingUp()
 	end
 	-- For as long as the pause lasts, or longer if held on by a test.
 	local function pause(long: number?)
-		character:SetAttribute("StandUpStartedAt", time() + (long or 0))
-		character:SetAttribute("StandingUp", true)
+		character:SetAttribute("StandUp", time() + (long or 0))
 	end
 	local function stop()
-		character:SetAttribute("StandingUp", false)
+		character:SetAttribute("StandUp", -1)
 	end
 
 	beside(made.part)
@@ -714,7 +713,7 @@ local function standingUp()
 	beside(made.part)
 	pause()
 	task.wait(GameConfig.Slide.StandUpTime + 0.2)
-	local over = character:GetAttribute("StandingUp") == false
+	local over = character:GetAttribute("StandUp") == -1
 	local took = hold(one, made)
 	task.wait(Dummy.hold)
 	local after = trigger(one, made)

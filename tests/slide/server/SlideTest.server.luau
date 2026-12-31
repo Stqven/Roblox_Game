@@ -142,9 +142,9 @@ local function record(player: Player): { [string]: any }?
 		shift = shiftDown(player),
 		blocked = isBlocked(player),
 		status = PlayerState.getStatus(player),
-		standing = character:GetAttribute("StandingUp") == true,
-		pending = character:GetAttribute("StandUpPending") == true,
-		standAt = character:GetAttribute("StandUpStartedAt"),
+		standing = SlideState.isStandingUp(character),
+		pending = SlideState.isWaitingToStand(character),
+		standAt = SlideState.standUpStartedAt(character),
 		gain = character:GetAttribute("SprintGain"),
 		fall = -velocity.Y,
 		floor = SlideState.hasFloor(humanoid, root),
@@ -1466,7 +1466,7 @@ local tied: Player? = nil
 local function cancelInterruptions(player: Player)
 	local function duringPause(act: () -> ())
 		return function()
-			while not (player.Character and player.Character:GetAttribute("StandingUp") == true) do
+			while not (player.Character and SlideState.isStandingUp(player.Character)) do
 				task.wait()
 			end
 			task.wait(0.1)
@@ -1524,8 +1524,8 @@ local function cancelInterruptions(player: Player)
 	local dead = character :: any
 	check(
 		"cancel death ends the pause",
-		dead ~= nil and dead:GetAttribute("StandingUp") == false and dead:GetAttribute("StandUpPending") == false,
-		`standing up {dead and dead:GetAttribute("StandingUp")}, waiting {dead and dead:GetAttribute("StandUpPending")}`
+		dead ~= nil and dead:GetAttribute("StandUp") == -1,
+		`StandUp {dead and dead:GetAttribute("StandUp")}`
 	)
 	if player.Character == character then
 		player:LoadCharacterAsync()
@@ -1640,6 +1640,80 @@ local function cancelView(player: Player)
 	end
 end
 
+-- The engine caps all the attributes of one instance at 1024 bytes, and a write past that throws, which
+-- stops the movement step. So the most the game ever puts on a character is put on the live one: every
+-- attribute that src sets, with its longest string. Anything else the character already has stays on it.
+local function attributeRoom(player: Player)
+	place(player, "Student", LANE_X, START_Z)
+	local character = player.Character :: Model
+	local worst: { [string]: any } = {
+		ClickOwner = "Ignored",
+		ShiftOwner = "Ignored",
+		StaminaRole = "Student",
+		SlideBoxGroup = "Default",
+		SpawnLook = Vector3.zero,
+		ViewHeldFor = 0,
+		ViewLeads = true,
+		SpawnRound = 1,
+		SpottedChase = true,
+		StandUp = 0,
+	}
+	for name in
+		string.gmatch(
+			"ActionsDown ActionsHeld ActionsPressed HoldingSince GrabAim GrabStartedAt GrabReadyTime "
+				.. "SlideStartedAt SlideEndedAt SlideYaw SprintGain WallRunStartedAt WallRunYaw WallRunSide "
+				.. "Stamina StaminaRecoverTime StaminaRefusedAt",
+			"%a+"
+		)
+	do
+		worst[name] = 0
+	end
+	for name in string.gmatch("Sliding SlideLow WallRunning StaminaTired WallClosed", "%a+") do
+		worst[name] = false
+	end
+	for index = 1, 6 do
+		worst[`Look{index}`] = Vector3.zero
+	end
+	for index = 1, 3 do
+		worst[`WallUsed{index}`] = Vector3.zero
+	end
+
+	-- Nothing from here to the end yields, so no step runs between the changes and their undoing.
+	local before = character:GetAttributes()
+	local put, problem = pcall(function()
+		for name, value in worst do
+			character:SetAttribute(name, value)
+		end
+	end)
+	-- A number costs its name's length and 14 bytes, so this one costs 20.
+	local spare = put and pcall(character.SetAttribute, character, "Probe6", 0)
+	-- The engine's own count of each: the name, 6 bytes, and the value.
+	local total = 0
+	for name, value in character:GetAttributes() do
+		local size = if type(value) == "number"
+			then 8
+			elseif type(value) == "boolean" then 1
+			elseif type(value) == "string" then 4 + #value
+			else 12
+		total += if name == "Probe6" then 0 else #name + 6 + size
+	end
+	character:SetAttribute("Probe6", nil)
+	-- The shorter values go back first, so that there is always room.
+	for name in character:GetAttributes() do
+		if before[name] == nil then
+			character:SetAttribute(name, nil)
+		end
+	end
+	for name, value in before do
+		character:SetAttribute(name, value)
+	end
+	check(
+		"cancel the attributes of a character leave 20 bytes free at the worst",
+		put and spare,
+		if put then `{total} of 1024 bytes, 20 more accepted: {spare}` else `not all fit: {problem}`
+	)
+end
+
 local function start()
 	PureSlide(check)
 	SprintBot.start()
@@ -1677,6 +1751,7 @@ local function start()
 		{ "cancel waits", cancelWaits },
 		{ "cancel interruptions", cancelInterruptions },
 		{ "cancel view", cancelView },
+		{ "attributes", attributeRoom },
 		{
 			"bodies",
 			function(one: Player)

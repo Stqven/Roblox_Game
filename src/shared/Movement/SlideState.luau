@@ -5,9 +5,10 @@
 -- SlideEndedAt, on the clock of time(), -1 before there is one; SlideYaw, the way the slide goes; and
 -- SlideLow, the body lying low, which lasts longer than Sliding under something too low to stand in.
 --
--- A Student who lets go of Shift mid-slide pays for it with a pause while standing up. StandUpPending
--- is that pause waiting for floor and room, StandingUp is the pause itself, and StandUpStartedAt is its
--- first step, on the clock of time(), -1 before there is one.
+-- A Student who lets go of Shift mid-slide pays for it with a pause while standing up. StandUp is that
+-- pause: -1 for none, 0 while it waits for floor and room, else its first step on the clock of time().
+-- One number, as the engine caps all the attributes of one instance at 1024 bytes. Read it with
+-- isStandingUp, isWaitingToStand and standUpStartedAt.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -24,6 +25,8 @@ local SlideState = {}
 
 -- How far under standing height floor still counts: a step down of 1 stud does, a ledge doesn't.
 local FLOOR_REACH = 1.5 -- studs
+-- What StandUp reads with no pause, and while one waits.
+local NONE, WAITING = -1, 0
 
 export type Step = {
 	role: PlayerTypes.Role,
@@ -56,14 +59,24 @@ local function prepare(character: Model)
 		set(character, "SlideEndedAt", -1)
 		set(character, "SlideYaw", 0)
 		set(character, "SlideLow", false)
-		set(character, "StandingUp", false)
-		set(character, "StandUpStartedAt", -1)
-		set(character, "StandUpPending", false)
+		set(character, "StandUp", NONE)
 	end
 end
 
+-- Whether the pause is running.
 function SlideState.isStandingUp(character: Model): boolean
-	return character:GetAttribute("StandingUp") == true
+	return get(character, "StandUp", NONE) > WAITING
+end
+
+-- Whether the pause is waiting for floor and room.
+function SlideState.isWaitingToStand(character: Model): boolean
+	return get(character, "StandUp", NONE) == WAITING
+end
+
+-- The first step of the pause that is running, or nil.
+function SlideState.standUpStartedAt(character: Model): number?
+	local value = get(character, "StandUp", NONE)
+	return if value > WAITING then value else nil
 end
 
 -- Every way a slide ends comes through here. The body stands up later, when there is room.
@@ -129,13 +142,14 @@ function SlideState.step(
 ): (boolean, boolean, number, boolean, boolean)
 	prepare(character)
 	local sliding = character:GetAttribute("Sliding") == true
+	local startedAt = get(character, "StandUp", NONE)
 	local standing = SlideState.isStandingUp(character)
-	local pending = character:GetAttribute("StandUpPending") == true
+	local pending = SlideState.isWaitingToStand(character)
 	-- A grab, for one, takes over from the pause.
 	if not step.allowed or step.held or step.holding or step.rooted or root.Anchored then
 		standing, pending = false, false
 	end
-	if standing and Slide.isStoodUp(get(character, "StandUpStartedAt", -1), step.now) then
+	if standing and Slide.isStoodUp(startedAt, step.now) then
 		standing = false
 	end
 
@@ -175,13 +189,12 @@ function SlideState.step(
 	-- Only here is the start time written.
 	if pending and SlideState.hasFloor(humanoid, root) and LowBody.canStand(humanoid, root) then
 		standing, pending = true, false
-		set(character, "StandUpStartedAt", step.now)
+		startedAt = step.now
 		-- Or the body would coast on at the slide's speed.
 		local velocity = root.AssemblyLinearVelocity
 		root.AssemblyLinearVelocity = Vector3.new(0, velocity.Y, 0)
 	end
-	set(character, "StandingUp", standing)
-	set(character, "StandUpPending", pending)
+	set(character, "StandUp", if standing then startedAt elseif pending then WAITING else NONE)
 
 	local speed = 0
 	if sliding then
@@ -205,10 +218,8 @@ function SlideState.drop(character: Model, now: number)
 	if character:GetAttribute("Sliding") == true then
 		finish(character, now)
 	end
-	for _, name in { "StandingUp", "StandUpPending" } do
-		if character:GetAttribute(name) == true then
-			set(character, name, false)
-		end
+	if get(character, "StandUp", NONE) ~= NONE then
+		set(character, "StandUp", NONE)
 	end
 	if LowBody.isLow(character) then
 		set(character, "SlideLow", false)

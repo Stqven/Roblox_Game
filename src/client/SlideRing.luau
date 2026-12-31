@@ -92,12 +92,12 @@ local function newBar(gui: ScreenGui): (character: Model?) -> ()
 	bar.Parent = gui
 
 	return function(character: Model?)
-		local startedAt = character and character:GetAttribute("StandUpStartedAt")
-		bar.Visible = character ~= nil and SlideState.isStandingUp(character) and type(startedAt) == "number"
-		if not bar.Visible then
+		local startedAt = character and SlideState.standUpStartedAt(character)
+		bar.Visible = startedAt ~= nil
+		if not startedAt then
 			return
 		end
-		local fill = Slide.standShare(startedAt :: number, time())
+		local fill = Slide.standShare(startedAt, time())
 		-- Read by the test.
 		bar:SetAttribute("Fill", fill)
 		inside.Size = UDim2.fromScale(fill, 1)

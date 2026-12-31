@@ -2,7 +2,7 @@
 -- must not yield, and may write only what the simulation allows.
 --
 -- It leaves two kinds of attribute on the character: SprintGain, from 0 to 1, which other systems
--- may read, and SprintLook1 to SprintLook6, the view's last 0.3 s of yaws, three to each.
+-- may read, and Look1 to Look6, the view's last 0.3 s of yaws, three to each.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -54,7 +54,7 @@ end
 local function readHistory(character: Model): { number }
 	local history = table.create(Sprint.SLOTS, 0)
 	for index = 1, Sprint.SLOTS / 3 do
-		local yaws = (character:GetAttribute(`SprintLook{index}`) or Vector3.zero) :: any
+		local yaws = (character:GetAttribute(`Look{index}`) or Vector3.zero) :: any
 		history[index * 3 - 2], history[index * 3 - 1], history[index * 3] = yaws.X, yaws.Y, yaws.Z
 	end
 	return history
@@ -63,7 +63,7 @@ end
 local function writeHistory(character: Model, history: { number })
 	for index = 1, Sprint.SLOTS / 3 do
 		local yaws = Vector3.new(history[index * 3 - 2], history[index * 3 - 1], history[index * 3])
-		set(character, `SprintLook{index}`, yaws)
+		set(character, `Look{index}`, yaws)
 	end
 end
 

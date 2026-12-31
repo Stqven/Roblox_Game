@@ -47,7 +47,7 @@ type Body = {
 	actAt: number,
 	stride: number,
 	pose: BodyMotion.Pose?,
-	pause: number?, -- the StandUpStartedAt of the pause after a cancelled slide that it shows
+	pause: number?, -- the start of the pause after a cancelled slide that it shows, on the step's clock
 	pauseAt: number, -- when that began, by this screen
 }
 local bodies: { [Model]: Body } = setmetatable({}, { __mode = "k" }) :: any
@@ -130,8 +130,8 @@ end
 -- How far a body has got up from a cancelled slide, or nil if it isn't at it. Another player's pause
 -- is counted from when this screen hears of it, because it hears late.
 local function standingUp(character: Model, body: Body, own: boolean, now: number): number?
-	local startedAt = character:GetAttribute("StandUpStartedAt")
-	if not SlideState.isStandingUp(character) or type(startedAt) ~= "number" then
+	local startedAt = SlideState.standUpStartedAt(character)
+	if not startedAt then
 		return nil
 	end
 	if own then

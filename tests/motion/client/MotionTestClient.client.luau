@@ -96,11 +96,16 @@ local function standingUp()
 		local last: any = nil
 		local worst, which = 0, ""
 		-- from and to are the shares of getting up, or nil when not at it.
-		local function go(seconds: number, speed: number, low: boolean, from: number?, to: number?): any
+		local speed = 0
+		local function go(seconds: number, target: number, low: boolean, from: number?, to: number?): any
 			local count = math.round(seconds / STEP)
+			local before = speed
+			speed = target
 			for index = 0, count - 1 do
 				local pose = BodyMotion.step(state, {
-					velocity = AHEAD * speed,
+					-- A run is built up as in the story above. A slide and a cancel change the speed at once.
+					velocity = AHEAD
+						* (if low or from then target else before + (target - before) * (index + 1) / count),
 					low = low,
 					tight = false,
 					slideTurn = 0,
@@ -123,7 +128,8 @@ local function standingUp()
 			return last
 		end
 		local who = if own then "on her own screen" else "as others see it"
-		go(0.6, 24, false)
+		go(0.2, 14, false)
+		go(1.5, 24, false)
 		go(0.5, 26, true)
 		local low = go(time * 0.3, 0, false, 0, 0.3)
 		local hips = low.hips.Y

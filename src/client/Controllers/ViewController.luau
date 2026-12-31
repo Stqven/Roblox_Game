@@ -142,8 +142,8 @@ end
 -- after it. It eases until it first meets that, so that a very short slide doesn't make it jump.
 local function stepRise(rise: Rise, character: Model, delta: number)
 	local view = GameConfig.View
-	local startedAt = character:GetAttribute("StandUpStartedAt")
-	if SlideState.isStandingUp(character) and type(startedAt) == "number" then
+	local startedAt = SlideState.standUpStartedAt(character)
+	if startedAt then
 		if rise.startedAt ~= startedAt then
 			rise.startedAt, rise.met = startedAt, false
 		end
