@@ -30,8 +30,8 @@ local function run()
 	-- The whole screen, cutouts included: the camera draws there too.
 	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
-	-- Under every other game gui, so the mask never dims the HUD.
-	gui.DisplayOrder = -1
+	-- Under every other game gui, so the mask never dims the HUD or the mark of a noise.
+	gui.DisplayOrder = -2
 	gui.Enabled = false
 	local dark = Instance.new("Frame")
 	dark.Name = "Dark"

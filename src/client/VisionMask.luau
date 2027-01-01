@@ -7,7 +7,8 @@ local VisionMask = {}
 -- tan has no useful value at 90.
 local MAX_ANGLE = 89
 
-local function focalLength(height: number, fieldOfView: number): number
+-- How far away, in pixels, the picture would stand for the eye to see it as the camera does.
+function VisionMask.focalLength(height: number, fieldOfView: number): number
 	return (height / 2) / math.tan(math.rad(fieldOfView / 2))
 end
 
@@ -19,14 +20,14 @@ end
 -- is at the angle itself, so that nobody the server can't see shows through the fade. It takes the
 -- height because the camera's field of view is vertical, so wider screens need no rule of their own.
 function VisionMask.edges(height: number, fieldOfView: number, angle: number, edgeFade: number): (number, number)
-	local focal = focalLength(height, fieldOfView)
+	local focal = VisionMask.focalLength(height, fieldOfView)
 	return radiusAt(focal, angle - edgeFade), radiusAt(focal, angle)
 end
 
 -- The angle at which the whole fade has just left the screen, corners included.
 function VisionMask.openAngle(width: number, height: number, fieldOfView: number, edgeFade: number): number
 	local corner = Vector2.new(width, height).Magnitude / 2
-	local toCorner = math.deg(math.atan2(corner, focalLength(height, fieldOfView)))
+	local toCorner = math.deg(math.atan2(corner, VisionMask.focalLength(height, fieldOfView)))
 	return math.min(toCorner + edgeFade, MAX_ANGLE)
 end
 
