@@ -203,9 +203,9 @@ function SlideState.step(
 	if pending and SlideState.hasFloor(humanoid, root) and LowBody.canStand(humanoid, root) then
 		standing, pending = true, false
 		startedAt = step.now
-		-- Or the body would coast on at the slide's speed, or hop after a slide up the stairs.
+		-- Or the body would coast on at the slide's speed.
 		local velocity = root.AssemblyLinearVelocity
-		root.AssemblyLinearVelocity = Vector3.new(0, math.min(velocity.Y, 0), 0)
+		root.AssemblyLinearVelocity = Vector3.new(0, velocity.Y, 0)
 	end
 	set(character, "StandUp", if standing then startedAt elseif pending then WAITING else NONE)
 

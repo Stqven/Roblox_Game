@@ -1800,11 +1800,26 @@ local function cancelSlope(player: Player)
 		local pause = pausesIn(log)[1]
 		local ok, found = onePause(log)
 		local at = if pause then log[pause.first].position.Z else 0
-		local rose = if pause then rise(log, pause.first, pause.over - 1) else -1
+		-- The body settles on the slope, from below going up and from above going down. A hop is a rise
+		-- that comes down again.
+		local hop = math.huge
+		if pause then
+			local lowest = pause.first
+			for index = pause.first, pause.over - 1 do
+				lowest = if log[index].position.Y < log[lowest].position.Y then index else lowest
+			end
+			hop = rise(log, lowest, pause.over - 1) - (log[pause.over - 1].position.Y - log[lowest].position.Y)
+		end
 		check(
 			`cancel going {case[1]} a slope stops there for one pause, without a hop`,
-			ok and at < from and at > to and pause.moved < 0.5 and rose < 0.3 and pause.quiet,
-			string.format("%s, at z %.2f, moved %.2f, rose %.2f", found, at, if pause then pause.moved else -1, rose)
+			ok and at < from and at > to and pause.moved < 0.5 and hop < 0.1 and pause.quiet,
+			string.format(
+				"%s, at z %.2f, moved %.2f, came down %.2f after rising",
+				found,
+				at,
+				if pause then pause.moved else -1,
+				hop
+			)
 		)
 	end
 	for _, part in built do
