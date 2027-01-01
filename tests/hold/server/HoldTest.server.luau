@@ -328,23 +328,27 @@ local function walls(chaser: Player, student: Player)
 	hasControl("after letting go", chaser)
 end
 
--- How far a player's feet are above the floor right below them, less than 0 inside a step.
-local function aboveFloor(player: Player): number
-	local root = rootOf(player)
-	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
+-- The height of the floor at a point on or under the stairs. On them, that is the slope over the steps.
+local function floorAt(x: number, z: number): number
 	local params = RaycastParams.new()
 	params.IncludeInstances =
 		{ Workspace:FindFirstChild("Map") :: Instance, Workspace:FindFirstChild("Baseplate") :: Instance }
 	-- From above the gym's highest step, so that it can't start inside one.
-	local top = Vector3.new(root.Position.X, 24, root.Position.Z)
-	local hit = Workspace:Raycast(top, Vector3.new(0, -30, 0), params)
-	local floor = if hit then hit.Position.Y else 0
-	return root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight - floor
+	local hit = Workspace:Raycast(Vector3.new(x, 24, z), Vector3.new(0, -30, 0), params)
+	return if hit then hit.Position.Y else 0
 end
 
--- Up the gym's west stairs to the gallery with a Student, and a Student grabbed from below.
-local function stairs(chaser: Player, student: Player)
-	local x, south = -56, math.pi
+-- How far a player's feet are above the floor right below them, less than 0 inside a step.
+local function aboveFloor(player: Player): number
+	local root = rootOf(player)
+	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
+	return root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight - floorAt(root.Position.X, root.Position.Z)
+end
+
+-- Up one of the gym's stairs to the gallery with a Student and down again, and a Student grabbed from
+-- below.
+local function stairs(chaser: Player, student: Player, x: number)
+	local south = math.pi
 	stand(chaser, x, 86)
 	stand(student, x, 91)
 	face(chaser, south)
@@ -375,8 +379,40 @@ local function stairs(chaser: Player, student: Player)
 	end)
 	task.wait(GameConfig.Finisher.NoRegrabTime + 0.5)
 
-	stand(chaser, x, 96.3, 1)
-	stand(student, x, 100.5, 4)
+	stand(chaser, x, 124, 16)
+	stand(student, x, 119.5, 16)
+	face(chaser, NORTH)
+	check("KAN-79 grabbed at the top of the stairs", grab(chaser, student), PlayerState.getStatus(student))
+	task.wait(GameConfig.View.FaceTurnTime + 0.4)
+	walk(chaser, Vector3.new(0, 0, -1))
+	lowest, farthest = math.huge, 0
+	arrived = waitFor(6, function()
+		lowest = math.min(lowest, aboveFloor(student))
+		farthest = math.max(farthest, (rootOf(student).Position - rootOf(chaser).Position).Magnitude)
+		return rootOf(chaser).Position.Z < 91
+	end)
+	walk(chaser, nil)
+	task.wait(0.5)
+	check(
+		"KAN-79 AC3 carried down the stairs",
+		arrived and isHolding(chaser) and math.abs(aboveFloor(chaser)) < 0.5 and lowest > -1.3 and farthest < 5.5,
+		string.format(
+			"she is at %.1f, %.1f, %.1f, their feet at least %.2f above the floor, up to %.2f studs from her",
+			x,
+			rootOf(chaser).Position.Y,
+			rootOf(chaser).Position.Z,
+			lowest,
+			farthest
+		)
+	)
+	question(chaser, "press", { "HoldContext", "LetGo" })
+	waitFor(1, function()
+		return not isHolding(chaser)
+	end)
+	task.wait(GameConfig.Finisher.NoRegrabTime + 0.5)
+
+	stand(chaser, x, 96.3, floorAt(x, 96.3))
+	stand(student, x, 100.5, floorAt(x, 100.5))
 	face(chaser, south)
 	check("grabbed from three steps below", grab(chaser, student), PlayerState.getStatus(student))
 	lowest = math.huge
@@ -639,7 +675,9 @@ local function run()
 
 	begin()
 	stand(third, -45, 45)
-	stairs(chaser, student)
+	stairs(chaser, student, -56)
+	task.wait(GameConfig.Finisher.NoRegrabTime)
+	stairs(chaser, student, -18)
 	finish()
 
 	begin()

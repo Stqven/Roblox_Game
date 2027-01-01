@@ -154,6 +154,9 @@ each sprint: how long to top speed and how far in the first 1.5 s.
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
 
+The steps of its stairs, and of the school's, are only seen. Players walk on an invisible slope along
+their front edges, because every step brakes someone who sprints.
+
 ## School style kit
 
 The look and lamp sound of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
