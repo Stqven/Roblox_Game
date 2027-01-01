@@ -22,6 +22,7 @@ local CHALK = Color3.fromRGB(214, 205, 184)
 local OUTLINE = Color3.fromRGB(20, 16, 14)
 local STRONGEST = 0.85 -- of full, so that it stays dim
 local FADE_IN, FADE_OUT = 0.12, 0.8 -- s
+local SAME_PLACE = GameConfig.Noise.MarkerOffset * 2 -- studs that two marks of one place can be apart
 local RIPPLE_TIME = 1.5 -- s
 local SAME_MOMENT = 0.05 -- s. Of noises this close together only the nearer is marked
 local FLOOR = 2.7 -- studs from the middle of a body down to just above the floor
@@ -53,6 +54,8 @@ type Mark = { place: Vector3, from: number, appeared: number, character: Model }
 type Stroke = { frame: Frame, outline: UIStroke }
 
 local mark: Mark? = nil
+-- The side of the last arrow, or 0. Straight behind her it stays there, so that the arrow can't flicker over.
+local side = 0
 
 -- For test places only: what is drawn now, or nil, and how strong the widening ring is.
 NoiseMarkerView.shown = nil :: NoiseMarker.Spot?
@@ -172,17 +175,27 @@ function NoiseMarkerView.start()
 		then
 			return
 		end
-		mark = { place = place, from = now, appeared = if old then old.appeared else now, character = character }
+		local appeared = now
+		if old then
+			-- One that was fading out comes back from as faint as it is.
+			local left = old.from + GameConfig.Noise.EffectTime - now
+			local amount = NoiseMarker.amount(now - old.appeared, left, FADE_IN, FADE_OUT)
+			appeared = if amount < 1 then now - amount * FADE_IN else old.appeared
+		end
+		if not old or (old.place - place).Magnitude > SAME_PLACE then
+			side = 0
+		end
+		mark = { place = place, from = now, appeared = appeared, character = character }
 	end)
 
 	local function clear()
 		mark = nil
+		side = 0
 		gui.Enabled = false
 		NoiseMarkerView.shown = nil
 		NoiseMarkerView.ripple = 0
 	end
 
-	local side = 0
 	local function update()
 		local now = mark
 		if not now then

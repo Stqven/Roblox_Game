@@ -483,7 +483,7 @@ local function chase(chaser: Player, student: Player)
 		`{if back then `{back.vision}, {back.walk} studs/s, {string.format("%.2f", back.t - one.at)} s in` else "never"}`
 	)
 	-- A noise that ends just as a chase starts, a little before, with or after it.
-	local good, notes = 0, {}
+	local good, notes, nearest = 0, {}, math.huge
 	for _, lead in { 0.12, 0.17, 0.2, 0.22, 0.27 } do
 		from = #log + 1
 		one = noise(chaser, "TaskMistake", Vector3.new(0, 0, 20))
@@ -498,13 +498,14 @@ local function chase(chaser: Player, student: Player)
 			return entry.t > full.t and not inChase(entry)
 		end)
 		good += if full and not dropped then 1 else 0
+		nearest = math.min(nearest, if full then math.abs(full.t - one.at - EFFECT) else math.huge)
 		table.insert(notes, if full then string.format("%+.3f", full.t - one.at - EFFECT) else "never")
 		hide(student)
 		waitCalm(chaser)
 	end
 	check(
 		"a noise that ends just as a chase starts: Full wins",
-		good == 5,
+		good == 5 and nearest < 0.1,
 		`{good} of 5, the chase {table.concat(notes, ", ")} s from the end`
 	)
 end

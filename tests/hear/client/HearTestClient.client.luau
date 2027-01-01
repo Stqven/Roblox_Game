@@ -154,7 +154,12 @@ local function sums(): ({ string }, number)
 		local up, down = spot(0, 30, -75), spot(0, 12, 70)
 		expect(`{size} looking at the floor, the arrow points up`, up and up.rotation == -90, up)
 		expect(`{size} looking up, it points down`, down and down.rotation == 90, down)
-		expect(`{size} standing at the place shows no arrow`, spot(180, 3) == nil, spot(180, 3))
+		for _, distance in { 2, 3, 4.9, 6 } do
+			local close = spot(180, distance)
+			expect(`{size} {distance} studs behind is a double arrow`, close.shape == "Arrow" and close.double, close)
+		end
+		local under = spot(180, 0.5)
+		expect(`{size} right under her is a ring on the screen`, under.shape == "Ring" and under.y < size.Y, under)
 	end
 	-- Turned to the brightness it may reach, the ripple never falls and rises more than 3 times a second.
 	local peaks, before, rising = 0, 0, false

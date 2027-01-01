@@ -4,7 +4,8 @@
 --
 -- NoiseUntil, on her HumanoidRootPart and on the clock of time(), is when it ends. The movement step
 -- reads it on both sides, so her own screen predicts the end, and decides what the speed gives way to.
--- Students can read it too, but it says no more than the cone of her sight, which they all see.
+-- Students can read it too. It says no more than her cone, which they all see, except in a chase: there only
+-- this shows that she heard something. It never says what or where.
 --
 -- A chase comes first: SpottedChase keeps Full vision and its own speeds, and ChaseService asks here what
 -- to go back to. The time runs on meanwhile.

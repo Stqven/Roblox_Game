@@ -3,7 +3,8 @@
 -- for where the camera looks.
 --
 -- A place she can see gets a ring. For any other she gets an arrow at the side to turn to, a double one if
--- it is behind her, or one above or below if it is straight ahead but out of the picture.
+-- it is behind her, or one above or below if it is straight ahead but out of the picture. Right under her it
+-- is a ring low on the screen, so that a noise always shows something.
 local VisionMask = require(script.Parent.VisionMask)
 
 local NoiseMarker = {}
@@ -26,9 +27,9 @@ local SIDE_Y = 0.3 -- above the slots and touch controls at the sides
 local AHEAD_Y = 0.26 -- from the middle, clear of the HUD's text
 
 local STRAIGHT_BEHIND = 165 -- degrees, past which the arrow keeps its side, so that it can't flicker over
-local HERE = 5 -- studs on the floor, inside which no arrow can help
+local HERE = 1 -- studs on the floor, inside which the place has no side
 
--- Nil when she stands at the place and doesn't look at it. lastSide is the side of the last frame, or 0.
+-- lastSide is the side of the last frame, or 0.
 function NoiseMarker.spot(
 	camera: CFrame,
 	fieldOfView: number,
@@ -36,14 +37,16 @@ function NoiseMarker.spot(
 	height: number,
 	place: Vector3,
 	lastSide: number
-): Spot?
+): Spot
 	local focal = VisionMask.focalLength(height, fieldOfView)
+	local under: Spot =
+		{ shape = "Ring", x = width / 2, y = (0.5 + AHEAD_Y) * height, rotation = 0, double = false, side = lastSide }
 	local seen = camera:PointToObjectSpace(place)
 	local look = Vector3.new(camera.LookVector.X, 0, camera.LookVector.Z)
 	local offset = place - camera.Position
 	local flat = Vector3.new(offset.X, 0, offset.Z)
 	if look.Magnitude < 1e-3 then
-		return nil
+		return under
 	end
 	look = look.Unit
 	-- Level angle from straight ahead, to the right.
@@ -58,7 +61,7 @@ function NoiseMarker.spot(
 		end
 	end
 	if flat.Magnitude < HERE then
-		return nil
+		return under
 	end
 
 	local halfWidth = math.deg(math.atan2(width / 2 - RING_EDGE * height, focal))
