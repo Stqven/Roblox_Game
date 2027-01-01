@@ -163,6 +163,7 @@ local function update(player: Player)
 			grounded = isGrounded(character, humanoid, root),
 			held = player:GetAttribute("Status") == "Grabbed",
 			own = player == Players.LocalPlayer,
+			hers = player:GetAttribute("Role") == "Chaser",
 			quiet = quiet,
 			chasing = chasing,
 			busy = busy,

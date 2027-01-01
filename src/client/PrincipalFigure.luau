@@ -25,6 +25,8 @@ local ROUND, HANG, MOST = 0.7, 0.07, 1.75
 local COLUMNS = 10 -- chains of bones round the skirt
 -- Lying low: tipped back round her feet, raised so that her back is on the floor.
 local LOW = CFrame.new(0, 0.9, -3) * CFrame.Angles(math.rad(82), 0, 0)
+-- Her dress is widest beside her elbows, so an upper arm that hangs keeps this far out for each stud down.
+local ARM_CLEAR = 0.52
 -- An arm drawn in, beside a wall.
 local TUCKED = Vector3.new(0.1, -1, -0.06).Unit
 
@@ -185,6 +187,11 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 		for _, limb in { "UpperArm", "LowerArm", "UpperLeg", "LowerLeg" } do
 			local name = side .. limb
 			local direction = pose.limbs[name]
+			if direction and limb == "UpperArm" then
+				local sign = if side == "Left" then -1 else 1
+				local out = math.max(direction.X * sign, -direction.Y * ARM_CLEAR)
+				direction = Vector3.new(out * sign, direction.Y, direction.Z).Unit
+			end
 			if direction then
 				aim(name, direction, 1)
 			end
