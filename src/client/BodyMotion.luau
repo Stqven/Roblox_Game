@@ -23,6 +23,9 @@ local QUIET_IN, QUIET_TOP = 0.2, 12 -- s to sink into her sneak, and studs a sec
 local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
 -- In your own view the arms pump lower and further ahead, or the hands would fill the screen.
 local OWN_UPPER, OWN_ELBOW = CFrame.Angles(math.rad(-30), 0, 0), CFrame.Angles(math.rad(-52), 0, 0)
+-- Her sneak holds its hands wide for her own model. In your own view they come in and up, to stay in sight.
+local OWN_SNEAK_IN, OWN_SNEAK_BEND = math.rad(35), math.rad(32)
+local ARMS = { "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand" }
 local MOST_TURN = math.rad(65)
 local TURN_RATE = math.rad(600) -- a second, for the hips
 
@@ -35,6 +38,7 @@ export type Input = {
 	grounded: boolean,
 	held: boolean,
 	own: boolean, -- the body of the player at this screen
+	hers: boolean?, -- the Chaser's body, whose long arms have a swing of their own
 	quiet: boolean?, -- the Chaser's quiet walk
 	chasing: boolean?, -- she has spotted someone
 	busy: boolean?, -- in a grab, a throw or a wall run, or holding someone
@@ -145,7 +149,7 @@ function BodyMotion.new(): State
 end
 
 -- Steps on the floor, from standing still to a sprint, in any direction.
-local function steps(state: State, own: boolean, delta: number): Pose
+local function steps(state: State, own: boolean, hers: boolean, delta: number): Pose
 	local flat = Vector3.new(state.velocity.X, 0, state.velocity.Z)
 	local speed = flat.Magnitude
 	local moving = smooth((speed - STILL) / (MOVING - STILL))
@@ -182,13 +186,22 @@ local function steps(state: State, own: boolean, delta: number): Pose
 	local pose = if fast > 0
 		then mix(BodyMotion.sample("Jog", state.phase), BodyMotion.sample("Sprint", state.phase), fast)
 		else mix(BodyMotion.sample("Walk", state.phase), BodyMotion.sample("Jog", state.phase), brisk)
+	-- On her own screen the wide swing would be out of sight, so there she keeps the other one.
+	if hers and not own and fast < 1 then
+		local arms = BodyMotion.sample("Prowl", state.phase).turns
+		for _, part in ARMS do
+			pose.turns[part] = pose.turns[part]:Lerp(arms[part], 1 - fast)
+		end
+	end
 	if quiet > 0 then
 		pose = mix(pose, BodyMotion.sample("Quiet", state.phase), quiet)
 	end
 	if own then
-		for _, side in { "Left", "Right" } do
+		for side, sign in { Left = -1, Right = 1 } :: { [string]: number } do
 			pose.turns[side .. "UpperArm"] *= OWN_UPPER
-			pose.turns[side .. "LowerArm"] *= OWN_ELBOW
+			local inward = CFrame.Angles(0, OWN_SNEAK_IN * sign * quiet, 0)
+			local bend = OWN_ELBOW * CFrame.Angles(OWN_SNEAK_BEND * quiet, 0, 0)
+			pose.turns[side .. "LowerArm"] = inward * pose.turns[side .. "LowerArm"] * bend
 		end
 	end
 	pose = mix(idle, pose, share)
@@ -207,7 +220,7 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 	state.velocity = state.velocity:Lerp(input.velocity, 1 - math.exp(-delta / SMOOTH))
 	local sneaks = input.quiet == true and state.velocity.Magnitude < QUIET_TOP
 	state.quiet = approach(state.quiet, if sneaks then 1 else 0, delta / QUIET_IN)
-	local pose = steps(state, input.own, delta)
+	local pose = steps(state, input.own, input.hers == true, delta)
 
 	-- She spots someone: once, as a chase begins, and only with her chest and arms, so her steps go on.
 	-- A grab, a throw, a hold or a wall run goes first. Not on her own screen, where her arms would fill the view.

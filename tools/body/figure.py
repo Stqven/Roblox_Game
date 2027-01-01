@@ -21,6 +21,9 @@ ANKLE, SINK, QUIET_SINK = 0.35, 0.6, 1.0
 LEG_ROOM, LEG_WIDE, LEG_FADE = 0.42, 0.55, 0.7
 ROUND, HANG, MOST = 0.7, 0.07, 1.75
 ARM_OUT = 0.1
+# Her dress is widest beside her elbows, so an upper arm that hangs keeps this far out for each stud down.
+ARM_CLEAR = 0.52
+HANGING = 0.5
 # The middle of each arm part from its joint. The game reads her arms from these points.
 MIDDLE = {"UpperArm": (0.253, -0.37, 0.08), "LowerArm": (0.1, -0.322, 0), "Hand": (0, -0.255, -0.13)}
 LIMBS = ("UpperArm", "LowerArm", "UpperLeg", "LowerLeg")
@@ -36,6 +39,9 @@ def directions(pose, quiet):
 
     for side, s in clips.SIDES.items():
         upper = (middle(side, "LowerArm") - middle(side, "UpperArm")).normalized() + Vector((ARM_OUT * s, 0, 0))
+        down = -upper.normalized().y
+        short = max(down * ARM_CLEAR - upper.normalized().x * s, 0)
+        upper = upper.normalized() + Vector((s * short * min(max(down / HANGING, 0), 1), 0, 0))
         fore = (middle(side, "Hand") - middle(side, "LowerArm")).normalized() + Vector((ARM_OUT * s / 2, 0, 0))
         legs = [pose.world[side + limb] @ Vector((0, -1, 0)) for limb in ("UpperLeg", "LowerLeg")]
         if quiet < 1:
@@ -188,3 +194,32 @@ def pokes(figure, tree, legs):
             if hit[0]:
                 worst = max(worst, (point - hit[0]).length)
     return worst
+
+
+def arm_gap(figure, tree):
+    """How far her arms are from the dress at the nearest, in studs, and how far each hand is on its own
+    side of her chest. Below 0, an arm is in the dress or a hand has crossed over."""
+    low, chest = (figure.world[name].translation for name in ("LowerTorso", "UpperTorso"))
+    top = chest + figure.world["UpperTorso"].to_3x3().col[1].normalized() * 1.45
+    across = (figure.world["RightUpperArm"].translation - figure.world["LeftUpperArm"].translation).normalized()
+    gap, own = 9, 9
+    for side, s in clips.SIDES.items():
+        shoulder, elbow, wrist = (figure.world[side + limb].translation for limb in ("UpperArm", "LowerArm", "Hand"))
+        tip = wrist + figure.world[side + "Hand"].to_3x3().col[1].normalized() * 0.7
+        own = min(own, (wrist - chest).dot(across) * s, (tip - chest).dot(across) * s)
+        # Her sleeve rests against her side below the armpit, so the upper arm counts from two thirds down.
+        for a, b, thick in ((shoulder.lerp(elbow, 0.67), elbow, 0.2), (elbow, wrist, 0.2), (wrist, tip, 0.12)):
+            for k in range(7):
+                point = a.lerp(b, k / 6)
+                # The middle of her body at that height.
+                middle = Vector((0, 0, point.z))
+                if point.z > low.z:
+                    ends = (low, chest) if point.z < chest.z else (chest, top)
+                    share = min((point.z - ends[0].z) / max(ends[1].z - ends[0].z, 0.01), 1)
+                    middle.xy = ends[0].lerp(ends[1], share).xy
+                way = (point - middle).normalized()
+                # From outside, so that the first thing it meets is the outside of the cloth.
+                hit = tree.ray_cast(middle + way * 8, -way, 8)
+                if hit[0]:
+                    gap = min(gap, (point - middle).length - (hit[0] - middle).length - thick)
+    return gap, own
