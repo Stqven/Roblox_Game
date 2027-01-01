@@ -197,7 +197,7 @@ local function steps(state: State, own: boolean, hers: boolean, delta: number): 
 		pose = mix(pose, BodyMotion.sample("Quiet", state.phase), quiet)
 	end
 	if own then
-		for side, sign in { Left = -1, Right = 1 } do
+		for side, sign in { Left = -1, Right = 1 } :: { [string]: number } do
 			pose.turns[side .. "UpperArm"] *= OWN_UPPER
 			local inward = CFrame.Angles(0, OWN_SNEAK_IN * sign * quiet, 0)
 			local bend = OWN_ELBOW * CFrame.Angles(OWN_SNEAK_BEND * quiet, 0, 0)
