@@ -23,6 +23,8 @@ local QUIET_IN, QUIET_TOP = 0.2, 12 -- s to sink into her sneak, and studs a sec
 local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
 -- In your own view the arms pump lower and further ahead, or the hands would fill the screen.
 local OWN_UPPER, OWN_ELBOW = CFrame.Angles(math.rad(-30), 0, 0), CFrame.Angles(math.rad(-52), 0, 0)
+-- Her sneak holds its hands wide for her own model. In your own view they come in and up, to stay in sight.
+local OWN_SNEAK_IN, OWN_SNEAK_BEND = math.rad(35), math.rad(32)
 local ARMS = { "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand" }
 local MOST_TURN = math.rad(65)
 local TURN_RATE = math.rad(600) -- a second, for the hips
@@ -184,7 +186,8 @@ local function steps(state: State, own: boolean, hers: boolean, delta: number): 
 	local pose = if fast > 0
 		then mix(BodyMotion.sample("Jog", state.phase), BodyMotion.sample("Sprint", state.phase), fast)
 		else mix(BodyMotion.sample("Walk", state.phase), BodyMotion.sample("Jog", state.phase), brisk)
-	if hers and fast < 1 then
+	-- On her own screen the wide swing would be out of sight, so there she keeps the other one.
+	if hers and not own and fast < 1 then
 		local arms = BodyMotion.sample("Prowl", state.phase).turns
 		for _, part in ARMS do
 			pose.turns[part] = pose.turns[part]:Lerp(arms[part], 1 - fast)
@@ -194,9 +197,11 @@ local function steps(state: State, own: boolean, hers: boolean, delta: number): 
 		pose = mix(pose, BodyMotion.sample("Quiet", state.phase), quiet)
 	end
 	if own then
-		for _, side in { "Left", "Right" } do
+		for side, sign in { Left = -1, Right = 1 } do
 			pose.turns[side .. "UpperArm"] *= OWN_UPPER
-			pose.turns[side .. "LowerArm"] *= OWN_ELBOW
+			local inward = CFrame.Angles(0, OWN_SNEAK_IN * sign * quiet, 0)
+			local bend = OWN_ELBOW * CFrame.Angles(OWN_SNEAK_BEND * quiet, 0, 0)
+			pose.turns[side .. "LowerArm"] = inward * pose.turns[side .. "LowerArm"] * bend
 		end
 	end
 	pose = mix(idle, pose, share)
