@@ -1,0 +1,9 @@
+{
+  "className": "Folder",
+  "children": [
+    {"name": "Slope_West", "className": "WedgePart", "properties": {"Anchored": true, "CFrame": [-56, 8, 105.4, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 16, 22.4], "Transparency": 1, "CastShadow": false}},
+    {"name": "Landing_West", "className": "Part", "properties": {"Anchored": true, "CFrame": [-56, 8, 117.3, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 16, 1.4], "Transparency": 1, "CastShadow": false}},
+    {"name": "Slope_East", "className": "WedgePart", "properties": {"Anchored": true, "CFrame": [-18, 8, 105.4, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 16, 22.4], "Transparency": 1, "CastShadow": false}},
+    {"name": "Landing_East", "className": "Part", "properties": {"Anchored": true, "CFrame": [-18, 8, 117.3, 1, 0, 0, 0, 1, 0, 0, 0, 1], "Size": [8, 16, 1.4], "Transparency": 1, "CastShadow": false}}
+  ]
+}
