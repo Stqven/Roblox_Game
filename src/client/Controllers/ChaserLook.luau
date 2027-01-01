@@ -59,6 +59,7 @@ local HANG = {
 	Hand = Vector3.new(0.1, -1, -0.1).Unit,
 }
 local THROW_TAKES = 0.12 -- s for the throw to take over the arm
+local THROW_FREES = 8 -- shares a second, for her arms to leave her sides in a throw and to come back
 local GRIP = 0.4 -- studs from her wrist to the middle of her palm
 local FINGER_REACH = 0.64 -- studs from her wrist to her fingertips, in her own view
 local WALL_DROP = 0.2 -- how far down her arm points in a wall run
@@ -122,6 +123,7 @@ type Look = {
 	mouth: number,
 	tuck: { [string]: number },
 	hang: number,
+	free: number,
 	ease: { [string]: number },
 	dim: number,
 }
@@ -202,6 +204,7 @@ local function build(character: Model, own: boolean): Look
 		mouth = 0,
 		tuck = { Left = 0, Right = 0 },
 		hang = 0,
+		free = 0,
 		ease = {},
 		dim = 0,
 	}
@@ -540,9 +543,12 @@ local function poseFigure(
 	local quiet = BodyAnimator.sneaking(character)
 	local feet: { [string]: CFrame } = {}
 	pose.quiet, pose.feet = quiet, feet
+	local throwing = BodyAnimator.acting(character) == "Throw"
+	look.free = approach(look.free, if throwing then 1 else 0, THROW_FREES * delta)
+	pose.free = look.free
 	local pelvis = character:FindFirstChild("LowerTorso")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if BodyAnimator.acting(character) == "Throw" and pelvis and pelvis:IsA("BasePart") and humanoid then
+	if throwing and pelvis and pelvis:IsA("BasePart") and humanoid then
 		-- Her longer legs take a longer step, and her hips go as much further, so that a planted foot stays.
 		local longer = PrincipalFigure.LEG / (AVATAR_LEG * humanoid.HipHeight / AVATAR_HIP)
 		local moved = base:PointToObjectSpace(pelvis.Position) * Vector3.new(longer, 0, longer)

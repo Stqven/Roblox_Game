@@ -305,6 +305,36 @@ local function arms()
 		theirs < 0.5 and own > 10,
 		string.format("%.2f and %.1f degrees from the jog at most", theirs, own)
 	)
+	-- The rule for her dress moves only an arm that hangs, and not in a throw.
+	local thrown = BodyMotion.sample("Idle", 0)
+	BodyMotion.act(thrown, "Throw", 0.75)
+	local function moved(free: number): number
+		local asked = figurePose(thrown, 0, 0)
+		asked.free = free
+		PrincipalFigure.pose(figure, CFrame.new(150, 0, 150), asked)
+		return math.deg(world[index.RightUpperArm].UpVector:Angle(asked.limbs.RightUpperArm))
+	end
+	check(
+		"her arm follows through across her body in a throw",
+		moved(1) < 1 and moved(0) > 20,
+		string.format("%.1f degrees off in a throw, and %.1f if it wasn't let go", moved(1), moved(0))
+	)
+	local raised = figurePose(BodyMotion.sample("Idle", 0), 0, 0)
+	raised.limbs.RightUpperArm = Vector3.new(-0.5, 0.2, -1).Unit
+	PrincipalFigure.pose(figure, CFrame.new(150, 0, 150), raised)
+	local lifted = math.deg(world[index.RightUpperArm].UpVector:Angle(raised.limbs.RightUpperArm))
+	check("a raised arm is left alone", lifted < 1, string.format("%.1f degrees", lifted))
+
+	-- On her own screen her walk keeps its arms, or her hands would be out of sight.
+	local mine, other = BodyMotion.new(), BodyMotion.new()
+	local differ = 0
+	for _ = 1, 120 do
+		local walk = { own = true, hers = true }
+		local a = BodyMotion.step(mine, inputOf(GameConfig.Chaser.WalkSpeed, walk), STEP)
+		local b = BodyMotion.step(other, inputOf(GameConfig.Chaser.WalkSpeed, { own = true }), STEP)
+		differ = math.max(differ, (apart(a, b)))
+	end
+	check("her own view of her walk is as it was", differ < 0.5, string.format("%.2f degrees apart at most", differ))
 	figure.model:Destroy()
 end
 

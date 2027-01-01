@@ -214,8 +214,10 @@ fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is 
 fails, and nothing has to be uploaded. In `build/body`, `--video` films a chase, `--chaser` her walk,
 grab and throw, and `--quiet` her own model in her walk and quiet walk, noticing a noise and spotting a Student.
 
-The Chaser's arms are far longer than a Student's, so her walk takes them from a clip of its own, `Prowl`. The
-checks also fail if an arm goes into her dress or a hand crosses to her other side.
+The Chaser's arms are far longer than a Student's, so her walk takes them from a clip of its own, `Prowl`, for
+everyone but herself: on her own screen her hands would be out of sight. The checks also fail if an arm goes into
+her dress or a hand crosses over while she stands, walks, sneaks, spots a Student or notices a noise. A grab and a
+throw aren't checked for that.
 
 `tools/body/figure.py` poses her model as `PrincipalFigure` and `ChaserLook` do in the game, to check and film
 the quiet walk. Change them together.

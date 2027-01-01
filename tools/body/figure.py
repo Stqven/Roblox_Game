@@ -23,6 +23,7 @@ ROUND, HANG, MOST = 0.7, 0.07, 1.75
 ARM_OUT = 0.1
 # Her dress is widest beside her elbows, so an upper arm that hangs keeps this far out for each stud down.
 ARM_CLEAR = 0.52
+HANGING = 0.5
 # The middle of each arm part from its joint. The game reads her arms from these points.
 MIDDLE = {"UpperArm": (0.253, -0.37, 0.08), "LowerArm": (0.1, -0.322, 0), "Hand": (0, -0.255, -0.13)}
 LIMBS = ("UpperArm", "LowerArm", "UpperLeg", "LowerLeg")
@@ -38,7 +39,9 @@ def directions(pose, quiet):
 
     for side, s in clips.SIDES.items():
         upper = (middle(side, "LowerArm") - middle(side, "UpperArm")).normalized() + Vector((ARM_OUT * s, 0, 0))
-        upper.x = s * max(upper.x * s, -upper.y * ARM_CLEAR)
+        down = -upper.normalized().y
+        short = max(down * ARM_CLEAR - upper.normalized().x * s, 0)
+        upper = upper.normalized() + Vector((s * short * min(max(down / HANGING, 0), 1), 0, 0))
         fore = (middle(side, "Hand") - middle(side, "LowerArm")).normalized() + Vector((ARM_OUT * s / 2, 0, 0))
         legs = [pose.world[side + limb] @ Vector((0, -1, 0)) for limb in ("UpperLeg", "LowerLeg")]
         if quiet < 1:
