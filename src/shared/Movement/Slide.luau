@@ -18,7 +18,7 @@ export type Situation = {
 	anchored: boolean,
 	sliding: boolean,
 	airborne: boolean,
-	speed: number, -- measured, horizontal
+	speed: number, -- measured along the floor, see entrySpeed
 	endedAt: number, -- when the last slide ended, -1 before one
 	now: number,
 }
@@ -39,6 +39,19 @@ function Slide.turn(yaw: number, wanted: number, dt: number): number
 	local most = math.rad(GameConfig.Slide.SteerRate) * dt
 	local apart = math.atan2(math.sin(wanted - yaw), math.cos(wanted - yaw))
 	return yaw + math.clamp(apart, -most, most)
+end
+
+-- How fast a body moves along the floor, whose normal is given. Up or down a slope that is more than its
+-- level speed. The rise comes from the slope and never from the body's own rise or fall, so that a
+-- jump or a drop adds nothing. meant is how fast the body is made to walk, which the slope can't bring
+-- it above. Without a slope this is the level speed.
+function Slide.entrySpeed(velocity: Vector3, normal: Vector3, meant: number): number
+	local level = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	if normal.Y <= 0 then
+		return level
+	end
+	local rise = -(velocity.X * normal.X + velocity.Z * normal.Z) / normal.Y
+	return math.max(level, math.min(Vector3.new(velocity.X, rise, velocity.Z).Magnitude, meant))
 end
 
 -- Whether a new press may start a slide. The cost is not looked at here.

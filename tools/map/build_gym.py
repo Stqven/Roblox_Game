@@ -15,7 +15,7 @@ import sys
 # Importing the school generator must not leave a __pycache__ in the repo.
 sys.dont_write_bytecode = True
 
-from build_map import EPS, ROOT, Box, number, overlap, part, read_config  # noqa: E402
+from build_map import EPS, ROOT, Box, number, overlap, part, read_config, slope_steepest  # noqa: E402
 
 # Its own folder: map/ is published, and the school generator rejects files it did not write.
 GYM_DIR = ROOT / "tests" / "gym" / "map"
@@ -113,7 +113,7 @@ LABELS = {
     "Ledge_16": (-49.5, -35, ["Ledge 16", "10 x 8"]),
     "Ledge_18": (-49.5, -45, ["Ledge 18", "10 x 8"]),
     "Ramp": (-30, -95, ["Ramp", "8 wide", "16 long", "8 high"]),
-    "Stairs": (-30, -132, ["Stairs", "8 wide", "8 high", "8 steps"]),
+    "Stairs": (-30, -133, ["Stairs", "8 wide", "8 high", "8 steps"]),
 }
 
 
@@ -125,10 +125,12 @@ def default_layout():
     for index, height in enumerate(LEDGE_HEIGHTS):
         south = -LEDGE_DEPTH * index
         solids["Ledge_%d" % height] = (*LEDGE_X, 0, height, south - LEDGE_DEPTH, south)
+    # Only seen. As in the school, a body meets the slope and the landing below instead.
+    steps = {}
     x0, x1, _, top, north, _ = RAMP
     for index in range(STEPS):
         south = north - STEP_TREAD * index
-        solids["Stair_%d" % (index + 1)] = (
+        steps["Stair_%d" % (index + 1)] = (
             x0,
             x1,
             0,
@@ -136,6 +138,9 @@ def default_layout():
             south - STEP_TREAD,
             south,
         )
+    # Level over the top step, then down along the front edges of the others to the floor.
+    solids["StairLanding"] = (x0, x1, 0, top, north - STEP_TREAD, north)
+    slope = (x0, x1, 0, top, north - STEP_TREAD * (STEPS + 1), north - STEP_TREAD)
 
     paint = {
         "LanePaint": ((LANE[0], LANE[1], 0, 0.05, LANE[2], LANE[3]), PAINT),
@@ -154,6 +159,8 @@ def default_layout():
     return {
         "spawn": SPAWN,
         "solids": solids,
+        "steps": steps,
+        "slope": slope,
         "tags": {name: ["WallRunnable"] for name in RUNNABLE},
         "ramp": RAMP,
         "ramp_rotation": RAMP_ROTATION,
@@ -217,9 +224,18 @@ def build_model(layout):
     for name, box in layout["solids"].items():
         tags = layout["tags"].get(name)
         parts.append(part(PREFIX + name, box, GREY, **({"Tags": tags} if tags else {})))
+        if name == "StairLanding":
+            parts[-1]["properties"].update(Transparency=1, CastShadow=False)
     ramp = part(PREFIX + "Ramp", layout["ramp"], GREY, class_name="WedgePart")
     ramp["properties"]["CFrame"][3:] = list(layout["ramp_rotation"])
     parts.append(ramp)
+    for name, box in layout["steps"].items():
+        # Rays still stop at them, as in the school.
+        parts.append(part(PREFIX + name, box, GREY))
+        parts[-1]["properties"].update(CanCollide=False, CanTouch=False)
+    # High at its own +Z, which is the south end here.
+    slope = part(PREFIX + "StairSlope", layout["slope"], class_name="WedgePart", Transparency=1, CastShadow=False)
+    parts.append(slope)
     for name, (x, z, lines, width) in layout["labels"].items():
         parts.append(label_part(name, x, z, lines, width))
     lines = ",\n".join("    " + json.dumps(entry) for entry in parts)
@@ -258,6 +274,8 @@ CONTACTS = [
     ("Ledge_12", "Ledge_16"),
     ("Ledge_16", "Ledge_18"),
     ("Ramp", "Stair_1"),
+    ("Ramp", "StairLanding"),
+    ("StairLanding", "StairSlope"),
     *[("Stair_%d" % n, "Stair_%d" % (n + 1)) for n in range(1, STEPS)],
 ]
 
@@ -269,6 +287,7 @@ SHARE_A_LABEL = """
     UTurn_West UTurn_East UTurn_North UTurn_Divider Hallway_West Hallway_Middle Hallway_East
     PairWall_West PairWall_East
     FrameWall_South FrameWall_PostSouth FrameWall_PostNorth FrameWall_North
+    StairLanding StairSlope
 """.split()
 
 
@@ -451,6 +470,22 @@ def check_parts(model, floor, config):
     if abs(ramp.high[1] - stair.high[1]) > EPS:
         fail("the ramp and the stairs do not share a top edge")
 
+    # The slope touches the front edge of every step. The landing covers the first, which is the top one.
+    slope, landing = boxes["StairSlope"], boxes["StairLanding"]
+    if slope.class_name != "WedgePart" or slope.transparency != 1 or landing.transparency != 1:
+        fail("the slope on the stairs is not an invisible wedge with an invisible landing")
+    if abs(landing.high[1] - stair.high[1]) > EPS or abs(slope.high[1] - stair.high[1]) > EPS:
+        fail("the slope and the landing are not as high as the top step")
+    if math.degrees(math.atan2(slope.size[1], slope.size[2])) > slope_steepest(config):
+        fail("the slope on the stairs is steeper than %.1f degrees" % slope_steepest(config))
+    for n in range(1, STEPS + 1):
+        step, near = boxes["Stair_%d" % n], 0.02
+        if step.collides or step.props.get("CanQuery") is False:
+            fail("%s must not collide, and must be met by rays" % step.name)
+        edge, y = step.low[2], step.high[1]
+        if slope.contains(x, y + near, edge) or not slope.contains(x, y - 2 * near, edge - near / 2):
+            fail("the slope does not touch the edge of %s" % step.name)
+
     for name, box in solids.items():
         if (
             min(box.high[0], LANE[1]) - max(box.low[0], LANE[0]) > EPS
@@ -460,8 +495,7 @@ def check_parts(model, floor, config):
 
     want = measured(boxes)
     for name in solids:
-        # The stairs are counted by their names, and share one label.
-        if not (name in want or name in SHARE_A_LABEL or name.startswith("Stair_")):
+        if not (name in want or name in SHARE_A_LABEL):
             fail("%s is solid, but no label covers it" % name)
     for name in sorted(set(want) | set(labels)):
         if name not in labels:

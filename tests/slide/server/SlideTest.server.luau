@@ -870,19 +870,179 @@ local function overFloor(player: Player, name: string, presses: { number }, from
 	end
 end
 
--- Steps like the gym's and the school's, up and down again, and low steps with seams between.
+-- The step on which the press arrived, and the speed over the ground just before it. A slide begins on that
+-- same step, so the press itself already has the slide's speed.
+local function pressIn(log: { any }): (any, number)
+	for index, entry in log do
+		if entry.shift then
+			return entry, if index > 1 then log[index - 1].speed else entry.speed
+		end
+	end
+	return nil, -1
+end
+
+-- Presses all round the edge between the slope and a flat floor. Just past it the body still has its
+-- speed over the slope, about 19.5, while the floor no longer counts as sloping, so for a moment a
+-- press is refused. A short one is no fault. This measures how long it lasts.
+local function edgePresses(player: Player, name: string, edge: number, presses: { number })
+	local SHORT = 0.2 -- s, twice what is expected
+	local first, last = math.huge, -math.huge
+	local before, after, shown = 0, 0, {}
+	for _, at in presses do
+		local result = run(player, {
+			phases = {
+				phase({ sprint = false, time = 0.3 }),
+				phase({ z = at }),
+				phase({ slide = true, time = 0.3 }),
+			},
+		})
+		local crossedAt: number? = nil
+		local press, speed = pressIn(result.log)
+		for _, entry in result.log do
+			crossedAt = crossedAt or (if entry.position.Z < edge then entry.t else nil)
+		end
+		if not press or not crossedAt then
+			table.insert(shown, "never pressed or never crossed")
+			continue
+		end
+		local since = press.t - crossedAt
+		before += if since < 0 then 1 else 0
+		after += if since > 0 then 1 else 0
+		local taken = slidesIn(result.log) > 0
+		if not taken then
+			first, last = math.min(first, since), math.max(last, since)
+		end
+		table.insert(
+			shown,
+			string.format(
+				"%+.3f s z %.2f at %.1f %s",
+				since,
+				press.position.Z,
+				speed,
+				if taken then "slides" else "REFUSED"
+			)
+		)
+	end
+	local span = if last >= first then last - first + 1 / 60 else 0
+	say(`REPORT presses near {name}, from when it was crossed: {table.concat(shown, " | ")}`)
+	check(
+		`KAN-79 {name} refuses a slide for {SHORT} s at most`,
+		before > 0 and after > 0 and before + after >= #presses - 1 and span <= SHORT,
+		string.format("%.3f s, with %d presses before it and %d after", span, before, after)
+	)
+end
+
+-- A slope like the one over the gym's and the school's steps, up and down again. Then steps, and low
+-- steps with seams between.
 local function stairsAndSeams(player: Player)
-	local built = {}
+	local built: { BasePart } = {}
 	local function block(z0: number, z1: number, height: number)
 		local size = Vector3.new(10, height, z0 - z1)
 		table.insert(built, solid("SlideTestStep", CFrame.new(LANE_X, height / 2, (z0 + z1) / 2), size))
 	end
+	-- A wedge is high at its own +Z, so the way up is turned round.
+	for _, frame in { CFrame.new(LANE_X, 4, 5.8) * CFrame.Angles(0, math.pi, 0), CFrame.new(LANE_X, 4, -31) } do
+		local wedge = Instance.new("WedgePart")
+		wedge.Name = "SlideTestSlope"
+		wedge.Anchored = true
+		wedge.Size = Vector3.new(10, 8, 11.2)
+		wedge.CFrame = frame
+		wedge.Parent = Workspace:FindFirstChild("Map")
+		table.insert(built, wedge)
+	end
+	block(0.2, -25.4, 8)
+	-- 4 and 0 were too slow for a slide on steps that braked, so they are pressed several times. These
+	-- wait for speed. Those further down go by place.
+	overFloor(player, "up and down a slope", { 6, 4, 4, 4, 0, 0, 0, -25 }, 12, -40)
+	-- Pressed by place and not by speed, as waiting for a speed would put the press on a flat part.
+	local under, tried = 0, 0
+	for _, case: { any } in
+		{
+			{ "up", 9, 11.4, 0.2 },
+			{ "up", 7, 11.4, 0.2 },
+			{ "up", 4, 11.4, 0.2 },
+			{ "up", 4, 11.4, 0.2 },
+			{ "up", 4, 11.4, 0.2 },
+			{ "up", 2, 11.4, 0.2 },
+			{ "down", -29, -25.4, -36.6 },
+			{ "down", -31, -25.4, -36.6 },
+			{ "down", -33, -25.4, -36.6 },
+		}
+	do
+		local at, from, to = case[2] :: number, case[3] :: number, case[4] :: number
+		local slid = run(player, {
+			phases = {
+				phase({ sprint = false, time = 0.3 }),
+				phase({ z = at }),
+				phase({ slide = true, ended = true }),
+				phase({ z = -42 }),
+			},
+		})
+		local press, speed = pressIn(slid.log)
+		local first = slideIn(slid.log)
+		local began: any = if first then slid.log[first] else nil
+		local final = slid.log[#slid.log]
+		local function onSlope(entry: any): boolean
+			return entry ~= nil and entry.position.Z < from and entry.position.Z > to
+		end
+		tried += 1
+		under += if press and speed < SLIDE.MinEntrySpeed then 1 else 0
+		check(
+			`KAN-79 a press going {case[1]} the slope at z {at} slides there, and on over it`,
+			onSlope(press) and onSlope(began) and slidesIn(slid.log) == 1 and not slid.timedOut and not final.sliding,
+			string.format(
+				"pressed at z %.2f at %.2f studs/s over the ground, %s, slide from z %.2f, %d slides, timed out %s",
+				if press then press.position.Z else 0,
+				speed,
+				if press then press.state else "never pressed",
+				if began then began.position.Z else 0,
+				slidesIn(slid.log),
+				tostring(slid.timedOut)
+			)
+		)
+	end
+	check(
+		"KAN-79 those presses came too slow over the ground for a flat floor",
+		under >= tried - 2,
+		`{under} of {tried} below {SLIDE.MinEntrySpeed}, or this doesn't test the slope`
+	)
+	local walked = run(player, {
+		phases = {
+			phase({ sprint = false, z = 7 }),
+			phase({ sprint = false, slide = true, time = 0.4 }),
+		},
+	})
+	local pressed, atZ = false, 0
+	for _, entry in walked.log do
+		if entry.shift and not pressed then
+			pressed, atZ = true, entry.position.Z
+		end
+	end
+	check(
+		"KAN-79 a walker can't slide on the slope",
+		pressed and atZ < 11.4 and atZ > 0.2 and slidesIn(walked.log) == 0,
+		string.format("pressed at z %.2f, %d slides", atZ, slidesIn(walked.log))
+	)
+	edgePresses(player, "the top edge going up", 0.2, { 2.2, 1.8, 1.4, 1, 0.6, 0.2, -0.2, -0.6, -1, -1.6 })
+	edgePresses(
+		player,
+		"the foot going down",
+		-36.6,
+		{ -34.6, -35, -35.4, -35.8, -36.2, -36.6, -37, -37.4, -37.8, -38.4 }
+	)
+	for _, part in built do
+		part:Destroy()
+	end
+	table.clear(built)
+
+	-- Steps that collide, which neither stairs have any more. They brake a runner, so only the presses
+	-- where the speed is back are tried.
 	for index = 1, 8 do
 		block(10 - 1.4 * (index - 1), 10 - 1.4 * index, index)
 		block(-24 - 1.4 * (index - 1), -24 - 1.4 * index, 9 - index)
 	end
 	block(-1.2, -24, 8)
-	overFloor(player, "up and down stairs", { 6, 4, 0, -25, -28, -31 }, 10, -36)
+	overFloor(player, "up and down stairs", { 6, -25, -28, -31 }, 10, -36)
 	for _, part in built do
 		part:Destroy()
 	end

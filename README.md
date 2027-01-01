@@ -160,6 +160,9 @@ each sprint: how long to top speed and how far in the first 1.5 s.
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
 
+The steps of its stairs, and of the school's, are only seen. Players walk on an invisible slope along
+their front edges, because every step brakes someone who sprints.
+
 ## School style kit
 
 The look and lamp sound of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
@@ -216,6 +219,11 @@ This checks the clips (feet that stay put, nothing under the floor, no snapping 
 fits the gaps) and then writes `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
 fails, and nothing has to be uploaded. In `build/body`, `--video` films a chase, `--chaser` her walk,
 grab and throw, and `--quiet` her own model in her walk and quiet walk, noticing a noise and spotting a Student.
+
+The Chaser's arms are far longer than a Student's, so her walk takes them from a clip of its own, `Prowl`, for
+everyone but herself: on her own screen her hands would be out of sight. The checks also fail if an arm goes into
+her dress or a hand crosses over while she stands, walks, sneaks, spots a Student or notices a noise. A grab and a
+throw aren't checked for that.
 
 `tools/body/figure.py` poses her model as `PrincipalFigure` and `ChaserLook` do in the game, to check and film
 the quiet walk. Change them together.
@@ -355,6 +363,20 @@ distances, and compares that with the prompt Roblox really drew, in `PlayerGui.P
 
 Whether the number is easy to read while running, and how the labels and symbols look, is for people to
 judge.
+
+## Noise test
+
+It makes each kind of noise in a real round and checks that it counts once, where the Student is, and not
+too soon after another. It also checks who hears it, that a leaver's noise goes on, and that no remote
+makes one, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients. Whether the sounds
+fit, and how loud they should be, is for people to judge.
+
+```
+.tools/rojo build noise.project.json --output build/noise.rbxl
+```
+
+In Studio only, set the `NoiseDebug` attribute on Workspace to `true` to draw where each noise was, its
+kind and how far it carries, for 4 seconds. Every player sees it, so clear it again afterwards.
 
 ## Vision test
 

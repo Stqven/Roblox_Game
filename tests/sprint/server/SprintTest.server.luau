@@ -285,11 +285,13 @@ local function criteria(player: Player)
 	)
 end
 
--- How much speed one runner alone loses on the gym's stairs, up and down. They rise 1 stud every 1.4,
--- as the school's do, from z -127.2 to -116, and a ramp goes on to -100. This only reports.
+-- The speed of one runner alone on the gym's stairs, up and down. A slope over their steps rises 1 stud
+-- every 1.4, as the school's does, from z -128.6 to a landing at -117.4, and a ramp goes on from -116
+-- to -100. Roblox applies a walking speed along the slope, so 24 becomes about 19.5 over the ground.
 local function stairs(player: Player)
 	become(player, "Student", "Alive")
-	local RISE, FOOT, STEPS = 1.4, -127.2, 8
+	local RISE, FOOT, STEPS = 1.4, -127.2, 8 -- of the steps that are seen
+	local LEAST = 19 -- studs/s over the ground
 	for _, way in { { "up", 180, -165 }, { "down", 0, -65 } } do
 		local name, yaw, from = way[1] :: string, way[2] :: number, way[3] :: number
 		for attempt = 1, 3 do
@@ -323,6 +325,18 @@ local function stairs(player: Player)
 				crossed and before > 23.5,
 				string.format("%.1f before", before)
 			)
+			if least and name == "up" then
+				check(
+					`KAN-79 the stairs don't brake a sprint up them, run {attempt}`,
+					least.speed >= LEAST,
+					string.format(
+						"least %.1f over the ground at z %.1f, at least %d",
+						least.speed,
+						least.position.Z,
+						LEAST
+					)
+				)
+			end
 			if least then
 				say(
 					string.format(

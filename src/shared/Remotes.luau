@@ -56,6 +56,9 @@ Remotes.list = table.freeze({
 			needsRound = true,
 		},
 	},
+	-- A noise's kind and place, for its sound. Only players in range are told, and the
+	-- Chaser only of a place near it.
+	NoiseMade = { unreliable = false },
 }) :: { [string]: Definition }
 
 -- Yields until the server has created the remote.
