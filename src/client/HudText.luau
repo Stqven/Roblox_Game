@@ -22,6 +22,10 @@ return table.freeze({
 	StudentsLeft = "Students left: {count}",
 	Tasks = "Tasks: {done} / {total}",
 
+	-- On the minimap, where the Chaser was last seen and how long ago.
+	MapLastSeen = "?",
+	MapSeconds = "{count} s",
+
 	-- Over the bar that shows how long until the Chaser can grab again.
 	Grab = "Grab",
 

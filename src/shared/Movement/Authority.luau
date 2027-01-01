@@ -22,14 +22,8 @@ function Authority.simulatedPlayers(): { Player }
 	return { Players.LocalPlayer }
 end
 
--- The direction the player's view faces around the vertical axis, in radians, or nil if unknown.
--- It comes from the client, so it may be nil or not finite.
-function Authority.viewYaw(player: Player): number?
-	local camera = player:GetCameraState() :: any
-	local frame = camera and camera.CFrame
-	if typeof(frame) ~= "CFrame" then
-		return nil
-	end
+-- The direction a view faces around the vertical axis, in radians. 0 is -Z, turning to -X.
+function Authority.yawOf(frame: CFrame): number
 	-- From the look vector, which the lean of a wall run doesn't roll. Looking almost straight up or
 	-- down it says nothing, and the right vector stays level then.
 	local look = frame.LookVector
@@ -38,6 +32,17 @@ function Authority.viewYaw(player: Player): number?
 	end
 	local right = frame.RightVector
 	return math.atan2(-right.Z, right.X)
+end
+
+-- The direction the player's view faces around the vertical axis, in radians, or nil if unknown.
+-- It comes from the client, so it may be nil or not finite.
+function Authority.viewYaw(player: Player): number?
+	local camera = player:GetCameraState() :: any
+	local frame = camera and camera.CFrame
+	if typeof(frame) ~= "CFrame" then
+		return nil
+	end
+	return Authority.yawOf(frame)
 end
 
 -- How far the player's view looks up, in radians, less than 0 looking down, or nil if unknown. From

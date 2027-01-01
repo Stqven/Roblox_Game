@@ -9,13 +9,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Sight = require(script.Parent.Parent.Sight)
 local VisionRules = require(script.Parent.Parent.VisionRules)
 local PlayerState = require(script.Parent.PlayerState)
 local RoundState = require(script.Parent.RoundState)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Vision = require(ReplicatedStorage.Shared.Vision)
-local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 
 local VisionService = {}
 
@@ -25,7 +25,7 @@ local SLACK = 1e-6
 type Callback = (chaser: Player, student: Player) -> ()
 
 -- Who is looking. Sight built up or held by one of these never passes to another.
-type Watch = { roundId: number, chaser: Player, character: Model, root: BasePart, humanoid: Humanoid }
+export type Watch = { roundId: number, chaser: Player, character: Model, root: BasePart, humanoid: Humanoid }
 
 type Record = {
 	character: Model,
@@ -74,27 +74,20 @@ function VisionService.isClear(from: Vector3, to: Vector3): boolean
 	return Workspace:Raycast(from, to - from, params) == nil
 end
 
-local function living(player: Player): (Model?, BasePart?, Humanoid?)
-	local character = player.Character
-	if not character or not character:IsDescendantOf(Workspace) then
-		return nil, nil, nil
-	end
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
-		return nil, nil, nil
-	end
-	return character, root, humanoid
-end
-
-local function present(player: Player): boolean
+-- Whether a player is here and not on the way out.
+function VisionService.present(player: Player): boolean
 	return player.Parent == Players and not leaving[player]
 end
 
-local function findChaser(): Watch?
+-- The Chaser as a looker or a thing to see, or nil without one who is Alive with a living body.
+function VisionService.findChaser(): Watch?
 	for _, player in Players:GetPlayers() do
-		if present(player) and PlayerState.getRole(player) == "Chaser" and PlayerState.getStatus(player) == "Alive" then
-			local character, root, humanoid = living(player)
+		if
+			VisionService.present(player)
+			and PlayerState.getRole(player) == "Chaser"
+			and PlayerState.getStatus(player) == "Alive"
+		then
+			local character, root, humanoid = Sight.living(player)
 			if character and root and humanoid then
 				return {
 					roundId = RoundState.getId(),
@@ -134,7 +127,7 @@ end
 -- Who is looking now, after ending what an earlier Chaser or round had seen.
 local function sync(): Watch?
 	local playing = RoundState.getState() == "Playing"
-	local now = if playing then findChaser() else nil
+	local now = if playing then VisionService.findChaser() else nil
 	local before = watching
 	watching = now
 	if
@@ -151,47 +144,24 @@ local function sync(): Watch?
 	return now
 end
 
-local function eyeOf(watch: Watch): Vector3
-	local root = watch.root
-	local floor = LowBody.floorHeight(watch.humanoid, root)
-	return Vector3.new(root.Position.X, floor + LowBody.eyeHeight(watch.character), root.Position.Z)
-end
-
-local function positionOf(character: Model, name: string): Vector3?
-	local part = character:FindFirstChild(name)
-	return if part and part:IsA("BasePart") then part.Position else nil
-end
-
 local function sees(watch: Watch, student: Player, record: Record, now: number): boolean
 	if
-		not present(student)
+		not VisionService.present(student)
 		or PlayerState.getRole(student) ~= "Student"
 		or PlayerState.getStatus(student) ~= "Alive"
 		or now < record.since + GameConfig.Vision.SpawnProtection - SLACK
 	then
 		return false
 	end
-	local character, root, humanoid = living(student)
+	local character, root, humanoid = Sight.living(student)
 	if not character or not root or not humanoid or character ~= record.character then
 		return false
-	end
-	local position = root.Position
-	local target = {
-		root = position,
-		head = positionOf(character, "Head") or position,
-		chest = positionOf(character, "UpperTorso") or positionOf(character, "Torso") or position,
-	}
-	-- A body lying low is looked for close to the floor, whatever its animation does.
-	if LowBody.isLow(character) then
-		local height = LowBody.floorHeight(humanoid, root) + GameConfig.View.SlideEyeHeight
-		target.head = Vector3.new(position.X, height, position.Z)
-		target.chest = target.head
 	end
 	return VisionRules.canSee(
 		watch.root.Position,
 		watch.root.CFrame.LookVector,
-		eyeOf(watch),
-		target,
+		Sight.eye(watch.character, watch.humanoid, watch.root),
+		Sight.target(character, humanoid, root),
 		Vision.shape(PlayerState.getVision(watch.chaser)),
 		VisionService.isClear
 	)
@@ -236,16 +206,16 @@ end
 -- Keeps one record for each character in play, so that its spawn protection is counted once.
 local function updateRecords(now: number)
 	for student, record in records do
-		if not present(student) then
+		if not VisionService.present(student) then
 			lose(student, record)
 			records[student] = nil
 		end
 	end
 	for _, player in Players:GetPlayers() do
-		if not present(player) then
+		if not VisionService.present(player) then
 			continue
 		end
-		local character = living(player)
+		local character = Sight.living(player)
 		local record = records[player]
 		if character and (not record or record.character ~= character) then
 			if record then
@@ -339,7 +309,7 @@ end
 
 -- Only the Student is told, so that no one learns who else is seen.
 local function tell(student: Player, spotted: boolean)
-	if present(student) then
+	if VisionService.present(student) then
 		(Remotes.get("Spotted") :: RemoteEvent):FireClient(student, spotted)
 	end
 end

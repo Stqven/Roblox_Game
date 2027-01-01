@@ -32,6 +32,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `spectate-stream.project.json` | The same test place with only 128 studs of the school loaded round each player. It checks only that a far part of the school loads for a watcher. Needs 4 players. Never published |
 | `items.project.json` | The lost item test place, with `tests/items`, on the school map: run it as a multiplayer test with 3 players. It kicks a player. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
+| `sighting.project.json` | The minimap test place, with `tests/sighting`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
@@ -396,6 +397,24 @@ To record lag cases, set the inbound and outbound minimum delay in Studio's `Net
 75 ms each, play, and note each time a Student felt hidden but was seen. Set them back to 0
 afterwards.
 
+## Minimap
+
+Students have a small map of the school with north up and their own arrow. While any Student has the
+Chaser in front of them, in sight and within 100 studs for 0.2 seconds, every Student's map shows her.
+After that it shows a `?` where she was last seen, with the seconds since. The server decides this, and
+sends no place for her while no Student sees her. Caught Students keep the map without an arrow.
+
+The test moves the players and turns their cameras itself, and prints `PASS`, `FAIL` and `SKIPPED`
+lines in the server's output, with what each client drew and was sent. Use a multiplayer test with 3
+players. It takes a few minutes. The 0.5 second check is skipped unless the inbound and outbound
+minimum delay in Studio's `NetworkSettings` are set to 75 ms each: run it again with them set, and set
+them back to 0 afterwards. Whether the map reads well on a phone and the icons are clear is for people
+to judge.
+
+```
+.tools/rojo build sighting.project.json --output build/sighting.rbxl
+```
+
 ## Chase test
 
 A spotted Student gives the Chaser `Full` vision and lets her run, until 3 seconds after she loses the last
@@ -440,7 +459,8 @@ line, which is not a pass, if Studio won't add one. It takes several minutes.
 
 ## Changing the map
 
-The files in `map` and the picture in `docs/maps/school.svg` are generated. Don't edit them.
+The files in `map`, the picture in `docs/maps/school.svg` and the minimap's copy in
+`src/client/SchoolMap.luau` are generated. Don't edit them.
 
 1. Edit the layout at the top of `tools/map/build_map.py`.
 2. Run `python3 tools/map/build_map.py`. It checks the generated parts and writes nothing if a check fails.
