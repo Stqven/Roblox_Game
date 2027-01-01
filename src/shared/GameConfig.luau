@@ -172,6 +172,12 @@ return table.freeze({
 		DarkTime = 0.5, -- s
 	}),
 
+	Spectate = table.freeze({
+		SmoothTime = 0.15, -- s the watched view takes to follow
+		RoomCameraHeight = 8, -- studs above the floor, TEMPORARY
+		RoomCameraStay = 2, -- s, the least between two cuts, TEMPORARY
+	}),
+
 	Noise = table.freeze({
 		MistakeRadius = 70, -- studs
 		CrashRadius = 50, -- studs

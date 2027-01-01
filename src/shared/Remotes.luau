@@ -46,6 +46,16 @@ Remotes.list = table.freeze({
 	ThrowStarted = { unreliable = false },
 	-- Whether the Chaser sees the Student it is sent to. No one else is told.
 	Spotted = { unreliable = false },
+	-- The UserId of the Student a caught player asks to watch. SpectateService checks who that is.
+	Spectate = {
+		unreliable = false,
+		fromClient = {
+			args = { "number" },
+			roles = { "Student" },
+			statuses = { "Spectating" },
+			needsRound = true,
+		},
+	},
 	-- A noise's kind and place, for its sound. Only players in range are told, and the
 	-- Chaser only of a place near it.
 	NoiseMade = { unreliable = false },

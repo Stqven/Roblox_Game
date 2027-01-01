@@ -29,6 +29,14 @@ return table.freeze({
 	HoldKeys = "Right click: throw    G: let go    {time}",
 	HoldOther = "Throw or let go    {time}",
 
+	-- Under the view of a caught player. A key may follow the last four, in brackets.
+	Watching = "Watching {name}",
+	NoOneToWatch = "No one left to watch",
+	WatchPrevious = "Previous",
+	WatchNext = "Next",
+	WatchRoom = "Room camera",
+	WatchEyes = "Their eyes",
+
 	-- The card shown when a round gives a player a role.
 	RoleCardTitle = table.freeze({
 		Chaser = "You are the Chaser",
