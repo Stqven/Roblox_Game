@@ -12,7 +12,8 @@
 -- CrashState adds crashes. A Student who is down can only look round.
 -- WallRunState adds the wall run, and while it lasts, the way walked follows the wall.
 -- Stamina adds its own attributes, and a tired character can't run.
--- SpottedChase is the one attribute here that the step only reads. ChaseService sets it on the server.
+-- The step only reads SpottedChase and the root's NoiseUntil. ChaseService and HearingService set them on
+-- the server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -218,13 +219,14 @@ local function step(player: Player, delta: number)
 	local rooted = now < ((player:GetAttribute("RootedUntil") or 0) :: any)
 	-- Nobody runs with a Student in their hands.
 	local old = read(character, inputs)
+	local chasing = character:GetAttribute("SpottedChase") == true
 	local running = allowed
 		and not Actions.staysQuiet(old, inputs)
 		and not holding
 		and not rooted
 		and not tired
 		and not inputs.Blocked
-		and Speed.isRunning(role, character:GetAttribute("SpottedChase") == true, inputs.Sprint == true, move, look)
+		and Speed.isRunning(role, chasing, inputs.Sprint == true, move, look)
 
 	local state = Actions.decode(old, inputs, {
 		role = role,
@@ -299,6 +301,24 @@ local function step(player: Player, delta: number)
 		move = move,
 		look = look,
 	})
+	-- After the sprint, so that a noise changes neither its build-up nor the stamina. She may still be
+	-- slowing down from a run that was faster.
+	if
+		Speed.isDrawnByNoise({
+			role = role,
+			allowed = allowed,
+			chasing = chasing,
+			holding = holding,
+			quiet = Actions.has(state.held, "Quiet"),
+			sliding = sliding,
+			low = low,
+			wallRunning = wallRunning,
+			noiseUntil = (root:GetAttribute("NoiseUntil") or 0) :: any,
+			now = now,
+		})
+	then
+		speed = math.max(speed, GameConfig.Chaser.NoiseSpeed)
+	end
 	-- Outside a round walking stays on, but jumping doesn't.
 	humanoid.WalkSpeed = if held or rooted or down then 0 elseif sliding then slideSpeed else speed
 	Stamina.step(character, role, spending, now, Authority.STEP)

@@ -11,7 +11,7 @@
 -- Watching, also on a Spectating player's Player, is the UserId of the Student they watch, or nil.
 -- SpectateService sets it.
 -- VisionState, also on Player, is how much that player sees as the Chaser: Tunnel until something
--- sets it otherwise. ChaseService sets it, and VisionService checks sight with it.
+-- sets it otherwise. ChaseService and HearingService set it, and VisionService checks sight with it.
 -- Attributes used by predicted movement live on the character and are written only by the movement
 -- simulation. Never mix them with these.
 local Players = game:GetService("Players")

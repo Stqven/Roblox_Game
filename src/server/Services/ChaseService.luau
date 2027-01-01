@@ -1,12 +1,14 @@
 -- Turns a sighting into a chase. While the Chaser sees a spotted Student, and for Chaser.ChaseMemory
--- after losing the last one, she has Full vision and may run.
+-- after losing the last one, she has Full vision and may run. If a noise still has its effect after that,
+-- she goes back to Noise vision, and otherwise to Tunnel.
 --
 -- SpottedChase, on her character, is true during a chase. The movement step reads it, and nothing
--- else lets her run, so it must stay true only for a sighting: a boost from noise needs its own.
+-- else lets her run, so it must stay true only for a sighting: a noise has its own, in HearingService.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local HearingService = require(script.Parent.HearingService)
 local PlayerState = require(script.Parent.PlayerState)
 local RoundState = require(script.Parent.RoundState)
 local VisionService = require(script.Parent.VisionService)
@@ -28,7 +30,7 @@ type Chase = {
 
 local current: Chase? = nil
 
-local function setVision(chaser: Player, state: "Tunnel" | "Full")
+local function setVision(chaser: Player, state: "Tunnel" | "Noise" | "Full")
 	if not VisionService.isForced(chaser) then
 		PlayerState.setVision(chaser, state)
 	end
@@ -37,7 +39,7 @@ end
 local function stop(chase: Chase)
 	current = nil
 	chase.character:SetAttribute("SpottedChase", false)
-	setVision(chase.chaser, "Tunnel")
+	setVision(chase.chaser, if HearingService.isActive(chase.chaser) then "Noise" else "Tunnel")
 end
 
 -- Whether she is still the same living Chaser, in the same body and round.

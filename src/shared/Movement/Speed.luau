@@ -43,6 +43,29 @@ function Speed.current(role: PlayerTypes.Role, gain: number, quiet: boolean): nu
 	return walk + gain * (top - walk)
 end
 
+export type NoiseSituation = {
+	role: PlayerTypes.Role,
+	allowed: boolean,
+	chasing: boolean,
+	holding: boolean,
+	quiet: boolean,
+	sliding: boolean,
+	low: boolean,
+	wallRunning: boolean,
+	noiseUntil: number,
+	now: number,
+}
+
+-- Whether a noise speeds the Chaser up. Everything with a speed of its own goes first, and so does a quiet
+-- walk: TEMPORARY, she speeds up only after letting go of Shift.
+function Speed.isDrawnByNoise(situation: NoiseSituation): boolean
+	return situation.role == "Chaser"
+		and situation.now < situation.noiseUntil
+		and situation.allowed
+		and not (situation.chasing or situation.holding or situation.quiet)
+		and not (situation.sliding or situation.low or situation.wallRunning)
+end
+
 -- The gain at which a role walks this fast.
 function Speed.gainFor(role: PlayerTypes.Role, speed: number): number
 	local walk, top = range(role)

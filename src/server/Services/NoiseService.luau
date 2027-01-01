@@ -70,7 +70,7 @@ end
 
 -- Players in the round, the Chaser too, who are close enough. Someone who is down hears no falls: their
 -- own is felt, and CrashEffects tells them if it was another Student.
-local function hears(player: Player, noise: Made): boolean
+function NoiseService.hears(player: Player, noise: Made): boolean
 	local status = PlayerState.getStatus(player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -117,7 +117,7 @@ function NoiseService:Emit(kind: Kind, position: Vector3, player: Player): boole
 		end
 		local sender = remote
 		for _, other in Players:GetPlayers() do
-			if sender and hears(other, noise) then
+			if sender and NoiseService.hears(other, noise) then
 				local isStudent = PlayerState.getRole(other) == "Student"
 				sender:FireClient(other, kind, if isStudent then position else noise.chaserPlace)
 			end
