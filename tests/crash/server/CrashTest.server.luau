@@ -1748,7 +1748,7 @@ local function attributeRoom(...: Player)
 		onCharacter[`WallUsed{index}`] = Vector3.zero
 	end
 	local onRoot: { [string]: any } = { KnockedBy = "Student" }
-	numbers("KnockedUntil CrashFreeSince GrabReadyTime", onRoot)
+	numbers("KnockedUntil CrashFreeSince GrabReadyTime NoiseUntil", onRoot)
 
 	for _, player in { ... } do
 		waitForBody(player)

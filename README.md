@@ -33,6 +33,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `items.project.json` | The lost item test place, with `tests/items`, on the school map: run it as a multiplayer test with 3 players. It kicks a player. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
+| `hear.project.json` | The test place for what a noise does to the Chaser, with `tests/hear`, on the school map: run it as a multiplayer test with 2 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
 | `tasks.project.json` | The shared task test place, with `tests/tasks`: run it as a multiplayer test with 3 players, and again with 6. Never published |
@@ -404,6 +405,18 @@ itself, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 player
 
 ```
 .tools/rojo build chase.project.json --output build/chase.rbxl
+```
+
+## Hear test
+
+A noise in range gives the Chaser `Noise` vision and a faster walk for 4 seconds, and marks a place near it
+on her screen: a chalk ring there, or an arrow at the side to turn to, double if it is behind her. A chase
+comes first. The test makes the noises and presses her keys itself, and prints `PASS` and `FAIL` lines. Use
+a multiplayer test with 2 players. It takes about 4 minutes. Whether people turn the right way, and how the
+mark looks, is for people to judge.
+
+```
+.tools/rojo build hear.project.json --output build/hear.rbxl
 ```
 
 ## Mask test
