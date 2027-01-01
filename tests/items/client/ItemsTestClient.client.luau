@@ -1,6 +1,7 @@
 -- Test only, built by items.project.json and never published. Presses prompts through the engine and
 -- reports which prompts, labels and carried item this screen shows.
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +9,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
+local Knockdown = require(ReplicatedStorage:WaitForChild("Shared").Movement.Knockdown) :: any
 local Remotes = require(ReplicatedStorage:WaitForChild("Shared").Remotes)
 
 local player = Players.LocalPlayer
@@ -29,6 +31,9 @@ end)
 
 -- While set, the view is kept on this point, as prompts are only shown on screen.
 local aim: Vector3? = nil
+-- Pixels. Roblox's own prompt is 72 high, and 162 wide with "Put away", as measured.
+local PROMPT_SIZE = Vector2.new(170, 72)
+local NUMBER_HALF = Vector2.new(1.27, 0.32) -- studs, half the writing on a plate, as measured
 -- After ViewController has put the eyes in place, as up close that changes the direction.
 RunService:BindToRenderStep("ItemsTest", Enum.RenderPriority.Camera.Value + 3, function()
 	local camera = Workspace.CurrentCamera
@@ -37,6 +42,8 @@ RunService:BindToRenderStep("ItemsTest", Enum.RenderPriority.Camera.Value + 3, f
 	end
 end)
 
+-- While set, this is a changed client that keeps its prompts on while it is down.
+local cheating = false
 local shownNow: { [ProximityPrompt]: boolean } = {}
 ProximityPromptService.PromptShown:Connect(function(prompt)
 	shownNow[prompt] = true
@@ -62,6 +69,95 @@ local function promptOf(part: Instance, taskId: number): ProximityPrompt?
 		end
 	end
 	return nil
+end
+
+-- Where a locker's prompt should be on this screen, and whether all of it is on the screen and off the
+-- number behind it. Worked out from the prompt's point: realPicture compares it with Roblox's own.
+local function pictureOf(prompt: ProximityPrompt): any
+	local camera = Workspace.CurrentCamera :: Camera
+	local screen = camera.ViewportSize
+	local part = prompt.Parent :: BasePart
+	local at, ahead = camera:WorldToViewportPoint(part.Position)
+	local middle = Vector2.new(at.X + prompt.UIOffset.X, at.Y - prompt.UIOffset.Y)
+	local low, high = middle - PROMPT_SIZE / 2, middle + PROMPT_SIZE / 2
+	local covered = 0
+	for _, plate: any in CollectionService:GetTagged("LockerPlate") do
+		if (plate.Position - part.Position).Magnitude > 1 then
+			continue
+		end
+		local along = if plate.Size.X > plate.Size.Z then Vector3.xAxis else Vector3.zAxis
+		for x = -1, 1, 0.05 do
+			for y = -1, 1, 0.25 do
+				local point = plate.Position + along * x * NUMBER_HALF.X + Vector3.yAxis * y * NUMBER_HALF.Y
+				local seen = camera:WorldToViewportPoint(point)
+				local inside = seen.X > low.X and seen.X < high.X and seen.Y > low.Y and seen.Y < high.Y
+				covered += if seen.Z > 0 and inside then 1 else 0
+			end
+		end
+	end
+	return {
+		whole = ahead and low.X >= 0 and low.Y >= 0 and high.X <= screen.X and high.Y <= screen.Y,
+		covered = covered,
+		moved = prompt.UIOffset.Y < 0,
+		middle = middle,
+		low = low,
+		detail = string.format(
+			"picture y %.0f to %.0f of %.0f, over %d points of the number",
+			low.Y,
+			high.Y,
+			screen.Y,
+			covered
+		),
+	}
+end
+
+-- The picture that Roblox made for a prompt on this screen, against what PromptPlace and pictureOf expect.
+-- Roblox's own script puts it in PlayerGui.ProximityPrompts.
+local function realPicture(prompt: ProximityPrompt): any
+	-- It is laid out again two frames after it appears, and an old one fades for 0.2 s.
+	task.wait(0.5)
+	local made = player:WaitForChild("PlayerGui"):FindFirstChild("ProximityPrompts")
+	local found: { BillboardGui } = {}
+	for _, gui in if made then made:GetChildren() else {} do
+		if gui:IsA("BillboardGui") and gui.Name == "Prompt" and gui.Adornee == prompt.Parent then
+			table.insert(found, gui)
+		end
+	end
+	local gui = found[1]
+	if #found ~= 1 then
+		return { ok = false, placed = false, readable = false, detail = `{#found} pictures of the prompt` }
+	end
+	local size, offset = gui.Size, gui.SizeOffset
+	local wanted = prompt.UIOffset.Y / PROMPT_SIZE.Y
+	local expected = pictureOf(prompt)
+	local at, drawn = gui.AbsolutePosition, gui.AbsoluteSize
+	-- Where it really is. Its numbers may start at the top of the screen or below Roblox's top bar.
+	local inset = GuiService:GetGuiInset()
+	local apart = Vector2.new(at.X + drawn.X / 2 - expected.middle.X, at.Y - expected.low.Y)
+	local down = math.min(math.abs(apart.Y), math.abs(apart.Y + inset.Y))
+	return {
+		ok = size.Y.Offset == PROMPT_SIZE.Y
+			and size.Y.Scale == 0
+			and size.X.Offset > PROMPT_SIZE.Y
+			and size.X.Offset <= PROMPT_SIZE.X
+			and offset.X == 0
+			and wanted < 0
+			and math.abs(offset.Y - wanted) < 0.001,
+		readable = at ~= Vector2.zero,
+		placed = math.abs(apart.X) <= 4 and down <= 4,
+		detail = string.format(
+			"%.0f x %.0f pixels, SizeOffset.Y %.3f for %.3f, drawn from %.0f, %.0f, expected %.0f, %.0f, top bar %.0f",
+			size.X.Offset,
+			size.Y.Offset,
+			offset.Y,
+			wanted,
+			at.X,
+			at.Y,
+			expected.middle.X - drawn.X / 2,
+			expected.low.Y,
+			inset.Y
+		),
+	}
 end
 
 -- Makes this screen treat another Student's prompt as its own, as a changed client could, and hides its
@@ -123,9 +219,14 @@ local function press(value: any): any
 	if not found then
 		aim = nil
 		InputController.setForced(false)
-		return { found = false, shown = false, pressed = false, detail = "found false" }
+		return { found = false, shown = false, pressed = false, hold = "no prompt", detail = "found false" }
 	end
 	local restore = if force then steal(found) else nil
+	-- From the floor a table can hide the prompt, and a changed client wouldn't care.
+	local needsSight = found.RequiresLineOfSight
+	if cheating then
+		found.RequiresLineOfSight = false
+	end
 	-- As a player would, only once it is on the screen.
 	local shownBy = os.clock() + 8
 	while not shownNow[found] and os.clock() < shownBy do
@@ -136,18 +237,26 @@ local function press(value: any): any
 	local eye = (Workspace.CurrentCamera :: Camera).CFrame
 	local away = (eye.Position - part.Position).Magnitude
 	local at, onScreen = (Workspace.CurrentCamera :: Camera):WorldToViewportPoint(part.Position)
+	local real = if shown and part:HasTag("Locker") then realPicture(found) else nil
+	local picture = pictureOf(found)
 	local pressed = false
 	local connection = found.Triggered:Connect(function()
 		pressed = true
 	end)
+	-- Why a press may not fire: the engine ends a hold when its prompt goes away, even for a frame.
+	local goneFrames, offFrames, frames = 0, 0, 0
 	found:InputHoldBegin()
 	local untilTime = os.clock() + found.HoldDuration + 2
 	while not pressed and os.clock() < untilTime do
 		RunService.Heartbeat:Wait()
+		frames += 1
+		goneFrames += if shownNow[found] then 0 else 1
+		offFrames += if ProximityPromptService.Enabled and found.Enabled then 0 else 1
 	end
 	found:InputHoldEnd()
 	task.wait(0.3)
 	connection:Disconnect()
+	found.RequiresLineOfSight = needsSight
 	if restore then
 		restore()
 	end
@@ -157,6 +266,9 @@ local function press(value: any): any
 		found = true,
 		shown = shown,
 		pressed = pressed,
+		hold = `of {frames} frames gone in {goneFrames} and off in {offFrames}`,
+		picture = picture,
+		real = real,
 		detail = string.format(
 			"found true, enabled %s, shown %s, pressed %s, %.1f studs away, %.2f down the screen, on it %s, in the way: %s",
 			tostring(enabled),
@@ -322,6 +434,36 @@ local function watchHeld(seconds: number): any
 	return { all = all, frames = frames, missing = missing, moved = moved }
 end
 
+-- How long a fall in the next seconds keeps the prompts off, and the longest that they were not as they
+-- should be: off while down, and on otherwise.
+local function watchFall(seconds: number): { off: number, late: number }
+	InputController.setForced(true)
+	local result = { off = 0, late = 0 }
+	local wrongSince: number? = nil
+	local last = os.clock()
+	local untilTime = last + seconds
+	while os.clock() < untilTime do
+		RunService.Heartbeat:Wait()
+		local now = os.clock()
+		local on = ProximityPromptService.Enabled
+		if not on then
+			result.off += now - last
+		end
+		last = now
+		if on == not Knockdown.isDown(player.Character :: Model) then
+			wrongSince = nil
+		else
+			local since = wrongSince or now
+			wrongSince = since
+			result.late = math.max(result.late, now - since)
+		end
+	end
+	InputController.setForced(false)
+	return result
+end
+
+local isDown = Knockdown.isDown
+
 local function answer(question: string, value: any): any
 	if question == "frames" then
 		for _ = 1, 5 do
@@ -346,8 +488,28 @@ local function answer(question: string, value: any): any
 			here += if part:IsDescendantOf(Workspace) then 1 else 0
 		end
 		return { on = lockerPrompts(), here = here }
+	elseif question == "fall" then
+		return watchFall(value)
+	elseif question == "deny" then
+		cheating = value == true
+		-- As a changed client could: its prompts stay on while it is down. Only the prompts are told so. Told to
+		-- the movement step too, it would mispredict the body on every step while the prompt is held.
+		Knockdown.isDown = if value
+			then function(character)
+				local caller = debug.info(2, "s") :: string
+				return string.find(caller, "TaskController", 1, true) == nil and isDown(character)
+			end
+			else isDown
 	elseif question == "look" then
 		return look(value)
+	elseif question == "picture" then
+		local shown = look(value)
+		local prompt = promptOf(value[1], value[2])
+		local real = if shown and prompt then realPicture(prompt) else nil
+		local picture = if prompt then pictureOf(prompt) else nil
+		aim = nil
+		InputController.setForced(false)
+		return { shown = shown, picture = picture, real = real }
 	elseif question == "item" then
 		return itemPrompts(value)
 	elseif question == "clipping" then

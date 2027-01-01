@@ -72,10 +72,13 @@ local expected: { [string]: { [string]: string } } = {
 	},
 	Fall = {
 		CrashSpeed = "number",
+		StudentCrashSpeed = "number",
 		CrashAngle = "number",
 		KnockdownTime = "number",
 		PairCooldown = "number",
 		HardDropHeight = "number",
+		SpawnProtection = "number",
+		ViewTime = "number",
 	},
 	Body = {
 		Diameter = "number",
@@ -140,6 +143,11 @@ local expected: { [string]: { [string]: string } } = {
 		FaceFullTime = "number",
 		SoundRadius = "number",
 		DarkTime = "number",
+	},
+	Spectate = {
+		SmoothTime = "number",
+		RoomCameraHeight = "number",
+		RoomCameraStay = "number",
 	},
 	Noise = {
 		MistakeRadius = "number",

@@ -1,0 +1,93 @@
+{
+  "name": "Roblox_Game_SpectateTest",
+  "tree": {
+    "$className": "DataModel",
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "DefaultListenerLocation": "Camera"
+      }
+    },
+    "Workspace": {
+      "$attributes": {
+        "LostItems": false,
+        "RoundSpeed": 60,
+        "RoundMinPlayers": 1,
+        "RoundAutoRoles": false
+      },
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1024,
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "AuthorityMode": "Server",
+        "NextGenerationReplication": "Enabled",
+        "PlayerScriptsUseInputActionSystem": "Enabled",
+        "UseFixedSimulation": "Enabled",
+        "SignalBehavior": "Deferred"
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Color": [0.388, 0.373, 0.384],
+          "CFrame": [102, -8, 102, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Size": [512, 16, 512]
+        }
+      },
+      "Map": {
+        "$path": "map"
+      }
+    },
+    "ReplicatedStorage": {
+      "HoldBot": {
+        "$path": "tests/hold/shared/HoldBot.luau"
+      },
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "SpectateSeen": {
+        "$path": "tests/spectate/shared/Seen.luau"
+      },
+      "SprintBot": {
+        "$path": "tests/sprint/shared/SprintBot.luau"
+      },
+      "WallBot": {
+        "$path": "tests/wall/shared/WallBot.luau"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "SpectateTest": {
+        "$path": "tests/spectate/server",
+        "DummyTask": {
+          "$path": "tests/tasks/server/DummyTask.luau"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson",
+        "CameraMaxZoomDistance": 0.5,
+        "EnableMouseLockOption": false,
+        "CharacterUseJumpPower": false
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        },
+        "SpectateTestClient": {
+          "$path": "tests/spectate/client"
+        }
+      }
+    }
+  }
+}

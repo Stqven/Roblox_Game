@@ -218,6 +218,29 @@ def gait(g, p):
     return pose, slack
 
 
+# Her own arms while she walks. They are twice as long as a Student's and hang beside a wide skirt, so they
+# swing less, from the shoulder and straight ahead, and nothing turns the forearms in front of her.
+HER_ARMS = {"rest": 2, "swing": 17, "out": 15, "elbow": 20, "pump": 7, "twist": -6}
+
+
+def prowl(p):
+    """Her walk at 10 studs a second. The game takes only the arms from it, and the rest from Walk and Jog."""
+    share = 3 / 7
+    a, b = gait(WALK, p)[0], gait(JOG, p)[0]
+    pose = Pose()
+    pose.hips = a.hips.lerp(b.hips, share)
+    la, lb = a.local(), b.local()
+    for part, parent in PARENT.items():
+        turned = la[part].slerp(lb[part], share)
+        pose.set(part, (pose.world[parent] @ turned) if parent else turned)
+    h = HER_ARMS
+    for side, q in (("Left", p), ("Right", (p + 0.5) % 1)):
+        swing = math.cos(2 * math.pi * (q - 0.54))  # against the leg on its side
+        lag = math.cos(2 * math.pi * (q - 0.64))  # the forearm and the hand drag behind
+        pose.arm(side, h["rest"] + h["swing"] * swing, h["out"], h["elbow"] + h["pump"] * lag, h["twist"], 8 * lag)
+    return pose, 0
+
+
 # Her sneak, in her own studs. The toes touch first and the heel comes down after them. One foot is
 # flat on the floor at any moment, so her hips stay level.
 QUIET = {
@@ -225,6 +248,11 @@ QUIET = {
     "air": [(0.78, (-0.3, 0.8, -32)), (0.91, (1.3, 0.64, -18))],
     "sink": 0.55, "narrow": 0.5,
 }
+
+
+# Each hand is held up ahead of its own shoulder.
+def HER_PAWS(paw):
+    return -16 + 6 * paw, 24, 122 - 5 * paw, -20, -34
 
 
 def quiet(p):
@@ -243,7 +271,7 @@ def quiet(p):
         if q <= QUIET["down"]:
             slack = max(slack, short)
         paw = math.cos(2 * math.pi * (q - 0.56))
-        pose.arm(side, -16 + 6 * paw, 17, 136 - 5 * paw, 22, -34)
+        pose.arm(side, *HER_PAWS(paw))
     # This body's legs are shorter than hers. Its lowest foot is put on the floor.
     lowest = min(pose.spot(side + "Foot", Vector((0, -SOLE, z))).y for side in SIDES for z in (-0.88, 0.48))
     pose.hips = Vector((0, -lowest, 0))
@@ -473,6 +501,7 @@ CLIPS = {
     "Land": (land, 12, 0.3, False),
     "Grab": (grab, 46, 0.9, False),
     "Throw": (throw, 79, 1.3, False),
+    "Prowl": (prowl, 30, mix(WALK["loop"], JOG["loop"], 3 / 7), True),  # only her arms are used
     "Quiet": (quiet, 40, QUIET["loop"], True),  # in studs on her own legs
     "Spot": (spot, 43, 0.7, False),
     "Notice": (notice, 61, 1.2, False),

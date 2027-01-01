@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
 local BodyAnimator = require(script.Parent.BodyAnimator)
+local CrashView = require(script.Parent.Parent.CrashView)
 local SprintFeel = require(script.Parent.Parent.SprintFeel)
 local ViewGlide = require(script.Parent.Parent.ViewGlide)
 
@@ -92,6 +93,17 @@ local function showBody(character: Model)
 	end
 end
 
+-- For SpectateController: another player's body as that player sees it, and whole again.
+ViewController.showAsOwn = showBody
+
+function ViewController.showWhole(character: Model)
+	for _, instance in character:GetDescendants() do
+		if instance:IsA("BasePart") or instance:IsA("Decal") then
+			(instance :: any).LocalTransparencyModifier = 0
+		end
+	end
+end
+
 -- The height of the floor under the body, from its size and not from its animated head.
 ViewController.floorHeight = LowBody.floorHeight
 
@@ -110,6 +122,7 @@ local function underCeiling(floor: number, root: BasePart, height: number): numb
 	local hit = Workspace:Spherecast(from, WALL_GAP, Vector3.new(0, height - low, 0), params)
 	return if hit then low + hit.Distance else height
 end
+ViewController.underCeiling = underCeiling
 
 -- Where the eyes are: a height above that floor, the same for every avatar. eased is that height on
 -- its way between standing and lying low.
@@ -242,7 +255,12 @@ function ViewController.start()
 			if act == "Throw" then
 				bob, roll = SprintFeel.throw(elapsed)
 			end
-			eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
+			local fallen, shake = CrashView.step(character, humanoid, root, eyeHeight, delta)
+			if fallen then
+				eyeHeight, bob, roll = fallen, shake, 0
+			else
+				eyeHeight = easeHeight(eyeHeight, LowBody.eyeHeight(character), delta)
+			end
 			moveCamera(camera, humanoid, root, glide, bob, roll, eyeHeight, delta)
 		else
 			SprintFeel.reset(feel)

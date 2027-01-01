@@ -379,13 +379,17 @@ LANDMARKS = {
 # The landmarks a standing player can see over. Every other one must be taller than the eyes.
 SEE_OVER = ("FrontOffice_Counter", "Principal_Desk")
 
-# The gymnasium gallery, with a solid stair at each end rising south to meet it.
+# The gymnasium gallery, with a stair at each end rising south to meet it. The steps are only seen. What a
+# body meets is an invisible slope along their front edges, and a level landing over the last step,
+# because at a sprint every step brakes a runner.
 GALLERY = (-60, -14, 15, 16, 118, 128)
 STAIRS = {"West": (-60, -52), "East": (-22, -14)}  # name: (x0, x1)
 STAIR_STEPS = 16
 STAIR_RISE = 1
 STAIR_DEPTH = 1.4
 GALLERY_HEADROOM = 10  # least clear height under the gallery
+SLOPE_LEAST_SPEED = 19  # studs/s over the ground that a sprinter keeps on the slope
+SLOPE_RUN_UP = 6  # studs kept clear in front of the foot of a slope
 
 # name: (axis the face runs along, plane, from, to, side it faces, text). "x" faces run east-west
 # at z = plane; "z" faces run north-south at x = plane. The side is -1 (north/west) or 1.
@@ -510,10 +514,10 @@ SAFE_POINTS = {
     "Link8N": (236, 161),
     "Cafeteria": (200, 120),
 }
-# Where the locker's prompt is: on the bank, just under its number plate, so that someone who looks at
-# the plate also looks at the prompt, even pressed against the bank.
-LOCKER_MARKER_HEIGHT = 3.8
-LOCKER_MARKER_OUT = 0.15  # studs in front of the bank's face
+# Where the locker's prompt is: in front of the middle of its number plate, so that someone who looks at
+# the plate also looks at the prompt. The game draws the prompt's picture below the number.
+LOCKER_MARKER_HEIGHT = 4.5
+LOCKER_MARKER_OUT = 0.2  # studs in front of the bank's face
 
 # One number plate on the middle of each bank, in the order of BANKS. The first digit is the grade.
 # A symbol goes with each number, so that colour is never the only clue. The symbols are plain
@@ -596,7 +600,7 @@ SIGN_COLOUR = (245, 245, 240)
 TEXT_COLOUR = (20, 20, 20)
 RESTROOM_COLOUR = (100, 70, 55)
 
-FILES = ("Walls", "Collision", "Colours", "Lockers", "Tables", "Windows", "Landmarks", "Roof", "Markers")
+FILES = ("Walls", "Collision", "Colours", "Lockers", "Tables", "Windows", "Landmarks", "Slopes", "Roof", "Markers")
 
 
 def default_layout():
@@ -1175,7 +1179,10 @@ def build_landmarks(layout):
         for n in range(1, STAIR_STEPS + 1):
             z0, z1 = start + STAIR_DEPTH * (n - 1), start + STAIR_DEPTH * n
             box = (x0, x1, 0, STAIR_RISE * n, z0, z1)
-            parts.append(part("Stair_%s_%02d" % (side, n), box, STAIR_COLOUR))
+            # Rays still stop at them, as at everything that is seen.
+            step = part("Stair_%s_%02d" % (side, n), box, STAIR_COLOUR)
+            step["properties"].update(CanCollide=False, CanTouch=False)
+            parts.append(step)
     parts.append(part("Gallery", GALLERY, GALLERY_COLOUR))
     # A bright edge along the open side of the gallery, between the stairs.
     left, right = STAIRS["West"][1], STAIRS["East"][0]
@@ -1204,6 +1211,22 @@ def build_landmarks(layout):
             parts.append(
                 panel(name, axis, plane, start, end, out, *y, SIGN_COLOUR, AREAS[room][1])
             )
+    return parts
+
+
+def build_slopes():
+    """What a body walks on over the steps. In a folder of its own, so that it can be left out by name."""
+    parts = []
+    top = STAIR_STEPS * STAIR_RISE
+    foot = GALLERY[4] - (STAIR_STEPS + 1) * STAIR_DEPTH
+    edge = GALLERY[4] - STAIR_DEPTH  # the front of the last step
+    hidden = {"Transparency": 1, "CastShadow": False}
+    for side, (x0, x1) in STAIRS.items():
+        # A wedge is high at its own +Z, which is south here. It is solid down to the floor.
+        parts.append(
+            part("Slope_%s" % side, (x0, x1, 0, top, foot, edge), class_name="WedgePart", **hidden)
+        )
+        parts.append(part("Landing_%s" % side, (x0, x1, 0, top, edge, GALLERY[4]), **hidden))
     return parts
 
 
@@ -1330,6 +1353,7 @@ def build_models(layout, config):
         "Tables": build_tables(layout),
         "Windows": build_windows(layout),
         "Landmarks": landmarks,
+        "Slopes": build_slopes(),
         "Roof": [part(name, box, ROOF_COLOUR, CastShadow=False) for name, box in ROOF],
         "Markers": build_markers(layout),
     }
@@ -1830,7 +1854,7 @@ def check_walking(boxes, layout, config, doorways, fail):
         point = (box.centre[0], box.centre[2])
         for tag in box.tags:
             if tag == "LockerPlate":
-                continue  # on the wall above its locker point
+                continue  # on the wall behind its locker point
             if tag in ("TaskSpot", "Locker"):
                 reached = walk.gets_within(ENDS[0], point)
             else:
@@ -1901,7 +1925,12 @@ def check_jukes(walk_blockers, layout, doorways, fail):
             fail("%s is not a two-doorway room" % room)
 
 
-def check_stairs(boxes, fail):
+def slope_steepest(config):
+    """In degrees. Roblox applies a walking speed along a slope, so over the ground the cosine is left."""
+    return math.degrees(math.acos(SLOPE_LEAST_SPEED / config["sprint_speed"]))
+
+
+def check_stairs(boxes, config, fail):
     named = {b.name: b for b in boxes}
     gallery = named.get("Gallery")
     if not gallery:
@@ -1909,7 +1938,7 @@ def check_stairs(boxes, fail):
         return
     for side in STAIRS:
         steps = sorted(
-            (b for b in boxes if b.name.startswith("Stair_%s_" % side) and b.collides),
+            (b for b in boxes if b.name.startswith("Stair_%s_" % side)),
             key=lambda b: b.low[2],
         )
         if len(steps) != STAIR_STEPS:
@@ -1918,6 +1947,10 @@ def check_stairs(boxes, fail):
         for step in steps:
             if abs(step.low[1]) > EPS:
                 fail("%s does not stand on the floor" % step.name)
+            if step.collides or step.props.get("CanTouch") is not False:
+                fail("%s must not collide or be touched" % step.name)
+            if step.props.get("CanQuery") is False:
+                fail("%s is ignored by rays" % step.name)
             if abs(step.high[1] - top - STAIR_RISE) > EPS:
                 fail("%s rises %g" % (step.name, step.high[1] - top))
             if at is not None and abs(step.low[2] - at) > 1e-3:
@@ -1925,12 +1958,73 @@ def check_stairs(boxes, fail):
             top, at = step.high[1], step.high[2]
         if not steps or abs(top - gallery.high[1]) > EPS or abs(at - gallery.low[2]) > 1e-3:
             fail("the %s stair does not reach the gallery" % side)
+        check_slope(boxes, side, steps, gallery, config, fail)
     if gallery.low[1] < GALLERY_HEADROOM:
         fail("there is only %g under the gallery" % gallery.low[1])
 
 
+def check_slope(boxes, side, steps, gallery, config, fail):
+    """What a body walks on touches the front edge of every step, and has no lip, gap or hollow."""
+    named = {b.name: b for b in boxes if b.group == "Slopes"}
+    slope, landing = named.get("Slope_%s" % side), named.get("Landing_%s" % side)
+    if not slope or not landing or not steps:
+        fail("the %s stair has no slope to walk on" % side)
+        return
+    for box in (slope, landing):
+        if not box.collides or box.transparency != 1:
+            fail("%s must collide and be invisible" % box.name)
+        if box.props.get("CanQuery") is False:
+            fail("%s is ignored by rays, which look for the floor" % box.name)
+        if box.tags:
+            fail("%s has a tag, and is no wall to run on" % box.name)
+        if any(abs(box.low[n] - v) > EPS for n, v in ((0, steps[0].low[0]), (1, 0))):
+            fail("%s does not start where the steps do" % box.name)
+        if abs(box.high[0] - steps[0].high[0]) > EPS:
+            fail("%s is not as wide as the steps" % box.name)
+    if slope.class_name != "WedgePart":
+        fail("%s is not a wedge" % slope.name)
+    angle = math.degrees(math.atan2(slope.size[1], slope.size[2]))
+    if angle > slope_steepest(config):
+        fail(
+            "%s rises at %.1f degrees, over %.1f: a sprinter would drop below %g studs/s"
+            % (slope.name, angle, slope_steepest(config), SLOPE_LEAST_SPEED)
+        )
+
+    # The top of the slope and the landing is the gallery's floor, with no gap on the way.
+    if abs(slope.high[2] - landing.low[2]) > 1e-3 or abs(landing.high[2] - gallery.low[2]) > 1e-3:
+        fail("the %s slope, landing and gallery do not meet" % side)
+    if any(abs(box.high[1] - gallery.high[1]) > EPS for box in (slope, landing)):
+        fail("the %s slope or landing is not level with the gallery" % side)
+
+    # Solid just under the front edge of every step and just over the floor at its foot, and open just
+    # over them. The last step's edge is where the landing starts.
+    x = slope.centre[0]
+    edges = [(slope.low[2], 0)] + [(step.low[2], step.high[1]) for step in steps]
+    for z, y in edges:
+        near = 0.02
+        if any(b.contains(x, y + near, z) for b in (slope, landing)):
+            fail("%s is above the step edge at z %g" % (slope.name, z))
+        if y and not any(b.contains(x, y - near, z + near) for b in (slope, landing)):
+            fail("%s is under the step edge at z %g" % (slope.name, z))
+    # Nothing hollow under it, where a body or an item could fall in.
+    for z in frange(slope.low[2], landing.high[2], 0.1):
+        surface = min((z - slope.low[2]) * slope.size[1] / slope.size[2], slope.size[1])
+        for part_of in (0.02, 0.5, 0.98):
+            if surface > 0.1 and not any(b.contains(x, surface * part_of, z) for b in (slope, landing)):
+                fail("%s is hollow at z %g" % (slope.name, z))
+                return
+    # Room for a body all the way up, and to run up to its foot.
+    clear = [(slope.low[0], slope.high[0], EPS, BODY_HEIGHT, slope.low[2] - SLOPE_RUN_UP, slope.low[2])]
+    for z in frange(slope.low[2], landing.high[2], 0.7):
+        surface = min((z - slope.low[2]) * slope.size[1] / slope.size[2], slope.size[1])
+        clear.append((slope.low[0], slope.high[0], surface + 0.5, surface + BODY_HEIGHT, z - 0.1, z + 0.1))
+    for box in boxes:
+        if box.collides and box not in (slope, landing) and any(reaches_into(box, c) for c in clear):
+            fail("%s is in the way on the %s stair" % (box.name, side))
+
+
 def check_plates(boxes, fail):
-    """Every locker point has its own number, on a plate at eye level right above it."""
+    """Every locker point has its own number, on a plate at eye level right behind it."""
     plates = [b for b in boxes if "LockerPlate" in b.tags]
     lockers = [b for b in boxes if "Locker" in b.tags]
     numbers = [b.attributes.get("Number") for b in lockers]
@@ -1949,7 +2043,7 @@ def check_plates(boxes, fail):
         faces = {"Front": (0, -1), "Back": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
         out = faces[plate.text()[1]]
         ahead = apart[0] * out[0] + apart[1] * out[1]
-        if not 0 < ahead < 0.5 or math.hypot(*apart) > 0.5 or not 0 < plate.low[1] - locker.centre[1] < 0.5:
+        if not 0 < ahead < 0.5 or math.hypot(*apart) > 0.5 or abs(plate.centre[1] - locker.centre[1]) > EPS:
             fail("%s does not face %s" % (plate.name, locker.name))
 
 
@@ -1993,7 +2087,7 @@ def check_decor(boxes, layout, config, doorways, grid, fail):
 
     # Every panel lies on a solid wall, across its whole width, with open air in front.
     for box in named.values():
-        if box.collides:
+        if box.collides or box.name.startswith("Stair_"):
             continue
         if box.name.startswith("Gallery_"):
             continue
@@ -2376,15 +2470,17 @@ def check_parts(boxes, layout, config):
         return [b for b in boxes if b.group in names]
 
     solid = group("Walls", "Lockers", "Tables", "Windows", "Roof")
-    solid += [b for b in group("Landmarks") if b.collides]
+    solid += [b for b in group("Landmarks", "Slopes") if b.collides]
+    steps = [b for b in group("Landmarks") if b.name.startswith("Stair_")]
     colliding = [b for b in boxes if b.collides]
 
     for box in boxes:
         if box.props.get("Anchored") is not True:
             fail("%s is not anchored" % box.name)
     jambs = check_jambs(boxes, layout, fail)
-    # What is seen: the jamb pieces are, though their collision parts are what a body meets.
-    grid = Grid([b for b in boxes if b.group != "Collision" and (b.collides or b in jambs)])
+    # What is seen: the jamb pieces and the steps are, though other parts are what a body meets.
+    hidden = ("Collision", "Slopes")
+    grid = Grid([b for b in boxes if b.group not in hidden and (b.collides or b in jambs + steps)])
     for box in group("Walls", "Lockers", "Tables", "Windows", "Roof"):
         if not box.collides and box not in jambs:
             fail("%s does not collide" % box.name)
@@ -2397,7 +2493,7 @@ def check_parts(boxes, layout, config):
             fail("%s is rotated; only collision parts and markers may be" % box.name)
     decor = ("Mural_", "Sign_", "Restroom_", "Gallery_", "LockerPlate_")
     for box in group("Landmarks"):
-        if not box.name.startswith(decor) and not box.collides:
+        if not box.name.startswith(decor) and box not in steps and not box.collides:
             fail("%s does not collide" % box.name)
     flat = [b for b in group("Landmarks") if b.name.startswith(decor)]
     for box in group("Colours", "Markers") + flat:
@@ -2466,7 +2562,7 @@ def check_parts(boxes, layout, config):
             fail("room %s has %d windows, not %d" % (room, count, wanted))
 
     check_gaps(boxes, layout, config, fail)
-    check_stairs(boxes, fail)
+    check_stairs(boxes, config, fail)
     check_decor(boxes, layout, config, doorways, grid, fail)
     check_plates(boxes, fail)
     check_jukes(
@@ -2503,7 +2599,7 @@ def check_parts(boxes, layout, config):
         fail("there are %d student spawn zones, not %g" % (len(zones), config["student_zones"]))
 
     distances = []
-    opaque = Grid([b for b in solid if b.transparency == 0])
+    opaque = Grid([b for b in solid if b.transparency == 0] + steps)
     eye = config["eye_height"]
     check_facings(students + chasers, Grid([b for b in solid if b.collides or b in jambs]), eye, fail)
     for chaser in chasers:

@@ -61,6 +61,11 @@ local function update()
 	end
 end
 
+-- Whether keys are going to the chat, a menu or another window, whatever the player's status.
+function InputController.keysElsewhere(): boolean
+	return blocked()
+end
+
 -- Whether the local player's keys do anything now. For showing or hiding what they can do.
 function InputController.canAct(): boolean
 	local player = Players.LocalPlayer

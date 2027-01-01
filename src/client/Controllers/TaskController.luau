@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local HudController = require(script.Parent.HudController)
 local InputController = require(script.Parent.InputController)
 local HudText = require(script.Parent.Parent.HudText)
+local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TaskTypes = require(ReplicatedStorage.Shared.TaskTypes)
 
@@ -92,10 +93,12 @@ local function run()
 	local round = ReplicatedStorage:WaitForChild("RoundState")
 	RunService.PreRender:Connect(function()
 		local state = (round:GetAttribute("State") or "") :: string
-		-- On only for an Alive Student who is not typing or in the menu.
+		local character = player.Character
+		-- On only for an Alive Student who is on their feet and not typing or in the menu.
 		ProximityPromptService.Enabled = state == "Playing"
 			and player:GetAttribute("Role") == "Student"
 			and InputController.canAct()
+			and not (character ~= nil and Knockdown.isDown(character))
 
 		filterPrompts()
 

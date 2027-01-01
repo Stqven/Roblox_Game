@@ -4,12 +4,14 @@
 -- It leaves these attributes on the character for other systems to read: Sliding; SlideStartedAt and
 -- SlideEndedAt, on the clock of time(), -1 before there is one; SlideYaw, the way the slide goes; and
 -- SlideLow, the body lying low, which lasts longer than Sliding under something too low to stand in.
+-- A Student who has crashed lies low too.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Authority = require(script.Parent.Authority)
 local LowBody = require(script.Parent.LowBody)
 local Slide = require(script.Parent.Slide)
+local Speed = require(script.Parent.Speed)
 local Sprint = require(script.Parent.Sprint)
 local SprintState = require(script.Parent.SprintState)
 local Stamina = require(script.Parent.Stamina)
@@ -29,6 +31,7 @@ export type Step = {
 	holding: boolean,
 	rooted: boolean,
 	pressed: boolean, -- a slide press began this step
+	down: boolean, -- knocked down by a crash
 	move: Vector3,
 	now: number,
 }
@@ -60,9 +63,9 @@ local function finish(character: Model, now: number)
 	set(character, "SlideEndedAt", now)
 end
 
--- Whether there is floor under the body. The humanoid's state reads Running for the first steps past
+-- The floor under the body, or nil without one. The humanoid's state reads Running for the first steps past
 -- an edge. A cast reads only where the body and the world are, so a replayed step agrees.
-function SlideState.hasFloor(humanoid: Humanoid, root: BasePart): boolean
+local function floorUnder(humanoid: Humanoid, root: BasePart): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { root.Parent :: Instance }
@@ -70,7 +73,11 @@ function SlideState.hasFloor(humanoid: Humanoid, root: BasePart): boolean
 	local size = Vector3.new(root.Size.X, 0.2, root.Size.Z)
 	local down = root.Position.Y - LowBody.floorHeight(humanoid, root) + FLOOR_REACH
 	local frame = CFrame.new(root.Position) * root.CFrame.Rotation
-	return Workspace:Blockcast(frame, size, -Vector3.yAxis * down, params) ~= nil
+	return Workspace:Blockcast(frame, size, -Vector3.yAxis * down, params)
+end
+
+function SlideState.hasFloor(humanoid: Humanoid, root: BasePart): boolean
+	return floorUnder(humanoid, root) ~= nil
 end
 
 local function direction(yaw: number): Vector3
@@ -118,7 +125,9 @@ function SlideState.step(character: Model, humanoid: Humanoid, root: BasePart, s
 			sliding = false
 		end
 	elseif step.pressed then
-		local velocity = root.AssemblyLinearVelocity
+		local floor = floorUnder(humanoid, root)
+		-- As the last step left it, like the velocity.
+		local walking = Speed.current(step.role, get(character, "SprintGain", 0), false)
 		local can = Slide.canStart({
 			role = step.role,
 			status = step.status,
@@ -127,8 +136,12 @@ function SlideState.step(character: Model, humanoid: Humanoid, root: BasePart, s
 			rooted = step.rooted,
 			anchored = root.Anchored,
 			sliding = sliding,
-			airborne = Sprint.inAir(humanoid:GetState()) or not SlideState.hasFloor(humanoid, root),
-			speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
+			airborne = Sprint.inAir(humanoid:GetState()) or floor == nil,
+			speed = Slide.entrySpeed(
+				root.AssemblyLinearVelocity,
+				if floor then floor.Normal else Vector3.yAxis,
+				walking
+			),
 			endedAt = get(character, "SlideEndedAt", -1),
 			now = step.now,
 		})
@@ -150,7 +163,7 @@ function SlideState.step(character: Model, humanoid: Humanoid, root: BasePart, s
 		speed = Slide.speedAt(step.now - get(character, "SlideStartedAt", step.now))
 	end
 
-	local low = sliding or (LowBody.isLow(character) and not LowBody.canStand(humanoid, root))
+	local low = sliding or step.down or (LowBody.isLow(character) and not LowBody.canStand(humanoid, root))
 	set(character, "SlideLow", low)
 	LowBody.set(character, low)
 	return sliding, low, speed

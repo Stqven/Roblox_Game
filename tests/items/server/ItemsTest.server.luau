@@ -12,21 +12,24 @@ local Workspace = game:GetService("Workspace")
 local HoldBot = require(ReplicatedStorage:WaitForChild("HoldBot") :: ModuleScript) :: any
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LostItem = require(ReplicatedStorage.Shared.LostItem)
+local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
+local Knockdown = require(ReplicatedStorage.Shared.Movement.Knockdown)
 local Server = ServerScriptService:WaitForChild("Server")
 local ReachCheck = require(Server:WaitForChild("ReachCheck") :: ModuleScript) :: any
 local Services = Server:WaitForChild("Services")
 local LostItemService = require(Services:WaitForChild("LostItemService") :: ModuleScript) :: any
-local NoiseEvents = require(Services:WaitForChild("NoiseEvents") :: ModuleScript) :: any
+local NoiseService = require(Services:WaitForChild("NoiseService") :: ModuleScript) :: any
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
 local RoundService = require(Services:WaitForChild("RoundService") :: ModuleScript) :: any
 local RoundState = require(Services:WaitForChild("RoundState") :: ModuleScript) :: any
 local TaskService = require(Services:WaitForChild("TaskService") :: ModuleScript) :: any
 local clientScripts = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("Client")
+local PromptPlace = require(clientScripts:WaitForChild("PromptPlace") :: ModuleScript) :: any
 local HeldItemPlace = require(clientScripts:WaitForChild("HeldItemPlace") :: ModuleScript) :: any
 
 local HELD = 100 -- a minimum no test reaches, so no round starts
 local LOCKERS = 22
-local STAND_OFF = 2.85 -- studs from a locker's point, so 3 from the bank
+local STAND_OFF = 2.8 -- studs from a locker's point, so 3 from the bank
 local PICKUP, DELIVER = GameConfig.Tasks.PickupHold, GameConfig.Tasks.LockerHold
 
 local passed, failed = 0, 0
@@ -63,12 +66,13 @@ ready.OnServerEvent:Connect(function(player)
 	readyPlayers[player] = true
 end)
 
-local raised: { { position: Vector3, player: Player } } = {}
-NoiseEvents.onRaised(function(kind: string, position: Vector3, player: Player)
+local raised: { { position: Vector3, player: Player, counted: boolean } } = {}
+-- Every call, also one that comes too soon after another to count. tests/noise checks which count.
+NoiseService.observer = function(kind: string, position: Vector3, player: Player, counted: boolean)
 	if kind == "TaskMistake" then
-		table.insert(raised, { position = position, player = player })
+		table.insert(raised, { position = position, player = player, counted = counted })
 	end
-end)
+end
 
 local chaser: Player
 local one: Player
@@ -437,6 +441,106 @@ local function heldRoom()
 	)
 end
 
+-- The locker prompt's picture against every plate, for screens the test windows don't have: from pressed
+-- against the lockers out to the farthest the prompt shows, and from the side.
+local function promptRoom()
+	local plates: { any } = CollectionService:GetTagged("LockerPlate")
+	local half = Vector2.new(170, 72) / 2 -- pixels
+	local number = Vector2.new(1.27, 0.32) -- studs, half the writing on a plate, as measured
+	for name, screen in
+		{
+			["desktop window"] = Vector2.new(812, 663),
+			["full screen"] = Vector2.new(1920, 1080),
+			["phone"] = Vector2.new(844, 390),
+			["small phone"] = Vector2.new(667, 375),
+		}
+	do
+		local offset = PromptPlace.offset(screen.Y)
+		local pixels = screen.Y / 2 / math.tan(math.rad(GameConfig.View.FieldOfView) / 2)
+		local views, off, covered, others, lowest = 0, 0, 0, 0, 0
+		for id, part in lockers do
+			local out = (before(id) - part.Position) * Vector3.new(1, 0, 1)
+			out = out.Unit
+			local side = out:Cross(Vector3.yAxis)
+			for _, away in { 1, 1.25, 1.5, 2, 3, 4.5, 6, 7.75 } do
+				for _, along in { -4, -1.5, 0, 1.5, 4 } do
+					if math.abs(along) > away * 1.5 or Vector2.new(away, along).Magnitude > 8 then
+						continue
+					end
+					local eye = part.Position + out * away + side * along
+					local view = CFrame.lookAt(eye, part.Position)
+					local function seen(point: Vector3): Vector2?
+						local at = view:PointToObjectSpace(point)
+						return if at.Z < -0.1 then screen / 2 + Vector2.new(at.X, -at.Y) / -at.Z * pixels else nil
+					end
+					local middle = (seen(part.Position) :: Vector2) + Vector2.new(offset.X, -offset.Y)
+					local low, high = middle - half, middle + half
+					views += 1
+					off += if low.X < 0 or low.Y < 0 or high.X > screen.X or high.Y > screen.Y then 1 else 0
+					lowest = math.max(lowest, high.Y / screen.Y)
+					for _, plate in plates do
+						local own = (plate.Position - part.Position).Magnitude < 1
+						if not own and (plate.Position - eye).Magnitude > 40 then
+							continue
+						end
+						local wide = if plate.Size.X > plate.Size.Z then Vector3.xAxis else Vector3.zAxis
+						-- All of a neighbour's plate, but only the writing on its own.
+						local reach = if own then number else Vector2.new(1.5, 0.5)
+						local hit = false
+						for x = -1, 1, 0.05 do
+							for y = -1, 1, 0.5 do
+								local at = seen(plate.Position + wide * x * reach.X + Vector3.yAxis * y * reach.Y)
+								hit = hit
+									or at ~= nil
+										and at.X > low.X
+										and at.X < high.X
+										and at.Y > low.Y
+										and at.Y < high.Y
+							end
+						end
+						if hit and own then
+							covered += 1
+						elseif hit then
+							others += 1
+						end
+					end
+				end
+			end
+		end
+		check(
+			`the locker prompt leaves the number free, {name}`,
+			views > 0 and off == 0 and covered == 0 and others == 0,
+			string.format(
+				"%d views: %d off the screen, %d over the number, %d over another plate, down to %.2f",
+				views,
+				off,
+				covered,
+				others,
+				lowest
+			)
+		)
+	end
+end
+
+-- Roblox's own picture of a locker's prompt, as the client found it.
+local function realPicture(where: string, real: any)
+	check(
+		`Roblox's own prompt has the size and offset, {where}`,
+		real ~= nil and real.ok,
+		if real then real.detail else "none"
+	)
+	if real and not real.readable then
+		-- Not a pass: then only a person or a screenshot can tell where it is drawn.
+		say(`NOT CHECKED where Roblox draws the prompt, {where}: its position reads as 0, 0`)
+	else
+		check(
+			`Roblox draws the prompt where expected, {where}`,
+			real ~= nil and real.placed,
+			if real then real.detail else "none"
+		)
+	end
+end
+
 -- Rounds.
 
 local function secrets(entries: { Entry })
@@ -509,6 +613,7 @@ local function delivering()
 		end
 	end
 	check("AC1 no wrong locker completes", wrong == LOCKERS - 1 and kept == wrong, `{kept} of {wrong} kept the item`)
+	check("the first makes a noise that counts", raised[1] ~= nil and raised[1].counted, `{#raised} mistakes`)
 	check("AC2 one TaskMistake each, at the Student", near == wrong and #raised == wrong, `{#raised} for {wrong}`)
 
 	local wrongPart = lockers[wrongFor(item)]
@@ -571,8 +676,21 @@ local function alone()
 		)
 	end
 	check("a bank of each facing", count == 4, `{count} facings`)
-	arrive(one, before(item.number))
-	local result = question(one, "press", { lockers[item.number], item.id })
+	local spot, part = before(item.number), lockers[item.number]
+	local out = ((spot - part.Position) * Vector3.new(1, 0, 1)).Unit
+	for _, away in { 7, 4.5, 3 } do
+		arrive(one, spot + out * (away - STAND_OFF))
+		local seen = question(one, "picture", { part, item.id })
+		local picture = seen.picture
+		check(
+			`the number is free of the prompt from {away} studs`,
+			seen.shown and picture and picture.moved and picture.whole and picture.covered == 0,
+			if picture then picture.detail else "no prompt"
+		)
+		realPicture(`{away} studs`, seen.real)
+	end
+	arrive(one, spot)
+	local result = question(one, "press", { part, item.id })
 	check(
 		"AC1 client delivers",
 		result.shown and done() == 1 and #raised == count and not carrierOf(item),
@@ -697,6 +815,160 @@ local function stale()
 	finish()
 end
 
+-- A crash knocks a Student down: no E until they stand, and what they carry stays in their hands.
+local function fallen()
+	everyone()
+	local entries = begin()
+	local first, second, third = entries[1], entries[2], entries[3]
+	local away = Vector3.new(-20, 0, -38)
+
+	local function isDown(): boolean
+		return Knockdown.isDown(one.Character :: Model)
+	end
+	-- As CrashService does when two Students meet. Some checks need longer than a real fall.
+	local function fall(seconds: number?)
+		local character = one.Character :: Model
+		CrashState.knock(character, "Student", time())
+		if seconds then
+			(rootOf(one) :: BasePart):SetAttribute("KnockedUntil", time() + seconds)
+		end
+	end
+	local function getUp()
+		if isDown() then
+			(rootOf(one) :: BasePart):SetAttribute("KnockedUntil", time())
+		end
+		check(
+			"stands up again",
+			waitFor(3, function()
+				return not isDown()
+			end),
+			"after the fall"
+		)
+	end
+	-- Held still, a character can't fall.
+	local function letLoose()
+		rootOf(one).Anchored = false
+		task.wait(0.4)
+	end
+
+	-- The server's rules, at an item.
+	besideItem(one, first)
+	besideItem(two, first, -1)
+	letLoose()
+	local body = bodyOf(first) :: BasePart
+	local held = TaskService.tryHold(one, first.id, body)
+	task.wait(0.1)
+	fall()
+	task.wait(PICKUP)
+	local late = TaskService.tryInteract(one, first.id, body)
+	local again = TaskService.tryHold(one, first.id, body)
+	local freed = TaskService.tryHold(two, first.id, body)
+	check(
+		"a fall stops a hold",
+		held and isDown() and not late and freed and not carrierOf(first),
+		`held {held}, finished {late}, free for another {freed}`
+	)
+	check("no new hold while down", not again and isDown(), `accepted {again}`)
+	TaskService.endHold(two, first.id, body)
+	stand(two, away)
+	getUp()
+	task.wait(0.3)
+	local took = use(one, first, body, PICKUP)
+	check("E works again after standing up", took and carrierOf(first) == one.UserId, `accepted {took}`)
+
+	-- The same with the item in their hands, at its locker.
+	local spot = before(first.number)
+	stand(one, spot)
+	arrive(two, spot + (spot - lockers[first.number].Position * Vector3.new(1, 0, 1)).Unit * 5)
+	letLoose()
+	table.clear(raised)
+	local locker = lockers[first.number]
+	held = TaskService.tryHold(one, first.id, locker)
+	task.wait(0.1)
+	fall(6)
+	task.wait(DELIVER)
+	late = TaskService.tryInteract(one, first.id, locker)
+	local model = first.folder:FindFirstChild("Item")
+	local inHand = model ~= nil and model:FindFirstChild("InHand", true) ~= nil
+	local seen = question(two, "item", first.id)
+	check(
+		"a carrier who falls keeps the item",
+		held and not late and isDown() and inHand and carrierOf(first) == one.UserId and done() == 0 and #raised == 0,
+		`delivered {late}, in hand {inHand}, {#raised} mistakes`
+	)
+	check("nobody else is offered it", seen.found == 1 and seen.on == 0, `{seen.on} on of {seen.found}`)
+	getUp()
+	local after = question(two, "item", first.id)
+	check("nor after the fall", after.found == 1 and after.on == 0, `{after.on} on of {after.found}`)
+	arrive(one, spot)
+	local result = question(one, "press", { locker, first.id })
+	check("and it can still be delivered with E", result.shown and done() == 1, `done {done()}, {result.detail}`)
+	stand(two, away)
+
+	-- Through a real client: E is down when the fall begins.
+	local target = bodyOf(second) :: BasePart
+	local prompt = target:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	local began, triggers = false, 0
+	prompt.PromptButtonHoldBegan:Once(function()
+		began = true
+		fall(5)
+	end)
+	local whileDown = 0
+	prompt.Triggered:Connect(function()
+		triggers += 1
+		whileDown += if isDown() then 1 else 0
+	end)
+	arrive(one, Vector3.new(target.Position.X + 3, 0, target.Position.Z))
+	letLoose()
+	result = question(one, "press", { target, second.id })
+	check(
+		"a real E that is down when the fall begins does nothing",
+		result.shown and began and not carrierOf(second),
+		`{triggers} triggers, {result.detail}`
+	)
+	getUp()
+
+	-- A changed client that keeps its prompts on.
+	triggers, whileDown = 0, 0
+	question(one, "deny", true)
+	fall(60)
+	-- Pressed again only if no press fired, as the server then had nothing to refuse.
+	local fellAt, tries = os.clock(), {}
+	repeat
+		result = question(one, "press", { target, second.id })
+		table.insert(
+			tries,
+			string.format("%.1f s pressed %s, %s", os.clock() - fellAt, tostring(result.pressed), result.hold)
+		)
+	until result.pressed or triggers > 0 or carrierOf(second) or #tries == 3
+	local stillDown = isDown()
+	question(one, "deny", false)
+	check(
+		"a prompt forced on the client while down is refused",
+		result.pressed and triggers == 1 and whileDown == 1 and stillDown and not carrierOf(second),
+		`{triggers} triggers reached the server, {whileDown} while down, still down {stillDown}, `
+			.. `carrier {carrierOf(second)}, tries: {table.concat(tries, "; ")}, {result.detail}`
+	)
+	getUp()
+	task.wait(0.3)
+	result = question(one, "press", { target, second.id })
+	check("a real E works after it", result.shown and carrierOf(second) == one.UserId, result.detail)
+	deliver(one, second, second.number)
+
+	besideItem(one, third)
+	letLoose()
+	task.delay(1, function()
+		fall()
+	end)
+	local watched = question(one, "fall", 4)
+	check(
+		"prompts are off for the 1.5 s, and back at once",
+		watched.off > 1.3 and watched.off < 1.8 and watched.late < 0.2,
+		string.format("off for %.2f s, at most %.2f s late", watched.off, watched.late)
+	)
+	finish()
+end
+
 -- Walked up against a locker, looking at its plate: the item stays out of the wall, and E delivers.
 local function pressed()
 	everyone()
@@ -735,6 +1007,13 @@ local function pressed()
 		result.shown and result.pressed and done() == 1,
 		`done {done()}, {result.detail}`
 	)
+	local picture = result.picture
+	check(
+		"the whole prompt is on the screen there, off the number",
+		picture and picture.moved and picture.whole and picture.covered == 0,
+		if picture then picture.detail else "no prompt"
+	)
+	realPicture("against the locker", result.real)
 	finish()
 end
 
@@ -908,6 +1187,163 @@ local function walking()
 	finish()
 end
 
+-- What a player stands on over the middle of a step: the slope, or the step itself in a map without one.
+local function overStep(name: string): Vector3
+	local map = Workspace:FindFirstChild("Map") :: Instance
+	local step = map:FindFirstChild(name, true) :: BasePart
+	local params = RaycastParams.new()
+	params.IncludeInstances = { map }
+	params.RespectCanCollide = true
+	local above = Vector3.new(step.Position.X, 20, step.Position.Z)
+	local hit = Workspace:Raycast(above, Vector3.new(0, -30, 0), params)
+	return if hit then hit.Position else error(`Nothing to stand on over {name}`)
+end
+
+-- KAN-79: a slide that starts on a real flight, going up. Pressed by place, as only near the foot does it
+-- end before the gallery's wall.
+local function slideOnStairs(x: number)
+	local FOOT, EDGE = 94.2, 116.6 -- z, where the slope starts and ends
+	task.wait(GameConfig.Stamina.Max / GameConfig.Stamina.RecoverRate + 1)
+	stand(one, Vector3.new(x, 0, 72.5), true)
+	question(one, "aim", Vector3.new(x, 5, 1000))
+	task.wait(0.5)
+	local feet = legs(one)
+	question(one, "hold", { "StudentContext", "Sprint", true })
+	one:SetAttribute("TestWalk", Vector3.zAxis)
+	local character = one.Character :: Model
+	waitFor(5, function()
+		return rootOf(one).Position.Z >= 98.5
+	end)
+	task.spawn(question, one, "hold", { "StudentContext", "Slide", true })
+	local began: Vector3? = nil
+	local level = 0
+	waitFor(1, function()
+		if character:GetAttribute("Sliding") == true then
+			began = rootOf(one).Position
+			return true
+		end
+		level = (rootOf(one).AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+		return false
+	end)
+	waitFor(3, function()
+		return character:GetAttribute("Sliding") ~= true
+	end)
+	one:SetAttribute("TestWalk", nil)
+	question(one, "hold", { "StudentContext", "Slide", false })
+	question(one, "hold", { "StudentContext", "Sprint", false })
+	question(one, "aim", nil)
+	task.wait(0.5)
+	local height = rootOf(one).Position.Y - feet
+	check(
+		"KAN-79 AC3 slides from a press on the school's stairs",
+		began ~= nil and began.Z > FOOT and began.Z < EDGE and math.abs(height - 16) < 0.5,
+		string.format(
+			"began at z %.1f, %.1f studs/s over the ground before, ended %.2f high at z %.1f",
+			if began then began.Z else 0,
+			level,
+			height,
+			rootOf(one).Position.Z
+		)
+	)
+end
+
+-- KAN-79: walks and sprints up and down both flights of the gym's stairs.
+local function flights()
+	everyone()
+	begin()
+	local LOW, HIGH = 72.5, 126 -- z, on the gym floor and on the gallery
+	local FOOT, TOP = 94.2, 118 -- z, where the slope starts and where the gallery does
+	-- The least speed over the ground at a full sprint. The slope takes 24 to about 19.5.
+	local LEAST = 19
+	local full = GameConfig.Student.SprintSpeed
+	local wedge = (Workspace:FindFirstChild("Map") :: Instance):FindFirstChild("Slope_West", true) :: BasePart
+	local steep = wedge.Size.Y / wedge.Size.Z
+	for side, x in { West = -56, East = -18 } do
+		for _, up in { true, false } do
+			for _, sprint in { false, true } do
+				-- Long enough for a full bar of stamina.
+				task.wait(if sprint then GameConfig.Stamina.Max / GameConfig.Stamina.RecoverRate + 1 else 0)
+				local from = if up then Vector3.new(x, 0, LOW) else Vector3.new(x, 16, HIGH)
+				local way = if up then Vector3.zAxis else -Vector3.zAxis
+				local feet = legs(one)
+				stand(one, from, true)
+				question(one, "aim", Vector3.new(x, 5, way.Z * 1000))
+				task.wait(0.5)
+				question(one, "hold", { "StudentContext", "Sprint", sprint })
+				one:SetAttribute("TestWalk", way)
+				local entry, lowest, along, atZ, share = 0, math.huge, math.huge, 0, math.huge
+				local airTime, seenAt, slowestWalk = 0, time(), math.huge
+				local humanoid = (one.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
+				local crossed = waitFor(8, function()
+					local root = rootOf(one)
+					local position, velocity = root.Position, root.AssemblyLinearVelocity
+					local level = (velocity * Vector3.new(1, 0, 1)).Magnitude
+					-- With both edges.
+					if position.Z >= FOOT - 4 and position.Z <= TOP + 2 then
+						airTime += if humanoid.FloorMaterial == Enum.Material.Air then time() - seenAt else 0
+					end
+					seenAt = time()
+					if position.Z >= FOOT and position.Z <= TOP then
+						-- The sprint is still building up at the foot, so it is judged against the speed
+						-- the body is made to walk at there.
+						share = math.min(share, level / humanoid.WalkSpeed)
+						slowestWalk = math.min(slowestWalk, humanoid.WalkSpeed)
+						if level < lowest then
+							lowest, atZ = level, position.Z
+						end
+						along = math.min(along, velocity.Magnitude)
+					elseif lowest == math.huge then
+						entry = level
+					end
+					return if up then position.Z > TOP + 2 else position.Z < FOOT - 4
+				end)
+				one:SetAttribute("TestWalk", nil)
+				question(one, "hold", { "StudentContext", "Sprint", false })
+				question(one, "aim", nil)
+				task.wait(0.5)
+				local height = rootOf(one).Position.Y - feet
+				local name =
+					`{if sprint then "sprinting" else "walking"} {if up then "up" else "down"} the {side} stairs`
+				local detail = string.format(
+					"%.1f before, least %.1f over the ground at z %.1f, least %.1f along the slope, at a full sprint %.1f, "
+						.. "made to walk at %.1f or more, %.3f s in the air",
+					entry,
+					lowest,
+					atZ,
+					along,
+					share * full,
+					slowestWalk,
+					airTime
+				)
+				check(
+					`KAN-79 AC3 {name}`,
+					crossed and math.abs(height - (if up then 16 else 0)) < 0.5,
+					string.format("ended %.2f high, %s", height, detail)
+				)
+				if sprint and up then
+					-- Someone who only walks isn't sprinting up, however well they keep their speed.
+					check(
+						`KAN-79 AC1 {name} stays at {LEAST} or more, scaled to a full sprint`,
+						slowestWalk >= 20 and share * full >= LEAST,
+						detail
+					)
+				end
+				-- A body that runs off the top edge at this speed and falls freely meets the slope again
+				-- after 2 * speed * steepness / gravity: 0.17 s at a sprint. Going up it is less. Nothing
+				-- else may lift it, so more than that is a trip or a bounce. Two steps are for the ends.
+				local flight = 2 * (if sprint then full else GameConfig.Student.WalkSpeed) * steep / Workspace.Gravity
+				check(
+					`KAN-79 {name} keeps to the floor`,
+					airTime <= flight + 2 / 60,
+					string.format("%.3f s in the air, at most %.3f", airTime, flight + 2 / 60)
+				)
+			end
+		end
+	end
+	slideOnStairs(-56)
+	finish()
+end
+
 -- AC4 and edge 5.
 local function drops()
 	everyone()
@@ -943,8 +1379,7 @@ local function drops()
 	check("AC4 another Student takes and delivers it", saved, how)
 
 	-- On the stairs of the gym.
-	local step = (Workspace:FindFirstChild("Map") :: Instance):FindFirstChild("Stair_West_08", true) :: BasePart
-	local top = step.Position + Vector3.new(0, step.Size.Y / 2, 0)
+	local top = overStep("Stair_West_08")
 	pickUp(one, entries[2])
 	stand(one, top)
 	PlayerState.setStatus(one, "Grabbed")
@@ -954,8 +1389,7 @@ local function drops()
 	PlayerState.setStatus(one, "Alive")
 	-- Off the item, so that they don't hide it.
 	stand(one, floor)
-	local lower = (Workspace:FindFirstChild("Map") :: Instance):FindFirstChild("Stair_West_06", true) :: BasePart
-	arrive(two, lower.Position + Vector3.new(0, lower.Size.Y / 2, 0))
+	arrive(two, overStep("Stair_West_06"))
 	local took = question(two, "press", { bodyOf(entries[2]), entries[2].id })
 	check("edge 5, taken again from the stairs with E", took.shown and carrierOf(entries[2]) == two.UserId, took.detail)
 	local count = done()
@@ -1058,17 +1492,21 @@ local function run()
 		binding.Parent = context:WaitForChild(actionName)
 	end
 	addBinding(one, "StudentContext", "Sprint")
+	addBinding(one, "StudentContext", "Slide")
 	addBinding(chaser, "ChaserContext", "Grab")
 
 	lockerRules()
 	heldRoom()
+	promptRoom()
 	delivering()
 	alone()
 	pressed()
 	clients()
 	stale()
+	fallen()
 	race()
 	walking()
+	flights()
 	drops()
 	grabbed()
 	leaver()

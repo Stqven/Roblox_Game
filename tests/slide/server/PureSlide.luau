@@ -68,6 +68,40 @@ return function(check: Check)
 	for name, changes in refused do
 		check(`pure refused when {name}`, not can(changes), "refused")
 	end
+	-- The slope over the stairs rises 1 stud every 1.4 towards +Z.
+	local flat, slope = Vector3.yAxis, Vector3.new(0, 1.4, -1).Unit
+	local level = 24 * slope.Y
+	local function entry(z: number, y: number, normal: Vector3, meant: number): number
+		return Slide.entrySpeed(Vector3.new(0, y, z), normal, meant)
+	end
+	check(
+		"pure a sprint up or down the stairs counts in full",
+		near(entry(level, 0, slope, 24), 24) and near(entry(-level, 0, slope, 24), 24),
+		string.format("%.2f over the ground, %.2f along the slope", level, entry(level, 0, slope, 24))
+	)
+	check(
+		"pure across a slope is level",
+		near(Slide.entrySpeed(Vector3.new(20, 0, 0), slope, 24), 20),
+		`{Slide.entrySpeed(Vector3.new(20, 0, 0), slope, 24)}`
+	)
+	local same = true
+	for speed = 0, 40, 0.7 do
+		local velocity = Vector3.new(speed * 0.6, -speed, speed * 0.8)
+		same = same and Slide.entrySpeed(velocity, flat, 24) == Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	end
+	check("pure on a flat floor it is exactly the level speed", same, "whatever the walking speed or the fall")
+	check(
+		"pure rising and falling add nothing",
+		entry(15, 50, flat, 24) == 15
+			and entry(15, -50, flat, 24) == 15
+			and entry(15, -50, slope, 24) == entry(15, 0, slope, 24),
+		"level and on the slope"
+	)
+	check(
+		"pure a slope adds nothing above the walking speed",
+		near(entry(20, 0, slope, 21), 21) and near(entry(23, 0, slope, 21), 23) and near(entry(14, 0, slope, 14), 14),
+		"so stepping onto one starts no slide too early"
+	)
 	check("pure may start 0.5 s after the last", can({ endedAt = 9.5 }), "allowed")
 
 	local student = Speed.current("Student", Speed.gainFor("Student", GameConfig.Slide.EndSpeed), false)
