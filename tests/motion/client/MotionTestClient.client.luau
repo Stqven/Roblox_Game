@@ -283,10 +283,28 @@ local function arms()
 			string.format("hands %.2f and elbows %.2f studs from her middle at least", hand, elbow)
 		)
 	end
-	-- Students keep the swing that was made for them.
-	local theirs = BodyMotion.step(BodyMotion.new(), inputOf(14), STEP)
-	local same = BodyMotion.step(BodyMotion.new(), inputOf(14, { hers = false }), STEP)
-	check("a Student's arms are left as they were", apart(theirs, same) < 0.01, "")
+	-- Students keep the swing of their own jog, and she doesn't use it.
+	local function fromJog(hers: boolean?): number
+		local state = BodyMotion.new()
+		local most = 0
+		for frame = 1, 180 do
+			local pose = BodyMotion.step(state, inputOf(GameConfig.Student.WalkSpeed, { hers = hers }), STEP)
+			if frame > 60 then
+				local jog = BodyMotion.sample("Jog", state.phase)
+				for _, part in { "LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm" } do
+					local _, angle = (jog.turns[part]:Inverse() * pose.turns[part]):ToAxisAngle()
+					most = math.max(most, math.deg(math.abs(angle)))
+				end
+			end
+		end
+		return most
+	end
+	local theirs, own = fromJog(nil), fromJog(true)
+	check(
+		"Students keep the arms of their own jog, and the Chaser has hers",
+		theirs < 0.5 and own > 10,
+		string.format("%.2f and %.1f degrees from the jog at most", theirs, own)
+	)
 	figure.model:Destroy()
 end
 
