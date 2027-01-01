@@ -285,6 +285,80 @@ local function criteria(player: Player)
 	)
 end
 
+-- The speed of one runner alone on the gym's stairs, up and down. A slope over their steps rises 1 stud
+-- every 1.4, as the school's does, from z -128.6 to a landing at -117.4, and a ramp goes on from -116
+-- to -100. Roblox applies a walking speed along the slope, so 24 becomes about 19.5 over the ground.
+local function stairs(player: Player)
+	become(player, "Student", "Alive")
+	local RISE, FOOT, STEPS = 1.4, -127.2, 8 -- of the steps that are seen
+	local LEAST = 19 -- studs/s over the ground
+	for _, way in { { "up", 180, -165 }, { "down", 0, -65 } } do
+		local name, yaw, from = way[1] :: string, way[2] :: number, way[3] :: number
+		for attempt = 1, 3 do
+			local route = { duration = 4, segments = { at(0, { yaw = yaw }) } }
+			-- It stays after a fall, so it is cleared first. A build without crashes never sets it.
+			local root = (player.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart
+			root:SetAttribute("KnockedBy", "")
+			local log = run(player, route, -28, from)
+			local knockedBy = root:GetAttribute("KnockedBy")
+			-- The lowest speed over each step, with one stretch as long before the foot and after the top.
+			local lowest = table.create(STEPS + 2, math.huge)
+			local least: any, slow, before, crossed = nil, 0, 0, false
+			for _, record in log do
+				local band = math.floor((record.position.Z - FOOT) / RISE) + 2
+				if band >= 1 and band <= STEPS + 2 then
+					lowest[band] = math.min(lowest[band], record.speed)
+					least = if least and least.speed <= record.speed then least else record
+					slow += if record.speed < 16 then 1 else 0
+				elseif least then
+					crossed = true
+				else
+					before = math.max(before, record.speed)
+				end
+			end
+			local shown = {}
+			for band = 1, STEPS + 2 do
+				table.insert(shown, string.format("%.0f", lowest[band]))
+			end
+			check(
+				`the run {name} the stairs crossed them`,
+				crossed and before > 23.5,
+				string.format("%.1f before", before)
+			)
+			if least and name == "up" then
+				check(
+					`KAN-79 the stairs don't brake a sprint up them, run {attempt}`,
+					least.speed >= LEAST,
+					string.format(
+						"least %.1f over the ground at z %.1f, at least %d",
+						least.speed,
+						least.position.Z,
+						LEAST
+					)
+				)
+			end
+			if least then
+				say(
+					string.format(
+						"REPORT alone %s the stairs, run %d: lowest by step from the foot: %s. Least %.1f at z %.1f, "
+							.. "height %.1f, gain %.2f, %s. %d steps of 1/60 s below 16. KnockedBy: %s",
+						name,
+						attempt,
+						table.concat(shown, " "),
+						least.speed,
+						least.position.Z,
+						least.position.Y,
+						least.gain,
+						tostring(least.state),
+						slow,
+						if knockedBy == "" then "nothing" else tostring(knockedBy)
+					)
+				)
+			end
+		end
+	end
+end
+
 local function halvings(log: { any }): (number, number)
 	local count, lowest = 0, 1
 	local top = false
@@ -381,13 +455,21 @@ local function rules(player: Player)
 	)
 
 	local wall = solid("SprintTestWall", Vector3.new(ARENA_X, 5, -30), Vector3.new(40, 10, 2))
+	-- The Chaser in a chase, because a Student falls down there, and that alone ends a sprint.
+	become(player, "Chaser", "Alive")
+	character:SetAttribute("SpottedChase", true)
 	task.wait(1)
 	log = sprintingPart(run(player, walkThenSprint(5)))
-	local last = log[#log] or { gain = -1, walk = 0 }
+	character:SetAttribute("SpottedChase", false)
+	become(player, "Student", "Alive")
+	local last, most = log[#log] or { gain = -1, walk = 0 }, 0
+	for _, record in log do
+		most = math.max(most, record.gain)
+	end
 	check(
 		"head-on wall",
-		last.gain >= 0 and last.gain < 0.05 and last.walk < walk + 1,
-		string.format("gain %.3f", last.gain)
+		most > 0.9 and last.gain >= 0 and last.gain < 0.05 and last.walk < GameConfig.Chaser.WalkSpeed + 1,
+		string.format("gain %.3f, after %.2f", last.gain, most)
 	)
 	wall:Destroy()
 
@@ -730,6 +812,7 @@ local function start()
 	end
 	task.wait(1)
 
+	stairs(runner)
 	if watcher then
 		networked(runner, watcher)
 	else

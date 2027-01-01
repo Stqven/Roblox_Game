@@ -8,6 +8,8 @@
 -- Holding, HoldUntil and RootedUntil, also on the Chaser's Player, and HeldBy and Thrown on the
 -- Student's, describe a hold. HoldService sets them. RootedUntil is on the clock of time(), and she
 -- can't walk before it.
+-- Watching, also on a Spectating player's Player, is the UserId of the Student they watch, or nil.
+-- SpectateService sets it.
 -- VisionState, also on Player, is how much that player sees as the Chaser: Tunnel until something
 -- sets it otherwise. ChaseService sets it, and VisionService checks sight with it.
 -- Attributes used by predicted movement live on the character and are written only by the movement
@@ -57,6 +59,18 @@ end
 
 function PlayerState.setThrown(player: Player, thrown: boolean)
 	player:SetAttribute("Thrown", thrown)
+end
+
+function PlayerState.getThrown(player: Player): boolean
+	return player:GetAttribute("Thrown") == true
+end
+
+function PlayerState.getWatching(player: Player): number?
+	return player:GetAttribute("Watching") :: any
+end
+
+function PlayerState.setWatching(player: Player, userId: number?)
+	player:SetAttribute("Watching", userId)
 end
 
 function PlayerState.setGrabReadyAt(player: Player, readyAt: number)

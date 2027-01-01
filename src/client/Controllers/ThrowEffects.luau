@@ -4,7 +4,7 @@
 -- removed by the server when the catch counts. If the round ends first, it is shown again.
 --
 -- The thrown player watches from a steady camera at the side, then from one above the school floor
--- until their next character.
+-- until their next character. SpectateController draws over that second one.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -433,6 +433,18 @@ local function update()
 		camera.CameraType = Enum.CameraType.Custom
 	end
 end
+
+-- For SpectateController: whether this player's throw is on show here, whether it hides this body, and the
+-- steady view above the school floor.
+function ThrowEffects.isShowing(player: Player): boolean
+	return shows[player] ~= nil
+end
+
+function ThrowEffects.hides(character: Model): boolean
+	return hidden[character] == true
+end
+
+ThrowEffects.schoolCamera = schoolCamera
 
 function ThrowEffects.start()
 	local player = Players.LocalPlayer

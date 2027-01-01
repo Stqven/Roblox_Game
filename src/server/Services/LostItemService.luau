@@ -8,7 +8,7 @@
 -- An item whose carrier is grabbed, leaves, loses their character or falls out of the map is set down
 -- where they last stood on a floor, with the same number. TaskService sees that and builds the task again.
 --
--- A wrong delivery is a mistake, raised once as TaskMistake in NoiseEvents. Letting go early is not.
+-- A wrong delivery is a mistake, sent once as TaskMistake to NoiseService. Letting go early is not.
 --
 -- In Studio, LostItems = false on Workspace leaves this task out, for tests that count tasks.
 local CollectionService = game:GetService("CollectionService")
@@ -17,7 +17,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ReachCheck = require(script.Parent.Parent.ReachCheck)
-local NoiseEvents = require(script.Parent.NoiseEvents)
+local NoiseService = require(script.Parent.NoiseService)
 local PlayerState = require(script.Parent.PlayerState)
 local TaskService = require(script.Parent.TaskService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -305,7 +305,7 @@ end
 local function mistake(_task: TaskService.Task, player: Player)
 	local root = livingRoot(player)
 	if root then
-		NoiseEvents.raise("TaskMistake", root.Position, player)
+		NoiseService:Emit("TaskMistake", root.Position, player)
 	end
 end
 

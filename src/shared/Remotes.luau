@@ -46,6 +46,23 @@ Remotes.list = table.freeze({
 	ThrowStarted = { unreliable = false },
 	-- Whether the Chaser sees the Student it is sent to. No one else is told.
 	Spotted = { unreliable = false },
+	-- Where the Chaser is on the minimap, to Students only. The round id, then "Seen" with her x and z
+	-- while a Student sees her, "Hidden" with the server time she was last seen and no place, or
+	-- "Clear" when the Chaser changes. Reliable, so that the three arrive in order.
+	Sighting = { unreliable = false },
+	-- The UserId of the Student a caught player asks to watch. SpectateService checks who that is.
+	Spectate = {
+		unreliable = false,
+		fromClient = {
+			args = { "number" },
+			roles = { "Student" },
+			statuses = { "Spectating" },
+			needsRound = true,
+		},
+	},
+	-- A noise's kind and place, for its sound. Only players in range are told, and the
+	-- Chaser only of a place near it.
+	NoiseMade = { unreliable = false },
 }) :: { [string]: Definition }
 
 -- Yields until the server has created the remote.

@@ -22,14 +22,8 @@ function Authority.simulatedPlayers(): { Player }
 	return { Players.LocalPlayer }
 end
 
--- The direction the player's view faces around the vertical axis, in radians, or nil if unknown.
--- It comes from the client, so it may be nil or not finite.
-function Authority.viewYaw(player: Player): number?
-	local camera = player:GetCameraState() :: any
-	local frame = camera and camera.CFrame
-	if typeof(frame) ~= "CFrame" then
-		return nil
-	end
+-- The direction a view faces around the vertical axis, in radians. 0 is -Z, turning to -X.
+function Authority.yawOf(frame: CFrame): number
 	-- From the look vector, which the lean of a wall run doesn't roll. Looking almost straight up or
 	-- down it says nothing, and the right vector stays level then.
 	local look = frame.LookVector
@@ -38,6 +32,17 @@ function Authority.viewYaw(player: Player): number?
 	end
 	local right = frame.RightVector
 	return math.atan2(-right.Z, right.X)
+end
+
+-- The direction the player's view faces around the vertical axis, in radians, or nil if unknown.
+-- It comes from the client, so it may be nil or not finite.
+function Authority.viewYaw(player: Player): number?
+	local camera = player:GetCameraState() :: any
+	local frame = camera and camera.CFrame
+	if typeof(frame) ~= "CFrame" then
+		return nil
+	end
+	return Authority.yawOf(frame)
 end
 
 -- How far the player's view looks up, in radians, less than 0 looking down, or nil if unknown. From
@@ -83,8 +88,9 @@ function Authority.bindPose(step: (player: Player) -> ())
 end
 
 -- Runs step 60 times a second on the server only, just after the step given to bind. For rules that
--- read what that step did. It does nothing on a client.
-function Authority.bindServer(step: (delta: number) -> ())
+-- read what that step did. It does nothing on a client. The engine gives no order to steps with the same
+-- priority, so one that must follow the others says that it is last.
+function Authority.bindServer(step: (delta: number) -> (), last: boolean?)
 	if not RunService:IsServer() then
 		return
 	end
@@ -95,7 +101,7 @@ function Authority.bindServer(step: (delta: number) -> ())
 			failed = true
 			warn(`A server step failed: {problem}`)
 		end
-	end, Enum.StepFrequency.Hz60, PRIORITY + 1)
+	end, Enum.StepFrequency.Hz60, PRIORITY + (if last then 2 else 1))
 end
 
 return Authority

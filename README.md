@@ -24,11 +24,15 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `sprint.project.json` | The sprint test place, with `tests/sprint`, on the gym map. Never published |
 | `stamina.project.json` | The stamina test place, with `tests/stamina`, on the gym map. Never published |
 | `slide.project.json` | The slide test place, with `tests/slide`, on the gym map. Never published |
+| `crash.project.json` | The crash test place, with `tests/crash`, on the gym map: run it as a multiplayer test with 3 players. Never published |
 | `wall.project.json` | The wall run test place, with `tests/wall`, on the gym map. Never published |
 | `grab.project.json` | The grab test place, with `tests/grab`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
+| `spectate.project.json` | The spectating test place, with `tests/spectate`, on the school map: run it as a multiplayer test with 4 players. With 3 it skips the checks that need a second Student to watch. Never published |
+| `spectate-stream.project.json` | The same test place with only 128 studs of the school loaded round each player. It checks only that a far part of the school loads for a watcher. Needs 4 players. Never published |
 | `items.project.json` | The lost item test place, with `tests/items`, on the school map: run it as a multiplayer test with 3 players. It kicks a player. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
+| `sighting.project.json` | The minimap test place, with `tests/sighting`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `mask.project.json` | The Chaser's screen mask test place, with `tests/mask`, on the school map: press Play, then run it as a multiplayer test with 3 players. Never published |
 | `tests` with `test.project.json` | Test-only scripts, never published |
 | `hud.project.json` | The HUD test place: run it as a multiplayer test with 1 player, as a plain Play skips the two-client checks. Never published |
@@ -98,6 +102,10 @@ Each time you work:
 | G | | Let the Student go |
 | Space | Jump | Jump |
 
+A caught Student watches the rest of the round through the eyes of a Student who is still in. The left
+and right arrows, or the buttons, change who that is. V swaps to fixed room cameras and back, for anyone
+who finds the moving view uncomfortable. Its key is temporary until there is a settings screen.
+
 Sprinting uses stamina, shown by the bar at the bottom of the screen. When it runs out, you can sprint
 again once some of it has come back.
 
@@ -160,6 +168,9 @@ each sprint: how long to top speed and how far in the first 1.5 s.
 To change it, edit the layout at the top of `tools/map/build_gym.py` and run
 `python3 tools/map/build_gym.py`. It writes `tests/gym/map`; don't edit that by hand.
 
+The steps of its stairs, and of the school's, are only seen. Players walk on an invisible slope along
+their front edges, because every step brakes someone who sprints.
+
 ## School style kit
 
 The look and lamp sound of the school, shown in a dim test hallway beside a greybox copy of it. The rules, the steps only a
@@ -217,6 +228,11 @@ fits the gaps, palms that reach the floor in standing up) and then writes
 `src/shared/Movement/BodyClips.luau`. Nothing is written if a check
 fails, and nothing has to be uploaded. In `build/body`, `--video` films a chase, `--chaser` her walk,
 grab and throw, and `--quiet` her own model in her walk and quiet walk, noticing a noise and spotting a Student.
+
+The Chaser's arms are far longer than a Student's, so her walk takes them from a clip of its own, `Prowl`, for
+everyone but herself: on her own screen her hands would be out of sight. The checks also fail if an arm goes into
+her dress or a hand crosses over while she stands, walks, sneaks, spots a Student or notices a noise. A grab and a
+throw aren't checked for that.
 
 `tools/body/figure.py` poses her model as `PrincipalFigure` and `ChaserLook` do in the game, to check and film
 the quiet walk. Change them together.
@@ -294,6 +310,18 @@ being told, are for people to judge.
 .tools/rojo build slide.project.json --output build/slide.rbxl
 ```
 
+## Crash test
+
+It runs Students into walls and into each other by itself, and prints `PASS` and `FAIL` lines. Use a
+multiplayer test with 3 players; a plain Play checks the walls only. Run it again with the inbound and
+outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whether the bump sound
+tells a Student that it was a player and not the Chaser is for people to judge, and so is how fair it
+feels when two friends who run together fall: the `FELL` lines give the speeds and angles.
+
+```
+.tools/rojo build crash.project.json --output build/crash.rbxl
+```
+
 ## Wall run test
 
 It drives one character itself and prints `PASS`, `FAIL` and `SKIPPED` lines. Press Play (1 player,
@@ -332,14 +360,33 @@ prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients.
 It picks up, carries, returns and drops items between three players, forces another carrier's prompt, has
 the Chaser grab a carrier, and prints `PASS` and `FAIL` lines. It also breaks a locker in three ways to see
 that no item is given to it, and walls in a start to see that the other Students keep their lockers.
+It knocks a carrier down too, to see that E does nothing until they stand and that they keep the item.
 Use a multiplayer test with 3 clients.
 
 ```
 .tools/rojo build items.project.json --output build/items.rbxl
 ```
 
+It works out where the locker's prompt is drawn against the number on the plate, for several screens and
+distances, and compares that with the prompt Roblox really drew, in `PlayerGui.ProximityPrompts`. A
+`NOT CHECKED` line means that Roblox didn't say where it drew it: then look at it.
+
 Whether the number is easy to read while running, and how the labels and symbols look, is for people to
 judge.
+
+## Noise test
+
+It makes each kind of noise in a real round and checks that it counts once, where the Student is, and not
+too soon after another. It also checks who hears it, that a leaver's noise goes on, and that no remote
+makes one, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients. Whether the sounds
+fit, and how loud they should be, is for people to judge.
+
+```
+.tools/rojo build noise.project.json --output build/noise.rbxl
+```
+
+In Studio only, set the `NoiseDebug` attribute on Workspace to `true` to draw where each noise was, its
+kind and how far it carries, for 4 seconds. Every player sees it, so clear it again afterwards.
 
 ## Vision test
 
@@ -358,6 +405,24 @@ the Chaser that vision. Clear it to go back to `Tunnel`. It changes the screen m
 To record lag cases, set the inbound and outbound minimum delay in Studio's `NetworkSettings` to
 75 ms each, play, and note each time a Student felt hidden but was seen. Set them back to 0
 afterwards.
+
+## Minimap
+
+Students have a small map of the school with north up and their own arrow. While any Student has the
+Chaser in front of them, in sight and within 100 studs for 0.2 seconds, every Student's map shows her.
+After that it shows a `?` where she was last seen, with the seconds since. The server decides this, and
+sends no place for her while no Student sees her. Caught Students keep the map without an arrow.
+
+The test moves the players and turns their cameras itself, and prints `PASS`, `FAIL` and `SKIPPED`
+lines in the server's output, with what each client drew and was sent. Use a multiplayer test with 3
+players. It takes a few minutes. The 0.5 second check is skipped unless the inbound and outbound
+minimum delay in Studio's `NetworkSettings` are set to 75 ms each: run it again with them set, and set
+them back to 0 afterwards. Whether the map reads well on a phone and the icons are clear is for people
+to judge.
+
+```
+.tools/rojo build sighting.project.json --output build/sighting.rbxl
+```
 
 ## Chase test
 
@@ -403,7 +468,8 @@ line, which is not a pass, if Studio won't add one. It takes several minutes.
 
 ## Changing the map
 
-The files in `map` and the picture in `docs/maps/school.svg` are generated. Don't edit them.
+The files in `map`, the picture in `docs/maps/school.svg` and the minimap's copy in
+`src/client/SchoolMap.luau` are generated. Don't edit them.
 
 1. Edit the layout at the top of `tools/map/build_map.py`.
 2. Run `python3 tools/map/build_map.py`. It checks the generated parts and writes nothing if a check fails.

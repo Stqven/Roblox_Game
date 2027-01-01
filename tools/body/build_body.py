@@ -69,6 +69,21 @@ def check_quiet(expect):
     expect("Quiet has a foot down", flat < 5, f"the flatter foot is tipped {flat:.1f} degrees at most")
     expect("Quiet skirt", through < 0.03, f"a leg comes {through:.3f} studs through it at most")
     expect("Quiet hem", hem > 0, f"lowest point {hem:.2f}")
+    check_arms(expect, her, meshes[0])
+
+
+def check_arms(expect, her, body):
+    """Her arms on her own model: never in the dress, and each hand on its own side."""
+    for name, make, quiet in (("Idle", clips.idle, 0), ("Prowl", clips.prowl, 0), ("Quiet", clips.quiet, 1),
+                              ("Spot", clips.spot, 0), ("Notice", clips.notice, 0)):
+        gap, own, steps = 9, 9, 24
+        for i in range(steps):
+            her.pose(make(i / steps)[0], quiet)
+            her.show()
+            near, side = figure.arm_gap(her, figure.cloth(body)[0])
+            gap, own = min(gap, near), min(own, side)
+        expect(f"{name} arms, on her model", gap > 0 and own > 0.2,
+               f"{gap:.2f} studs from the dress and {own:.2f} from her middle at least")
 
 
 def check():
@@ -95,7 +110,8 @@ def check():
         # A strike may be quicker than the eye can follow.
         expect(f"{name} turns", worst <= (45 if name in ("Grab", "Throw") else 25), f"{worst:.1f} degrees in a 60 fps frame at most, {which}")
         lowest, part = min((c.y, part) for p in poses for part in PARTS if "Foot" in part or "Torso" in part for c in corners(p, part))
-        if name not in ("Jump", "Fall"):
+        # The game takes only the arms from Prowl.
+        if name not in ("Jump", "Fall", "Prowl"):
             expect(f"{name} floor", lowest > -0.12, f"lowest point {lowest:.2f}, {part}")
         if speed:
             expect(f"{name} legs reach", max(s for _, s in made) < 0.06, f"short by {max(s for _, s in made):.3f} studs")
@@ -246,9 +262,7 @@ def chaser_reel(fps):
 
 def walk(phase):
     """Her walk at 10 studs a second, as the game mixes it, and how far a loop of it goes."""
-    share = 3 / 7
-    pose = blend(clips.gait(clips.WALK, phase)[0], clips.gait(clips.JOG, phase)[0], share)
-    return pose, clips.mix(clips.WALK["loop"], clips.JOG["loop"], share)
+    return clips.prowl(phase)[0], clips.CLIPS["Prowl"][2]
 
 
 def quiet_reel(fps):

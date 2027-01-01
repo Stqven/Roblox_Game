@@ -25,6 +25,9 @@ local ROUND, HANG, MOST = 0.7, 0.07, 1.75
 local COLUMNS = 10 -- chains of bones round the skirt
 -- Lying low: tipped back round her feet, raised so that her back is on the floor.
 local LOW = CFrame.new(0, 0.9, -3) * CFrame.Angles(math.rad(82), 0, 0)
+-- Her dress is widest beside her elbows, so an upper arm that hangs keeps this far out for each stud down.
+local ARM_CLEAR = 0.52
+local HANGING = 0.5 -- how far down it points, from 0 to 1, for all of that. A raised arm is left alone
 -- An arm drawn in, beside a wall.
 local TUCKED = Vector3.new(0.1, -1, -0.06).Unit
 
@@ -40,6 +43,7 @@ export type Pose = {
 	hips: CFrame?, -- how far her hips turn and move, for a throw
 	limbs: { [string]: Vector3 }, -- by bone, the way the avatar's limb points
 	quiet: number?, -- how much of her sneak is in it, from 0 to 1
+	free: number?, -- how far her arms may go over her dress, from 0 to 1, as in a throw
 	feet: { [string]: CFrame }?, -- by side, how the avatar's foot is turned, for the sneak
 	reach: { [string]: Aimed }, -- by side
 	hang: { [string]: Aimed }, -- the same, but a wall still draws the arm in
@@ -185,6 +189,12 @@ function PrincipalFigure.pose(figure: Figure, base: CFrame, pose: Pose)
 		for _, limb in { "UpperArm", "LowerArm", "UpperLeg", "LowerLeg" } do
 			local name = side .. limb
 			local direction = pose.limbs[name]
+			if direction and limb == "UpperArm" then
+				local sign = if side == "Left" then -1 else 1
+				local hanging = math.clamp(-direction.Y / HANGING, 0, 1) * (1 - (pose.free or 0))
+				local short = math.max(-direction.Y * ARM_CLEAR - direction.X * sign, 0)
+				direction = (direction + Vector3.new(short * hanging * sign, 0, 0)).Unit
+			end
 			if direction then
 				aim(name, direction, 1)
 			end

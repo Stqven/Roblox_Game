@@ -85,11 +85,14 @@ return table.freeze({
 	}),
 
 	Fall = table.freeze({
-		CrashSpeed = 22, -- studs/s
+		CrashSpeed = 22, -- studs/s into a wall
+		StudentCrashSpeed = 8, -- studs/s between two Students when one runs or slides, TEMPORARY
 		CrashAngle = 30, -- degrees
 		KnockdownTime = 1.5, -- s
 		PairCooldown = 3, -- s
 		HardDropHeight = 14, -- studs
+		SpawnProtection = 2, -- s without a crash after a character is free to move
+		ViewTime = 0.2, -- s the view takes down, and up again
 	}),
 
 	-- The round collision body around every character. See BodyService.
@@ -167,6 +170,12 @@ return table.freeze({
 		FaceFullTime = 3, -- s, TEMPORARY. Then her face is dimmed for the Student
 		SoundRadius = 50, -- studs
 		DarkTime = 0.5, -- s
+	}),
+
+	Spectate = table.freeze({
+		SmoothTime = 0.15, -- s the watched view takes to follow
+		RoomCameraHeight = 8, -- studs above the floor, TEMPORARY
+		RoomCameraStay = 2, -- s, the least between two cuts, TEMPORARY
 	}),
 
 	Noise = table.freeze({

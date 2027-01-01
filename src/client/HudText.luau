@@ -22,12 +22,24 @@ return table.freeze({
 	StudentsLeft = "Students left: {count}",
 	Tasks = "Tasks: {done} / {total}",
 
+	-- On the minimap, where the Chaser was last seen and how long ago.
+	MapLastSeen = "?",
+	MapSeconds = "{count} s",
+
 	-- Over the bar that shows how long until the Chaser can grab again.
 	Grab = "Grab",
 
 	-- What the Chaser can do with a Student in her hands.
 	HoldKeys = "Right click: throw    G: let go    {time}",
 	HoldOther = "Throw or let go    {time}",
+
+	-- Under the view of a caught player. A key may follow the last four, in brackets.
+	Watching = "Watching {name}",
+	NoOneToWatch = "No one left to watch",
+	WatchPrevious = "Previous",
+	WatchNext = "Next",
+	WatchRoom = "Room camera",
+	WatchEyes = "Their eyes",
 
 	-- The card shown when a round gives a player a role.
 	RoleCardTitle = table.freeze({

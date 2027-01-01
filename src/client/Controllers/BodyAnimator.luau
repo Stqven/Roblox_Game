@@ -185,6 +185,7 @@ local function update(player: Player)
 			held = player:GetAttribute("Status") == "Grabbed",
 			own = player == Players.LocalPlayer,
 			standUp = standingUp(character, body, player == Players.LocalPlayer, now),
+			hers = player:GetAttribute("Role") == "Chaser",
 			quiet = quiet,
 			chasing = chasing,
 			busy = busy,

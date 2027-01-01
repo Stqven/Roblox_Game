@@ -306,6 +306,94 @@ local function figurePose(pose: any, quiet: number, run: number): any
 	}
 end
 
+-- Her arms on her own model, which are far longer than an avatar's: beside her dress and never crossed.
+local function arms()
+	local figure = PrincipalFigure.new(workspace)
+	local index, world = figure.index, figure.world
+	for _, case in
+		{
+			{ "standing", 0, false },
+			{ "in her walk", GameConfig.Chaser.WalkSpeed, false },
+			{ "towards a noise", GameConfig.Chaser.NoiseSpeed, false },
+			{ "in the sneak", GameConfig.Chaser.QuietSpeed, true },
+		} :: { any }
+	do
+		local name, speed, quiet = case[1], case[2], case[3]
+		local state = BodyMotion.new()
+		local hand, elbow = math.huge, math.huge
+		for frame = 1, 180 do
+			local pose = BodyMotion.step(state, inputOf(speed, { quiet = quiet, hers = true }), STEP)
+			if frame > 60 then
+				PrincipalFigure.pose(figure, CFrame.new(150, 0, 150), figurePose(pose, BodyMotion.sneaking(state), 0))
+				for side, sign in { Left = -1, Right = 1 } do
+					local wrist = world[index[side .. "Hand"]]
+					local tip = wrist * Vector3.new(0, 0.7, 0)
+					hand = math.min(hand, wrist.Position.X * sign, tip.X * sign)
+					elbow = math.min(elbow, world[index[side .. "LowerArm"]].Position.X * sign)
+				end
+			end
+		end
+		check(
+			`{name}, her hands stay on their own sides and her elbows clear of her dress`,
+			hand > 0.7 and elbow > 1.2,
+			string.format("hands %.2f and elbows %.2f studs from her middle at least", hand, elbow)
+		)
+	end
+	-- Students keep the swing of their own jog, and she doesn't use it.
+	local function fromJog(hers: boolean?): number
+		local state = BodyMotion.new()
+		local most = 0
+		for frame = 1, 180 do
+			local pose = BodyMotion.step(state, inputOf(GameConfig.Student.WalkSpeed, { hers = hers }), STEP)
+			if frame > 60 then
+				local jog = BodyMotion.sample("Jog", state.phase)
+				for _, part in { "LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm" } do
+					local _, angle = (jog.turns[part]:Inverse() * pose.turns[part]):ToAxisAngle()
+					most = math.max(most, math.deg(math.abs(angle)))
+				end
+			end
+		end
+		return most
+	end
+	local theirs, own = fromJog(nil), fromJog(true)
+	check(
+		"Students keep the arms of their own jog, and the Chaser has hers",
+		theirs < 0.5 and own > 10,
+		string.format("%.2f and %.1f degrees from the jog at most", theirs, own)
+	)
+	-- The rule for her dress moves only an arm that hangs, and not in a throw.
+	local thrown = BodyMotion.sample("Idle", 0)
+	BodyMotion.act(thrown, "Throw", 0.75)
+	local function moved(free: number): number
+		local asked = figurePose(thrown, 0, 0)
+		asked.free = free
+		PrincipalFigure.pose(figure, CFrame.new(150, 0, 150), asked)
+		return math.deg(world[index.RightUpperArm].UpVector:Angle(asked.limbs.RightUpperArm))
+	end
+	check(
+		"her arm follows through across her body in a throw",
+		moved(1) < 1 and moved(0) > 20,
+		string.format("%.1f degrees off in a throw, and %.1f if it wasn't let go", moved(1), moved(0))
+	)
+	local raised = figurePose(BodyMotion.sample("Idle", 0), 0, 0)
+	raised.limbs.RightUpperArm = Vector3.new(-0.5, 0.2, -1).Unit
+	PrincipalFigure.pose(figure, CFrame.new(150, 0, 150), raised)
+	local lifted = math.deg(world[index.RightUpperArm].UpVector:Angle(raised.limbs.RightUpperArm))
+	check("a raised arm is left alone", lifted < 1, string.format("%.1f degrees", lifted))
+
+	-- On her own screen her walk keeps its arms, or her hands would be out of sight.
+	local mine, other = BodyMotion.new(), BodyMotion.new()
+	local differ = 0
+	for _ = 1, 120 do
+		local walk = { own = true, hers = true }
+		local a = BodyMotion.step(mine, inputOf(GameConfig.Chaser.WalkSpeed, walk), STEP)
+		local b = BodyMotion.step(other, inputOf(GameConfig.Chaser.WalkSpeed, { own = true }), STEP)
+		differ = math.max(differ, (apart(a, b)))
+	end
+	check("her own view of her walk is as it was", differ < 0.5, string.format("%.2f degrees apart at most", differ))
+	figure.model:Destroy()
+end
+
 -- Her sneak: from her walk into it and out again, and then on her own model.
 local function sneak()
 	local walkSpeed, quietSpeed = GameConfig.Chaser.WalkSpeed, GameConfig.Chaser.QuietSpeed
@@ -315,7 +403,7 @@ local function sneak()
 		local steps = 0
 		for _ = 1, math.round(seconds / STEP) do
 			local before = state.phase
-			local pose = BodyMotion.step(state, inputOf(speed, { quiet = quiet }), STEP)
+			local pose = BodyMotion.step(state, inputOf(speed, { quiet = quiet, hers = true }), STEP)
 			steps += ((state.phase - before) % 1) * 2
 			if last then
 				local angle, part = apart(last, pose)
@@ -356,7 +444,7 @@ local function sneak()
 
 	-- On her model, which has longer legs, at the speed of the quiet walk.
 	state = BodyMotion.new()
-	local input = inputOf(quietSpeed, { quiet = true })
+	local input = inputOf(quietSpeed, { quiet = true, hers = true })
 	for _ = 1, 60 do
 		BodyMotion.step(state, input, STEP)
 	end
@@ -549,7 +637,7 @@ local function reacts()
 			local spots = name == "Spot"
 			local before: any = nil
 			for _ = 1, 60 do
-				before = BodyMotion.step(body, inputOf(speed, { quiet = quiet }), STEP)
+				before = BodyMotion.step(body, inputOf(speed, { quiet = quiet, hers = true }), STEP)
 			end
 			for index = 0, 60 do
 				local goes = if letGo then GameConfig.Chaser.WalkSpeed else speed
@@ -779,6 +867,7 @@ story()
 standingUp()
 acts()
 sneak()
+arms()
 reacts()
 wiring()
 view()

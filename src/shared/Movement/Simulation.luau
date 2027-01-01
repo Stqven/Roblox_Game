@@ -7,8 +7,10 @@
 -- GrabStartedAt and GrabReadyTime, on the clock of time(), are the Chaser's last swing and when the
 -- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
 -- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
+-- GrabReadyTime is on the root, as the engine caps all the attributes of one instance at 1024 bytes.
 -- SlideState adds the slide, and while it lasts, the speed and direction are its own. It also adds the
 -- pause after a cancelled slide, in which the body can turn but not move.
+-- CrashState adds crashes. A Student who is down can only look round.
 -- WallRunState adds the wall run, and while it lasts, the way walked follows the wall.
 -- Stamina adds its own attributes, and a tired character can't run.
 -- SpottedChase is the one attribute here that the step only reads. ChaseService sets it on the server.
@@ -17,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 
 local Actions = require(script.Parent.Actions)
 local Authority = require(script.Parent.Authority)
+local CrashState = require(script.Parent.CrashState)
 local SlideState = require(script.Parent.SlideState)
 local Speed = require(script.Parent.Speed)
 local SprintState = require(script.Parent.SprintState)
@@ -151,9 +154,9 @@ local function read(character: Model, inputs: { [string]: boolean }): Actions.St
 	}
 end
 
-local function set(character: Model, name: string, value: string | number)
-	if character:GetAttribute(name) ~= value then
-		character:SetAttribute(name, value)
+local function set(instance: Model | BasePart, name: string, value: string | number)
+	if instance:GetAttribute(name) ~= value then
+		instance:SetAttribute(name, value)
 	end
 end
 
@@ -174,6 +177,7 @@ local function step(player: Player, delta: number)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if humanoid and humanoid.Health <= 0 then
+		CrashState.drop(character)
 		SlideState.drop(character, time())
 		WallRunState.drop(character)
 		return
@@ -184,7 +188,7 @@ local function step(player: Player, delta: number)
 
 	local now = time()
 	local grabStartedAt = (character:GetAttribute("GrabStartedAt") or -1) :: any
-	local grabReadyTime = (character:GetAttribute("GrabReadyTime") or 0) :: any
+	local grabReadyTime = (root:GetAttribute("GrabReadyTime") or 0) :: any
 	-- A swing can't be spun round: its aim turns slowly until it is over.
 	local swinging = Swing.isSwinging(grabStartedAt, now)
 	local aim = (character:GetAttribute("GrabAim") or 0) :: any
@@ -203,10 +207,12 @@ local function step(player: Player, delta: number)
 		look = face(player, character, humanoid, root, delta, if swinging then aim else nil, maxTurn)
 	end
 
-	local allowed = Actions.allowed(role, status)
+	local down = CrashState.step(player, character, humanoid, root, role, status, now)
+	local allowed = Actions.allowed(role, status) and not down
 	Stamina.prepare(character, role)
 	local tired = Stamina.isTired(character)
 	local inputs = readInputs(player)
+	inputs.Blocked = inputs.Blocked or down
 	local override = Simulation.directionOverride
 	local move = (override and override(player)) or humanoid.MoveDirection
 	-- For a moment after letting go, and while throwing, the Chaser can only look round.
@@ -250,7 +256,7 @@ local function step(player: Player, delta: number)
 	end
 	set(character, "GrabAim", aim)
 	set(character, "GrabStartedAt", grabStartedAt)
-	set(character, "GrabReadyTime", grabReadyTime)
+	set(root, "GrabReadyTime", grabReadyTime)
 
 	-- Before the sprint, which it holds, and for a held Student too, so that a grab ends a slide.
 	local sliding, low, slideSpeed, standing, pending = SlideState.step(character, humanoid, root, {
@@ -262,6 +268,7 @@ local function step(player: Player, delta: number)
 		rooted = rooted,
 		pressed = Actions.has(state.pressed, "Slide"),
 		released = Actions.released(old, inputs),
+		down = down,
 		move = move,
 		now = now,
 	})
@@ -297,7 +304,7 @@ local function step(player: Player, delta: number)
 		look = look,
 	})
 	-- Outside a round walking stays on, but jumping doesn't.
-	humanoid.WalkSpeed = if held or rooted or standing then 0 elseif sliding then slideSpeed else speed
+	humanoid.WalkSpeed = if held or rooted or down or standing then 0 elseif sliding then slideSpeed else speed
 	Stamina.step(character, role, spending, now, Authority.STEP)
 	humanoid.JumpHeight = if allowed
 			and not holding

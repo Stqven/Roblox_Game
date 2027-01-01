@@ -37,6 +37,7 @@ local rayParams: RaycastParams? = nil
 -- Characters that are no player's, given a cone by add.
 local standIns: { [Model]: boolean } = {}
 local rayMap: Instance?, rayWindows: Instance?, rayTables: Instance?, rayBaseplate: Instance? = nil, nil, nil, nil
+local raySlopes: Instance? = nil
 local floorParams = RaycastParams.new()
 
 local function dress(part: BasePart, name: string)
@@ -122,19 +123,29 @@ local function wallParams(): RaycastParams?
 	end
 	local windows = map:FindFirstChild("Windows")
 	local tables = map:FindFirstChild("Tables")
+	local slopes = map:FindFirstChild("Slopes")
 	-- The ground floor of the school is the Baseplate, outside the map.
 	local baseplate = Workspace:FindFirstChild("Baseplate")
-	if not rayParams or rayMap ~= map or rayWindows ~= windows or rayTables ~= tables or rayBaseplate ~= baseplate then
+	if
+		not rayParams
+		or rayMap ~= map
+		or rayWindows ~= windows
+		or rayTables ~= tables
+		or raySlopes ~= slopes
+		or rayBaseplate ~= baseplate
+	then
 		local params = RaycastParams.new()
 		params.IncludeInstances = { map }
 		params.ExcludeInstances = if windows then { windows } else {}
 		floorParams.IncludeInstances = if baseplate then { map, baseplate } else { map }
-		-- The cone runs on under a table, also when she stands on one.
+		-- The cone runs on under a table, also when she stands on one. On stairs it lies on the steps that
+		-- are seen, not on the slope over them, which would need a strip for every few hundredths of a stud.
 		local notFloor = {}
-		for _, model in { windows, tables } do
+		for _, model in { windows, tables, slopes } do
 			table.insert(notFloor, model)
 		end
 		floorParams.ExcludeInstances = notFloor
+		raySlopes = slopes
 		rayParams, rayMap, rayWindows, rayTables, rayBaseplate = params, map, windows, tables, baseplate
 	end
 	return rayParams
