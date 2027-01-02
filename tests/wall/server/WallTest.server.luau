@@ -6,9 +6,12 @@
 --
 -- A plain Play checks everything but the prediction. For that, set the inbound and outbound minimum
 -- delay in Studio's NetworkSettings to 75 ms each, run it again, and set them back to 0 afterwards.
--- To run some sections only, set the WallTestOnly attribute on Workspace to their names before Play,
--- as printed after ---, with spaces or commas between. Whether the lean is comfortable, the hand reads as touching, the steps sound
--- sharper and the stripe is seen early is for people to judge.
+-- To run some sections only, set the WallTestOnly attribute on Workspace to their names before
+-- Play, as printed after ---, with spaces or commas between. Whether the lean is comfortable, the
+-- hand reads as touching, the steps sound sharper and the stripe is seen early is for people to
+-- judge.
+--
+-- The engine drops a WallTestOnly longer than 50 characters at Play, and everything runs.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -647,6 +650,20 @@ local function rules(player: Player)
 	clear()
 end
 
+-- Waits for the character that SpawnService loads Players.RespawnTime after a death. Loading one here
+-- too would have that one replace it in the middle of a later check.
+local function respawn(player: Player)
+	local dead = player.Character
+	local limit = os.clock() + Players.RespawnTime + 10
+	while (player.Character == dead or not player.Character) and os.clock() < limit do
+		task.wait()
+	end
+	if player.Character == dead then
+		player:LoadCharacterAsync()
+	end
+	task.wait(3)
+end
+
 local function interrupts(player: Player)
 	wall(1, WALL_Z, -150)
 	local cases: { { any } } = {
@@ -697,8 +714,7 @@ local function interrupts(player: Player)
 		})
 		check(`{case[1]} ends it and leaves the sink off`, ran and stopped, `ran {ran}, stopped {stopped}`)
 		if case[1] == "death" then
-			player:LoadCharacterAsync()
-			task.wait(3)
+			respawn(player)
 		end
 	end
 	clear()
@@ -1216,8 +1232,7 @@ local function jumpInterrupts(player: Player)
 		})
 		check(`{case[1]} ends a flight`, flew and ended, detail)
 		if case[1] == "death" then
-			player:LoadCharacterAsync()
-			task.wait(3)
+			respawn(player)
 		end
 	end
 	clear()
@@ -1235,10 +1250,21 @@ local function jumpView(player: Player)
 			local levelled = after(result.samples, true, function(entry)
 				return entry.lean == 0
 			end)
+			local gain, height = 0, -math.huge
+			for _, entry in result.log do
+				gain, height = math.max(gain, entry.gain), math.max(height, entry.position.Y)
+			end
 			check(
 				`{name}: the lean is gone 0.2 s after a jump`,
 				#launchesIn(result.log) == 1 and levelled >= 0 and levelled <= 0.2,
-				string.format("%.3f s", levelled)
+				string.format(
+					"%.3f s, %d runs, %d launches, gain up to %.2f, root up to %.2f",
+					levelled,
+					#runs(result.log),
+					#launchesIn(result.log),
+					gain,
+					height
+				)
 			)
 			local launch = launchesIn(result.log)[1]
 			local off, steps = 0, 0

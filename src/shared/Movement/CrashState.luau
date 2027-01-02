@@ -9,8 +9,9 @@
 -- It leaves these attributes on the character's root: KnockedUntil, read through Knockdown;
 -- KnockedBy, "Wall", "Student" or "Fall", the last knockdown's cause, and "" before one;
 -- CrashFreeSince, when the character was first free to move, -1 before that; and FallTop, the highest
--- the feet have been since leaving the floor. On the floor, or for someone who can't fall, FallTop
--- is a value far below any floor.
+-- the feet have been since leaving the floor, less FallLift. On the floor, or for someone who can't
+-- fall, FallTop is a value far below any floor. FallFloor is the height of the floor last stood on, and
+-- FallLift how far a jump's take-off lifted the feet above it, which doesn't count towards a fall.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -41,8 +42,13 @@ local PROBE_WIDTH = 0.6 -- studs
 local PROBE_HEIGHT = 1.8 -- studs, a little less than the standing round body
 local PROBE_LOW_HEIGHT = 1.6 -- studs, and less than the low one
 local STEEPEST = 0.5 -- the most that a wall's normal may point up or down
-local NO_FALL = -100000 -- what FallTop reads with no fall under way
+local NO_FALL = -100000 -- what FallTop reads with no fall under way, and FallFloor with no floor
 local FALL_SLACK = 1e-3 -- studs
+-- TEMPORARY: in the humanoid's Jumping state the engine holds the take-off speed for about 3 steps
+-- before gravity acts, so a jump rises about 9.7 studs and not Movement.JumpHeight. This lift is left
+-- out of a hard fall, so that a jump counts as JumpHeight. It is never taken as more than this many
+-- steps' worth.
+local HELD_STEPS = 4
 
 -- Each player's last few steps. Not in attributes: the two sides measure speeds a hair
 -- apart, and the engine would correct the client on every step. When prediction runs a step again,
@@ -168,17 +174,51 @@ function CrashState.knock(character: Model, cause: Cause, now: number)
 	end
 end
 
+local function rounded(value: number): number
+	return math.floor(value * 10 + 0.5) / 10
+end
+
+local function clearFall(root: BasePart)
+	set(root, "FallTop", NO_FALL)
+	set(root, "FallFloor", NO_FALL)
+	set(root, "FallLift", 0)
+end
+
+-- How far the jump under way has lifted the feet before gravity took hold.
+local function liftOf(humanoid: Humanoid, root: BasePart, feet: number): number
+	local lift = root:GetAttribute("FallLift") :: number
+	local floor = root:GetAttribute("FallFloor") :: number
+	if floor == NO_FALL or humanoid:GetState() ~= Enum.HumanoidStateType.Jumping then
+		return lift
+	end
+	local takeoff = math.sqrt(2 * Workspace.Gravity * GameConfig.Movement.JumpHeight)
+	-- Held while it still rises at that speed: less than half a step's worth of gravity off it. The
+	-- state lasts longer, and a wall jump is slower.
+	if root.AssemblyLinearVelocity.Y < takeoff - Workspace.Gravity * Authority.STEP / 2 then
+		return lift
+	end
+	local most = takeoff * HELD_STEPS * Authority.STEP
+	local risen = rounded(math.min(feet - floor, most))
+	if risen > lift then
+		set(root, "FallLift", risen)
+		return risen
+	end
+	return lift
+end
+
 -- Follows the body while it is off the floor, and knocks it down if it lands from too high. A wall
 -- run is not the floor, so the highest point carries on through one.
 local function fall(player: Player, character: Model, humanoid: Humanoid, root: BasePart, now: number)
 	-- Also the Chaser, the lobby, someone held or anchored, and the protection after spawning.
 	if not CrashState.canCrash(player, root, now) then
-		set(root, "FallTop", NO_FALL)
+		clearFall(root)
 		return
 	end
 	local top = root:GetAttribute("FallTop") :: number
 	local floor = SlideState.floorUnder(humanoid, root)
 	if floor and not Sprint.inAir(humanoid:GetState()) then
+		set(root, "FallFloor", rounded(floor.Position.Y))
+		set(root, "FallLift", 0)
 		if top == NO_FALL then
 			return
 		end
@@ -192,9 +232,10 @@ local function fall(player: Player, character: Model, humanoid: Humanoid, root: 
 	end
 	-- Rounded, and written only as it rises: the two sides measure a hair apart, and the engine would
 	-- correct the client on every step.
-	local feet = math.floor(LowBody.floorHeight(humanoid, root) * 10 + 0.5) / 10
-	if feet > top then
-		set(root, "FallTop", feet)
+	local feet = LowBody.floorHeight(humanoid, root)
+	local counted = rounded(feet - liftOf(humanoid, root, feet))
+	if counted > top then
+		set(root, "FallTop", counted)
 	end
 end
 
@@ -212,7 +253,7 @@ function CrashState.step(
 		set(root, "KnockedUntil", -1)
 		set(root, "KnockedBy", "")
 		set(root, "CrashFreeSince", -1)
-		set(root, "FallTop", NO_FALL)
+		clearFall(root)
 	end
 	if root.Anchored then
 		set(root, "CrashFreeSince", -1)
@@ -249,7 +290,7 @@ function CrashState.drop(character: Model)
 		set(root, "KnockedUntil", -1)
 	end
 	if root and root:GetAttribute("FallTop") ~= nil then
-		set(root, "FallTop", NO_FALL)
+		clearFall(root)
 	end
 end
 

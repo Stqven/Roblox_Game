@@ -137,10 +137,12 @@ of the gymnasium, the two walls of the gym hallway and the two of the 8th west l
 the ceiling, 14 studs up, leaves too little height to jump from one wall to the other.
 
 A Student who comes down 14 studs or more from the highest point of a fall is knocked down, as in a
-crash, and is heard. A wall run on the way doesn't start the count again. An ordinary jump and one
-wall jump stay under it; a second wall jump and then the floor is over it. The Chaser never falls, nor
-does anyone in the lobby, held, or in the first 2 seconds after spawning. A Student let go over a drop
-falls from where they were let go.
+crash, and is heard. A wall run on the way doesn't start the count again. A jump rises about 9.7
+studs, not the 7.2 of `JumpHeight`, as the engine holds the take-off speed for a few steps. That
+extra isn't counted (TEMPORARY), so a jump counts as 7.2, and it and one wall jump stay under 14; a
+second wall jump and then the floor is over it. The Chaser never falls, nor does anyone in the
+lobby, held, or in the first 2 seconds after spawning. A Student let go over a drop falls from where
+they were let go.
 
 After more than 0.2 seconds in the air every landing thuds and dips the view, for your own character
 only. Reduced motion keeps the view still.

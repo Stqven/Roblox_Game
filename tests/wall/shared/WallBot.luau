@@ -54,6 +54,7 @@ local function entry(player: Player): { [string]: any }?
 		launch = root:GetAttribute("WallLaunch") or Vector3.zero,
 		jumpPressed = type(pressed) == "number" and Actions.has(pressed, "Jump"),
 		top = topOf(character),
+		gain = character:GetAttribute("SprintGain") or 0,
 		head = if head and head:IsA("BasePart") then head.Position.Y + head.Size.Y / 2 else nil,
 		position = root.Position,
 		speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude,

@@ -3,7 +3,8 @@
 -- record of each step and by what the players' screens showed. No key is needed.
 --
 -- The drops section checks hard falls. To run some sections only, set the CrashTestOnly attribute on
--- Workspace to their names before Play, as printed after ---, with commas between.
+-- Workspace to their names before Play, as printed after ---, with commas between. The engine drops
+-- an attribute set before Play that is longer than 50 characters.
 --
 -- A plain Play checks the walls. The rest needs a multiplayer test with 3 players:
 --   StudioTestService:ExecuteMultiplayerTestAsync(3, 3)
@@ -199,6 +200,8 @@ RunService:BindToAnimation(function()
 			velocity = Vector3.new(velocity.X, 0, velocity.Z),
 			radius = if body then body.Size.Z / 2 else GameConfig.Body.Diameter / 2,
 			status = PlayerState.getStatus(player),
+			counted = root:GetAttribute("FallTop"),
+			lift = root:GetAttribute("FallLift"),
 		})
 	end
 end, Enum.StepFrequency.Hz60, 3005)
@@ -1014,55 +1017,87 @@ local function drops(player: Player)
 		judge(`sprinting {case[1]} is no hard fall`, log, 0, highest > 9, string.format(", up to %.1f", highest))
 	end
 
-	-- A jump and a wall jump from the floor, which has to stay under the height.
-	local sides = {}
-	for _, at in { -1, 1 } do
-		local part = solid("CrashTestRunnable", CFrame.new(LANE_X + at * 7, 20, -60), Vector3.new(2, 40, 80))
-		part:AddTag("WallRunnable")
-		table.insert(sides, part)
+	-- The highest the feet really were and the highest that counted, both above the gym's floor, and
+	-- the lift left out.
+	local function peaks(log: { any }): (string, number)
+		local _, humanoid, root = characterOf(player)
+		local above = root.Size.Y / 2 + humanoid.HipHeight
+		local real, counted, lift = -math.huge, -math.huge, 0
+		for _, entry in log do
+			real = math.max(real, entry.position.Y - above)
+			counted = math.max(counted, entry.counted or -math.huge)
+			lift = math.max(lift, entry.lift or 0)
+		end
+		return string.format(", real peak %.2f, counted %.2f, lift %.2f", real, counted, lift), real
 	end
-	-- One wall is 1.6 from the runner's line.
-	place(player, "Student", LANE_X + 4.4, START_Z, NORTH)
+
+	place(player, "Student", LANE_X, START_Z, NORTH)
 	task.wait(FALL.SpawnProtection)
 	record({ player })
-	go(player, NORTH, true)
-	waitFor(6, function()
-		return zOf(player) < -26
+	jump(player)
+	task.wait(1.5)
+	log = finish({ player })[1]
+	local how, real = peaks(log)
+	judge("a jump on the flat is safe", log, 0, real > 5 and not log[#log].air, how)
+
+	place(player, "Student", LANE_X, START_Z, EAST)
+	task.wait(FALL.SpawnProtection)
+	putOn(-57, -25, 12, EAST)
+	task.wait(0.5)
+	record({ player })
+	go(player, EAST, false)
+	waitFor(2, function()
+		local _, _, body = characterOf(player)
+		return body.Position.X >= -56
 	end)
 	jump(player)
-	local character, _, root = characterOf(player)
-	local ran = waitFor(2, function()
-		return character:GetAttribute("WallRunning") == true
-	end)
-	task.wait(0.15)
-	ask:InvokeClient(player, "jumpKey", true)
-	local jumped = waitFor(1, function()
-		return root:GetAttribute("WallJumps") == 1
-	end)
-	ask:InvokeClient(player, "jumpKey", false)
-	-- Let go of forward, so that it doesn't run on along the far wall and lands.
+	task.wait(1.3)
 	go(player, nil, false)
-	task.wait(3)
+	task.wait(0.4)
 	log = finish({ player })[1]
-	for _, part in sides do
-		part:Destroy()
+	how, real = peaks(log)
+	judge("a jump off the 12 ledge knocks down", log, 1, real > 17 and log[#log].by == "Fall", how)
+
+	-- A jump and a wall jump from the floor, which has to stay under the height. The second is pressed as
+	-- the run starts, near the top of the jump, which is the highest that one wall jump can reach.
+	for _, case in { { "a jump and one wall jump are safe", 0.15 }, { "and pressed as the run starts", 0 } } do
+		local sides = {}
+		for _, at in { -1, 1 } do
+			local part = solid("CrashTestRunnable", CFrame.new(LANE_X + at * 7, 20, -60), Vector3.new(2, 40, 80))
+			part:AddTag("WallRunnable")
+			table.insert(sides, part)
+		end
+		-- One wall is 1.6 from the runner's line.
+		place(player, "Student", LANE_X + 4.4, START_Z, NORTH)
+		task.wait(FALL.SpawnProtection)
+		record({ player })
+		go(player, NORTH, true)
+		waitFor(6, function()
+			return zOf(player) < -26
+		end)
+		jump(player)
+		local character, _, root = characterOf(player)
+		local ran = waitFor(2, function()
+			return character:GetAttribute("WallRunning") == true
+		end)
+		if case[2] > 0 then
+			task.wait(case[2])
+		end
+		ask:InvokeClient(player, "jumpKey", true)
+		local jumped = waitFor(1, function()
+			return root:GetAttribute("WallJumps") == 1
+		end)
+		ask:InvokeClient(player, "jumpKey", false)
+		-- Let go of forward, so that it doesn't run on along the far wall and lands.
+		go(player, nil, false)
+		task.wait(3)
+		log = finish({ player })[1]
+		for _, part in sides do
+			part:Destroy()
+		end
+		how = peaks(log)
+		judge(case[1], log, 0, ran and jumped and not log[#log].air, `{how}, ran {ran}, jumped {jumped}`)
 	end
-	local floor, highest = log[1].position.Y, -math.huge
-	for _, entry in log do
-		highest = math.max(highest, entry.position.Y)
-	end
-	judge(
-		"a jump and one wall jump are safe",
-		log,
-		0,
-		ran and jumped and not log[#log].air,
-		string.format(
-			", peak %.2f above the floor, ran %s, jumped %s",
-			highest - floor,
-			tostring(ran),
-			tostring(jumped)
-		)
-	)
 
 	-- A fall and a wall on the same step: the step on which a wall stops the body gets a high FallTop.
 	local wall = wallAt(0)
@@ -1920,7 +1955,7 @@ local function attributeRoom(...: Player)
 		onCharacter[`WallUsed{index}`] = Vector3.zero
 	end
 	local onRoot: { [string]: any } = { KnockedBy = "Student", WallLaunch = Vector3.zero }
-	numbers("KnockedUntil CrashFreeSince GrabReadyTime WallJumps WallLeftAt FallTop", onRoot)
+	numbers("KnockedUntil CrashFreeSince GrabReadyTime WallJumps WallLeftAt FallTop FallFloor FallLift", onRoot)
 
 	for _, player in { ... } do
 		waitForBody(player)
