@@ -24,7 +24,7 @@ function Knockdown.isDown(character: Model): boolean
 	return Knockdown.untilTime(character) >= 0
 end
 
--- What knocked it down last: "Wall" or "Student", and "" before any crash.
+-- What knocked it down last: "Wall", "Student" or "Fall", and "" before any knockdown.
 function Knockdown.cause(character: Model): string
 	local root = Knockdown.rootOf(character)
 	local value = root and root:GetAttribute("KnockedBy")

@@ -25,6 +25,9 @@ local STAND_OFF = 2.8 -- studs from a locker's point
 local RADII = { TaskMistake = 70, StudentCrash = 50, StayingDown = 35, HardFall = 65 }
 local KINDS = { "TaskMistake", "StudentCrash", "StayingDown", "HardFall" }
 local HALL = Vector3.new(-20, 0, -38) -- a floor point in the hall
+-- On the gymnasium's gallery, 16 up, and the clear air past its north edge.
+local GALLERY = Vector3.new(-37, 16, 123)
+local OFF_GALLERY = Vector3.new(-37, 16, 112)
 local CLEAR = GameConfig.Noise.RepeatDelay + 0.2 -- s after which every kind may be made again
 
 local passed, failed = 0, 0
@@ -286,7 +289,36 @@ local function hidden(place: Vector3, noise: Made): boolean
 	return (place - noise.chaserPlace).Magnitude < 0.001 and off > 1 and off <= 5.001
 end
 
--- Criterion 1, with the real makers. Nothing makes HardFall yet, so it is only sent.
+-- A real fall from the gallery: one HardFall, then StayingDown.
+local function hardFall()
+	stand(chaser, Vector3.new(OFF_GALLERY.X + 8, 0, OFF_GALLERY.Z))
+	stand(one, GALLERY)
+	local root = rootOf(one)
+	local character = one.Character :: Model
+	local humanoid = character:FindFirstChildOfClass("Humanoid") :: Humanoid
+	-- Free for longer than the protection after spawning, or no fall would count.
+	root.Anchored = false
+	task.wait(GameConfig.Fall.SpawnProtection + 0.5)
+	clearLogs()
+	local above = humanoid.HipHeight + root.Size.Y / 2
+	character:PivotTo(CFrame.new(OFF_GALLERY + Vector3.new(0, above, 0)))
+	local fell = waitFor(3, function()
+		return Knockdown.isDown(character)
+	end)
+	waitFor(4, function()
+		return not Knockdown.isDown(character)
+	end)
+	task.wait(0.5)
+	check(
+		"AC1 a hard fall: one HardFall, then StayingDown, and no StudentCrash",
+		fell and #made == 2 and isAt(made[1], "HardFall", one, 3) and isAt(made[2], "StayingDown", one, 3),
+		`fell {fell}, {kindsOf(made)}`
+	)
+	local told = heardBy(chaser, 2)
+	check("the Chaser hears both", kindsOf(told) == "HardFall, StayingDown", kindsOf(told))
+end
+
+-- Criterion 1, with the real makers.
 local function kinds(entry: Entry)
 	pickUp(one, entry)
 	local part, floor = wrongLocker(entry)
@@ -367,10 +399,8 @@ local function kinds(entry: Entry)
 		string.format("%d falls, %.2f s apart, %s", #falls, gap, kindsOf(made))
 	)
 
-	clearLogs()
-	stand(one, HALL)
-	local sent = NoiseService:Emit("HardFall", rootOf(one).Position, one)
-	check("AC1 HardFall is ready", sent and #made == 1 and isAt(made[1], "HardFall", one, 0.1), kindsOf(made))
+	task.wait(CLEAR)
+	hardFall()
 end
 
 -- Waits until so long after the last call that counted.

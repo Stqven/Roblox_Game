@@ -90,7 +90,7 @@ end
 
 -- The floor under the body, or nil without one. The humanoid's state reads Running for the first steps past
 -- an edge. A cast reads only where the body and the world are, so a replayed step agrees.
-local function floorUnder(humanoid: Humanoid, root: BasePart): RaycastResult?
+function SlideState.floorUnder(humanoid: Humanoid, root: BasePart): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { root.Parent :: Instance }
@@ -102,7 +102,7 @@ local function floorUnder(humanoid: Humanoid, root: BasePart): RaycastResult?
 end
 
 function SlideState.hasFloor(humanoid: Humanoid, root: BasePart): boolean
-	return floorUnder(humanoid, root) ~= nil
+	return SlideState.floorUnder(humanoid, root) ~= nil
 end
 
 local function direction(yaw: number): Vector3
@@ -172,7 +172,7 @@ function SlideState.step(
 		end
 	-- A press while waiting or standing up is forgotten, so it can't shorten the pause or be stored.
 	elseif step.pressed and not standing and not pending then
-		local floor = floorUnder(humanoid, root)
+		local floor = SlideState.floorUnder(humanoid, root)
 		-- As the last step left it, like the velocity.
 		local walking = Speed.current(step.role, get(character, "SprintGain", 0), false)
 		local can = Slide.canStart({

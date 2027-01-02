@@ -16,6 +16,8 @@ local INWARD = math.rad(12)
 local SAME_YAW = 10 -- degrees
 local SAME_OFFSET = 0.5 -- studs
 local OFFSET_STEP = 0.25 -- studs
+-- A wall jump's flight has met something once less than this share of JumpAway is left.
+local STOPPED_SHARE = 0.3
 
 export type Situation = {
 	blocked: boolean, -- not allowed, held, holding, rooted, anchored, sliding or low
@@ -60,6 +62,43 @@ function WallRun.canStart(situation: Situation): boolean
 		and situation.forward
 		and situation.commanded >= GameConfig.Wall.MinSpeed
 		and situation.speed >= GameConfig.Wall.MinSpeed
+end
+
+export type Jump = {
+	blocked: boolean, -- as for a run
+	grounded: boolean,
+	running: boolean, -- on a wall now
+	leftAt: number, -- when a run last ended off the floor, or -1
+	jumps: number, -- since landing
+	now: number,
+}
+
+-- Whether a press may jump off a wall. The cost is not looked at here.
+function WallRun.canJump(jump: Jump): boolean
+	if jump.blocked or jump.grounded or jump.jumps >= GameConfig.Wall.MaxJumps then
+		return false
+	end
+	return jump.running or (jump.leftAt >= 0 and jump.now - jump.leftAt <= GameConfig.Wall.JumpGrace + SNAP)
+end
+
+-- The level velocity a wall jump starts with: away from the wall, and on along it at the speed the
+-- run had, within the hard speed limit.
+function WallRun.launch(normal: Vector3, along: Vector3, forwardSpeed: number): Vector3
+	local launch = flat(normal).Unit * GameConfig.Wall.JumpAway + along * forwardSpeed
+	local cap = GameConfig.Movement.HardSpeedCap
+	return if launch.Magnitude > cap then launch.Unit * cap else launch
+end
+
+-- The normal of the wall that a key stands for: the reverse of wallKey, to the whole degree.
+function WallRun.normalOf(key: Vector3): Vector3
+	local yaw = math.rad(key.X - 1)
+	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+end
+
+-- Whether a flight away from a wall has been stopped. Only the speed away from it counts: the whole
+-- speed can't tell a wall in front from one across the way.
+function WallRun.hasStopped(velocity: Vector3, normal: Vector3): boolean
+	return velocity:Dot(flat(normal).Unit) < GameConfig.Wall.JumpAway * STOPPED_SHARE
 end
 
 function WallRun.isOver(startedAt: number, now: number): boolean

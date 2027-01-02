@@ -63,7 +63,15 @@ WALLS = {
     "FrameWall_North": (-81, -80, 0, 12, -92, -62),
 }
 PAIR_WALLS = ("PairWall_West", "PairWall_East")
-RUNNABLE = (*PAIR_WALLS, "FrameWall_South", "FrameWall_North")
+RUNNABLE = (
+    *PAIR_WALLS,
+    "FrameWall_South",
+    "FrameWall_North",
+    # A hallway 16 wide and one 20 wide, to try a wall jump across.
+    "Hallway_West",
+    "Hallway_Middle",
+    "Hallway_East",
+)
 
 TABLES = [
     (-22, -18, 0, 3, -10, -2),
@@ -99,8 +107,8 @@ LABELS = {
     "LowGap": (19, -14.5, ["Low gap", "3.5 high"]),
     "Corner": (40, 6, ["90 corner", "12 wide", "legs 30"]),
     "UTurn": (46.5, -45, ["U-turn", "12 wide", "40 long"]),
-    "Hallway16": (22, -105, ["Hallway", "16 wide", "40 long", "no wallrun"]),
-    "Hallway20": (41, -105, ["Hallway", "20 wide", "40 long", "no wallrun"]),
+    "Hallway16": (22, -105, ["Hallway", "16 wide", "40 long", "wallrun ok"]),
+    "Hallway20": (41, -105, ["Hallway", "20 wide", "40 long", "wallrun ok"]),
     "Table_1": (-20, -6, ["Table", "4 x 8", "3 high"]),
     "Table_2": (-34, -6, ["Table", "4 x 8", "3 high"]),
     "Table_3": (-20, -24, ["Table", "4 x 8", "3 high"]),
@@ -366,7 +374,7 @@ def measured(boxes):
             "Hallway",
             "%s wide" % shown(c.low[0] - a.high[0]),
             "%s long" % shown(a.size[2], c.size[2]),
-            "no wallrun",
+            "wallrun ok",
         ]
     for n in range(1, len(TABLES) + 1):
         table = b["Table_%d" % n]

@@ -11,7 +11,9 @@
 -- SlideState adds the slide, and while it lasts, the speed and direction are its own. It also adds the
 -- pause after a cancelled slide, in which the body can turn but not move.
 -- CrashState adds crashes. A Student who is down can only look round.
--- WallRunState adds the wall run, and while it lasts, the way walked follows the wall.
+-- WallRunState adds the wall run, and while it lasts, the way walked follows the wall. It adds the
+-- wall jump too, and in its flight the speed and the way walked are the launch's.
+-- CrashState also knocks a Student down for a hard fall.
 -- Stamina adds its own attributes, and a tired character can't run.
 -- SpottedChase is the one attribute here that the step only reads. ChaseService sets it on the server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -273,7 +275,7 @@ local function step(player: Player, delta: number)
 		now = now,
 	})
 
-	local wallRunning = WallRunState.step(character, humanoid, root, {
+	local wallRunning, flySpeed = WallRunState.step(character, humanoid, root, {
 		role = role,
 		allowed = allowed,
 		held = held,
@@ -304,7 +306,13 @@ local function step(player: Player, delta: number)
 		look = look,
 	})
 	-- Outside a round walking stays on, but jumping doesn't.
-	humanoid.WalkSpeed = if held or rooted or down or standing then 0 elseif sliding then slideSpeed else speed
+	humanoid.WalkSpeed = if held
+			or rooted
+			or down
+			or standing
+		then 0
+		elseif sliding then slideSpeed
+		else flySpeed or speed
 	Stamina.step(character, role, spending, now, Authority.STEP)
 	humanoid.JumpHeight = if allowed
 			and not holding

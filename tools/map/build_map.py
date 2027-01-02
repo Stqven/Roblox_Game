@@ -139,6 +139,18 @@ WALL_HEIGHT = 14
 TALL_HEIGHT = 30
 TALL_WALLS = ("GymNorth", "GymSouth", "GymWest", "GymEast")
 
+# The wall parts that can be run on, TEMPORARY spots, each with the way its run side faces along z.
+# GymWest is left out on purpose: it runs above the stairs and the gallery.
+WALL_RUNS = {
+    "GymNorth_01": 1,
+    "GymHallNorth_01": 1,
+    "GymHallSouth_01": -1,
+    "Link8WNorth_01": 1,
+    "Link8WSouth_01": -1,
+}
+WALL_RUN_LEAST = 20  # studs long
+WALL_RUN_CLEAR = 12  # studs of clear floor in front, so that the landing is seen
+
 WALLS = {
     # 7th grade wing
     "OuterWest": (-70, -68, -50, 50),
@@ -607,6 +619,7 @@ def default_layout():
     """The layout as one dictionary, so that checks can be tried against a broken copy."""
     return {
         "walls": dict(WALLS),
+        "wall_runs": dict(WALL_RUNS),
         "doors": list(DOORS),
         "windows": list(WINDOWS),
         "gaps": list(GAPS),
@@ -908,6 +921,8 @@ def build_walls(layout, config):
                 if depth:
                     # Still seen and hit by rays, but its collision parts are what a body meets.
                     entry["properties"]["CanCollide"] = False
+                if entry["name"] in layout["wall_runs"]:
+                    entry["properties"]["Tags"] = ["WallRunnable"]
                 parts.append(entry)
     for index, (area, _, _, _, backing) in enumerate(layout["banks"], 1):
         parts.append(part("Backing_%s_%d" % (area, index), column(backing), WALL_COLOUR))
@@ -1853,8 +1868,8 @@ def check_walking(boxes, layout, config, doorways, fail):
     for box in boxes:
         point = (box.centre[0], box.centre[2])
         for tag in box.tags:
-            if tag == "LockerPlate":
-                continue  # on the wall behind its locker point
+            if tag in ("LockerPlate", "WallRunnable"):
+                continue  # on a wall, where no body stands
             if tag in ("TaskSpot", "Locker"):
                 reached = walk.gets_within(ENDS[0], point)
             else:
@@ -2461,6 +2476,29 @@ def check_facings(spawns, grid, eye, fail):
             break
 
 
+def check_wall_runs(boxes, layout, fail):
+    """Every wall to run on is one solid block from the floor, long, with its landing in sight."""
+    tagged = sorted(b.name for b in boxes if "WallRunnable" in b.tags)
+    if tagged != sorted(layout["wall_runs"]):
+        fail("WallRunnable is on %s, not %s" % (tagged, sorted(layout["wall_runs"])))
+    solid = [b for b in boxes if b.collides]
+    for box in boxes:
+        if "WallRunnable" not in box.tags or box.name not in layout["wall_runs"]:
+            continue
+        into = layout["wall_runs"][box.name]
+        if box.class_name != "Part" or not box.collides or abs(box.low[1]) > EPS:
+            fail("%s is not a solid block from the floor" % box.name)
+        if box.size[0] < WALL_RUN_LEAST:
+            fail("%s is %g long, under %g" % (box.name, box.size[0], WALL_RUN_LEAST))
+        face = box.high[2] if into > 0 else box.low[2]
+        near, far = sorted((face, face + into * WALL_RUN_CLEAR))
+        # Short of the ends by a wall's thickness, where the walls of a corner stand.
+        area = (box.low[0] + 2, box.high[0] - 2, 0, BODY_HEIGHT, near, far)
+        for other in solid:
+            if other is not box and reaches_into(other, area):
+                fail("%s stands within %g in front of %s" % (other.name, WALL_RUN_CLEAR, box.name))
+
+
 def check_parts(boxes, layout, config):
     """Returns (failures, measurements)."""
     failures = []
@@ -2562,6 +2600,7 @@ def check_parts(boxes, layout, config):
             fail("room %s has %d windows, not %d" % (room, count, wanted))
 
     check_gaps(boxes, layout, config, fail)
+    check_wall_runs(boxes, layout, fail)
     check_stairs(boxes, config, fail)
     check_decor(boxes, layout, config, doorways, grid, fail)
     check_plates(boxes, fail)
