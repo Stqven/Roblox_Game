@@ -193,6 +193,7 @@ return table.freeze({
 		WalkRadius = 60, -- studs
 		RunRadius = 85, -- studs
 		VoiceRadius = 50, -- studs
+		VoiceFullRadius = 7, -- studs a voice stays at full volume, before it fades out to VoiceRadius, TEMPORARY
 		SprintStepVolume = 1.5, -- times a walking step's loudness at top speed, TEMPORARY
 	}),
 

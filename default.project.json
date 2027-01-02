@@ -12,6 +12,17 @@
         "DefaultListenerLocation": "Camera"
       }
     },
+    "VoiceChatService": {
+      "$properties": {
+        "UseAudioApi": "Enabled",
+        "EnableDefaultVoice": false
+      }
+    },
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
+    },
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true,

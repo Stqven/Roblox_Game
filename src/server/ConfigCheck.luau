@@ -163,6 +163,7 @@ local expected: { [string]: { [string]: string } } = {
 		WalkRadius = "number",
 		RunRadius = "number",
 		VoiceRadius = "number",
+		VoiceFullRadius = "number",
 		SprintStepVolume = "number",
 	},
 	Sighting = {
