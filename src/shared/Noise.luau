@@ -12,7 +12,6 @@ local rules: { [string]: Rule } = {
 	TaskMistake = { radius = config.MistakeRadius, delay = config.RepeatDelay },
 	StudentCrash = { radius = config.CrashRadius, delay = config.RepeatDelay },
 	StayingDown = { radius = config.StayingDownRadius, delay = config.StayingDownRepeat },
-	-- Nothing makes this one yet.
 	HardFall = { radius = config.HardFallRadius, delay = config.RepeatDelay },
 }
 

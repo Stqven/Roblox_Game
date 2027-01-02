@@ -1,11 +1,13 @@
 -- What a Student feels of their own speed: the view swings with their steps, widens, and the steps get
 -- louder, all from the built-up gain. The view goes down as each foot lands and leans over that foot,
--- which draws a figure eight. A landing dips it. A slide has no bob and no steps. It moves no camera itself, and changes nothing
+-- which draws a figure eight. A landing dips it, and the Chaser's too, unless the player wants less
+-- motion. A slide has no bob and no steps. It moves no camera itself, and changes nothing
 -- that the server reads.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Sprint = require(ReplicatedStorage.Shared.Movement.Sprint)
+local ReducedMotion = require(script.Parent.ReducedMotion)
 
 local SprintFeel = {}
 
@@ -33,6 +35,9 @@ export type Feel = {
 }
 
 local reducedMotion = false
+
+-- For test places only: how far the last step's landing dip took the view down, in studs.
+SprintFeel.dip = 0
 
 -- No swing, no dip and no widening. The steps stay. For a setting that doesn't exist yet.
 function SprintFeel.setReducedMotion(on: boolean)
@@ -117,16 +122,27 @@ function SprintFeel.step(
 	feel.landFor += delta
 	local step = delta / SETTLE
 	feel.ground = math.clamp(feel.ground + (if flying or sliding then -step else step), 0, 1)
-	if reducedMotion or role ~= "Student" then
+	SprintFeel.dip = 0
+	if reducedMotion then
+		return Vector2.zero, 0
+	end
+	local dip = 0
+	if feel.landFor < LAND_TIME and not ReducedMotion.isOn() then
+		dip = LAND_DIP * math.sin(math.pi * feel.landFor / LAND_TIME)
+	end
+	if role == "Chaser" or role == "Student" then
+		SprintFeel.dip = dip
+	end
+	if role == "Chaser" then
+		return Vector2.new(0, -dip), 0
+	elseif role ~= "Student" then
 		return Vector2.zero, 0
 	end
 
 	local view = GameConfig.View
 	local swing = motion * feel.ground
 	local down = view.BobHeight * swing * (1 + math.cos(4 * math.pi * (phase - LOWEST))) / 2
-	if feel.landFor < LAND_TIME then
-		down += LAND_DIP * math.sin(math.pi * feel.landFor / LAND_TIME)
-	end
+	down += dip
 	local side = -math.cos(2 * math.pi * (phase - LOWEST))
 	-- Downwards only, so the view never rises above eye height, and never further than one bob.
 	return Vector2.new(view.SwayWidth * swing * side, -math.min(down, view.BobHeight)),

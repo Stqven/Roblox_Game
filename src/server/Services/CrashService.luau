@@ -2,8 +2,9 @@
 -- raises the noise of every crash. The movement step finds crashes into walls and ends each
 -- knockdown: see Movement.CrashState. No client says what it hit.
 --
--- StudentCrash is raised once for each Student who falls, and StayingDown every
--- Noise.StayingDownRepeat while they are down, through NoiseService and only during Playing.
+-- StudentCrash is raised once for each Student who crashes, or HardFall for one who lands too hard,
+-- and then StayingDown every Noise.StayingDownRepeat while they are down (TEMPORARY after a hard
+-- fall), through NoiseService and only during Playing.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -91,7 +92,7 @@ local function listen(player: Player, now: number)
 	if not down or down.character ~= character or down.untilTime ~= untilTime then
 		local first = untilTime - GameConfig.Fall.KnockdownTime + GameConfig.Noise.StayingDownRepeat
 		downs[player] = { character = character, untilTime = untilTime, nextNoise = first }
-		queue("StudentCrash", player, root)
+		queue(if Knockdown.cause(character) == "Fall" then "HardFall" else "StudentCrash", player, root)
 	elseif now >= down.nextNoise - SLACK then
 		down.nextNoise += GameConfig.Noise.StayingDownRepeat
 		queue("StayingDown", player, root)

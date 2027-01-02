@@ -1,10 +1,14 @@
--- The part of the movement step that runs along a wall. It runs inside the engine's simulation, so
--- it must not yield, and may write only what the simulation allows.
+-- The part of the movement step that runs along a wall and jumps off it. It runs inside the engine's
+-- simulation, so it must not yield, and may write only what the simulation allows.
 --
 -- It leaves these attributes on the character for other systems to read: WallRunning;
 -- WallRunStartedAt, on the clock of time(), -1 before there is one; WallRunYaw, the way the run goes;
 -- WallRunSide, 1 with the wall on the right, -1 on the left, 0 with no run; WallUsed1 to WallUsed3,
 -- the walls used since landing, zero where free; and WallClosed, no more runs until landing.
+--
+-- And these on the character's root, as the engine caps all the attributes of one instance at 1024
+-- bytes: WallJumps, since landing; WallLeftAt, when a run last ended off the floor, on the clock of
+-- time(), -1 for none; and WallLaunch, the level velocity of a wall jump's flight, zero when not in one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local SlideState = require(script.Parent.SlideState)
@@ -41,18 +45,28 @@ export type Step = {
 
 export type Contact = { side: number, distance: number, normal: Vector3, position: Vector3 }
 
-local function set(character: Model, name: string, value: number | boolean | Vector3)
-	if character:GetAttribute(name) ~= value then
-		character:SetAttribute(name, value)
+local function set(instance: Instance, name: string, value: number | boolean | Vector3)
+	if instance:GetAttribute(name) ~= value then
+		instance:SetAttribute(name, value)
 	end
 end
 
-local function get(character: Model, name: string, default: number): number
-	local value = character:GetAttribute(name)
+local function get(instance: Instance, name: string, default: number): number
+	local value = instance:GetAttribute(name)
 	return if type(value) == "number" then value else default
 end
 
-local function prepare(character: Model)
+local function launchOf(root: Instance): Vector3
+	local value = root:GetAttribute("WallLaunch")
+	return if typeof(value) == "Vector3" then value else Vector3.zero
+end
+
+local function prepare(character: Model, root: BasePart)
+	if root:GetAttribute("WallJumps") == nil then
+		set(root, "WallJumps", 0)
+		set(root, "WallLeftAt", -1)
+		set(root, "WallLaunch", Vector3.zero)
+	end
 	if character:GetAttribute("WallRunning") == nil then
 		set(character, "WallRunning", false)
 		set(character, "WallRunStartedAt", -1)
@@ -174,6 +188,27 @@ local function start(character: Model, root: BasePart, step: Step)
 	set(character, "WallRunStartedAt", step.now)
 	set(character, "WallRunYaw", yaw)
 	set(character, "WallRunSide", if rightOf(yaw):Dot(wall.normal) < 0 then 1 else -1)
+	set(root, "WallLaunch", Vector3.zero)
+	set(root, "WallLeftAt", -1)
+end
+
+-- Launches off the wall of the run under way, or of the one just left. The cost is already paid.
+local function jump(character: Model, root: BasePart, step: Step)
+	finish(character)
+	local normal = WallRun.normalOf(current(character))
+	local along = WallRun.along(normal, direction(get(character, "WallRunYaw", 0)))
+	-- The measured speed differs a hair between the two sides, and that would correct the client on
+	-- every step of the flight. So it is the speed asked for, or else rounded.
+	local measured = root.AssemblyLinearVelocity:Dot(along)
+	local commanded = Speed.current(step.role, get(character, "SprintGain", 0), step.quiet)
+	local forward = if math.abs(measured - commanded) <= 1
+		then commanded
+		else math.floor(math.max(measured, 0) * 2 + 0.5) / 2
+	local launch = WallRun.launch(normal, along, forward)
+	root.AssemblyLinearVelocity = Vector3.new(launch.X, GameConfig.Wall.JumpUp, launch.Z)
+	set(root, "WallLaunch", launch)
+	set(root, "WallLeftAt", -1)
+	set(root, "WallJumps", get(root, "WallJumps", 0) + 1)
 end
 
 -- Whether the run under way has to end on this step. Also returns the wall it goes on along.
@@ -184,7 +219,7 @@ local function ends(
 	blocked: boolean,
 	grounded: boolean
 ): (boolean, Contact?)
-	if blocked or step.jumpPressed or grounded then
+	if blocked or grounded then
 		return true, nil
 	end
 	if WallRun.isOver(get(character, "WallRunStartedAt", -1), step.now) then
@@ -207,12 +242,13 @@ local function ends(
 	return WallRun.isTooSlow(root.AssemblyLinearVelocity:Dot(ahead)), contact
 end
 
--- Starts, steers or ends the wall run. Returns whether it is running.
-function WallRunState.step(character: Model, humanoid: Humanoid, root: BasePart, step: Step): boolean
-	prepare(character)
+-- Starts, steers or ends the wall run, and jumps off it. Returns whether it is running, and the speed
+-- a wall jump's flight is held at, or nil when not in one.
+function WallRunState.step(character: Model, humanoid: Humanoid, root: BasePart, step: Step): (boolean, number?)
+	prepare(character, root)
 	local sink = sinkOf(root)
 	if not sink then
-		return false
+		return false, nil
 	end
 	-- The floor cast as well, as the state reads Running for the first steps past an edge.
 	local grounded = not Sprint.inAir(humanoid:GetState()) and SlideState.hasFloor(humanoid, root)
@@ -221,6 +257,7 @@ function WallRunState.step(character: Model, humanoid: Humanoid, root: BasePart,
 			set(character, `WallUsed{index}`, Vector3.zero)
 		end
 		set(character, "WallClosed", false)
+		set(root, "WallJumps", 0)
 	end
 
 	local blocked = not step.allowed
@@ -230,14 +267,44 @@ function WallRunState.step(character: Model, humanoid: Humanoid, root: BasePart,
 		or root.Anchored
 		or step.sliding
 		or step.low
+	if grounded or blocked then
+		set(root, "WallLeftAt", -1)
+		set(root, "WallLaunch", Vector3.zero)
+	end
+	if
+		launchOf(root) ~= Vector3.zero
+		and WallRun.hasStopped(root.AssemblyLinearVelocity, WallRun.normalOf(current(character)))
+	then
+		set(root, "WallLaunch", Vector3.zero)
+	end
+
 	local running = character:GetAttribute("WallRunning") == true
 	local contact: Contact? = nil
-	if running then
+	-- A refused press leaves nothing behind, and the stamina is spent last, so that only a want of it
+	-- flashes the bar.
+	if
+		step.jumpPressed
+		and WallRun.canJump({
+			blocked = blocked,
+			grounded = grounded,
+			running = running,
+			leftAt = get(root, "WallLeftAt", -1),
+			jumps = get(root, "WallJumps", 0),
+			now = step.now,
+		})
+		and Stamina.trySpend(character, GameConfig.Wall.JumpCost)
+	then
+		jump(character, root, step)
+		running = false
+	elseif running then
 		local over
 		over, contact = ends(character, root, step, blocked, grounded)
 		if over then
 			finish(character)
 			running = false
+			if not blocked and not grounded then
+				set(root, "WallLeftAt", step.now)
+			end
 		end
 	elseif
 		WallRun.canStart({
@@ -260,17 +327,33 @@ function WallRunState.step(character: Model, humanoid: Humanoid, root: BasePart,
 		local along = direction(get(character, "WallRunYaw", 0))
 		humanoid:Move(WallRun.steer(step.move, step.look, along, contact.normal, contact.distance))
 	end
+	-- In a flight the way walked is the launch's, or the humanoid would pull the body back to its
+	-- ordinary speed. TEMPORARY: so there is no steering until it ends.
+	local flySpeed: number? = nil
+	local launch = launchOf(root)
+	if launch ~= Vector3.zero then
+		humanoid:Move(launch.Unit)
+		flySpeed = launch.Magnitude
+	end
 	hold(sink, running)
-	return running
+	return running, flySpeed
 end
 
--- For a character that has died: ends any run.
+-- For a character that has died: ends any run or flight.
 function WallRunState.drop(character: Model)
 	if character:GetAttribute("WallRunning") == true then
 		finish(character)
 	end
 	local root = character:FindFirstChild("HumanoidRootPart")
-	local sink = root and sinkOf(root)
+	if not root then
+		return
+	end
+	if root:GetAttribute("WallJumps") ~= nil then
+		set(root, "WallJumps", 0)
+		set(root, "WallLeftAt", -1)
+		set(root, "WallLaunch", Vector3.zero)
+	end
+	local sink = sinkOf(root)
 	if sink then
 		hold(sink, false)
 	end
