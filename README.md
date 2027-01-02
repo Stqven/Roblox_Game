@@ -334,7 +334,7 @@ outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whe
 tells a Student that it was a player and not the Chaser is for people to judge, and so is how fair it
 feels when two friends who run together fall: the `FELL` lines give the speeds and angles.
 
-The `drops` section checks hard falls with one player, in about a minute and a half. To run some
+The `drops` section checks hard falls with one player, in about two minutes. To run some
 sections only, set the `CrashTestOnly` attribute on Workspace to their names before Play, as printed
 after `---`, with commas between.
 
