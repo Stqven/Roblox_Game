@@ -2,7 +2,7 @@
 
 ## Who hears whom
 
-These are defaults that Alex hasn't confirmed yet.
+These are temporary defaults that haven't been confirmed yet.
 
 - A player who is still in (in the lobby or in the round) is heard by anyone near their body: full
   volume within 7 studs, fading to silent at 50. The 7 is temporary.
@@ -50,7 +50,8 @@ Custom categories replace Roblox's default ones. The **General** category stays.
 1. Go to [Creator Hub](https://create.roblox.com/dashboard/creations) > the game > **Configure** >
    **Chat** > **Quick Words**.
 2. Add the category `Coordination` and the 12 phrases.
-3. Until you publish they are a **Draft**. Publish, and each shows **Pending** while Roblox checks it, then **Published**.
+3. Until you publish they are a **Draft**. Publish, and each shows **Pending** while Roblox checks it,
+   then **Published**.
 4. If one shows **Not approved**, read the reason on its row, rewrite the phrase and publish again.
    Then update the list above.
 
