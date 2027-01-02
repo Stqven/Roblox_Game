@@ -351,7 +351,7 @@ several minutes). The prediction checks are skipped unless the inbound and outbo
 set to 75 ms each: run it again with them set, and set them back to 0 afterwards. To run some sections
 only, set the `WallTestOnly` attribute on Workspace to their names before Play, as printed after
 `---`, with spaces or commas between. The wall jump's sections are `jump`, `jumpRules`, `ceiling`,
-`jumpInterrupts` and `jumpView`, and `prediction` has its delay checks. Whether the lean is
+`jumpInterrupts`, `jumpView` and, with the delay, `jumpPrediction`. Whether the lean is
 comfortable, the hand reads as touching, the steps sound sharper and the stripe is seen early is for
 people to judge. So is whether first-time players land where they said they would: in
 `gym.project.json`, a tester points at a landing spot, jumps off a wall, and someone else notes a hit
