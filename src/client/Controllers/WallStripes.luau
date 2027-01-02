@@ -13,7 +13,7 @@ WallStripes.FOLDER = "WallStripes"
 
 local COLOUR = Color3.fromRGB(240, 228, 66) -- TEMPORARY
 local HEIGHT = 0.3 -- studs
-local PROUD = 0.02 -- studs out from the wall
+local PROUD = 0.07 -- studs out from the wall, further than the school's colour bands
 
 local stripes: { [Instance]: BasePart } = {}
 local folder: Folder

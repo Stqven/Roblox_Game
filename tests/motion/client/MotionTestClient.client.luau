@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").GameConfig)
 local client = script.Parent.Parent:WaitForChild("Client")
 local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
+local ReducedMotion = require(client:WaitForChild("ReducedMotion") :: ModuleScript) :: any
 local GrabEffects = require(client:WaitForChild("Controllers"):WaitForChild("GrabEffects") :: ModuleScript) :: any
 local Actions = require(game:GetService("ReplicatedStorage").Shared.Movement.Actions)
 local BodyAnimator = require(client:WaitForChild("Controllers"):WaitForChild("BodyAnimator") :: ModuleScript) :: any
@@ -807,6 +808,8 @@ local function view()
 	)
 	check("the roll doesn't turn the player", wrong < 0.5, string.format("%.3f degrees at most", wrong))
 
+	-- The landing's dip follows the system's setting, which this machine may have on.
+	ReducedMotion.setOverride(false)
 	body:SetAttribute("SprintGain", 0)
 	flying = true
 	for _ = 1, 60 do
@@ -818,6 +821,26 @@ local function view()
 		dip = math.max(dip, -step().Y)
 	end
 	check("a landing dips the view", dip > 0.06 and dip <= 0.1 and step().Y > -0.01, string.format("%.3f studs", dip))
+
+	local hers = SprintFeel.new()
+	local function herLanding(): number
+		local most = 0
+		for index = 1, 90 do
+			flying = index <= 60
+			local move = SprintFeel.step(hers, "Chaser", camera, humanoid, root, 0, STEP)
+			most = math.max(most, -move.Y)
+		end
+		return most
+	end
+	local hersDip = herLanding()
+	ReducedMotion.setOverride(true)
+	local calmDip = herLanding()
+	ReducedMotion.setOverride(nil)
+	check(
+		"a landing dips the Chaser's view, and not with reduced motion",
+		hersDip > 0.06 and hersDip <= 0.1 and calmDip == 0,
+		string.format("%.3f and %.3f studs", hersDip, calmDip)
+	)
 
 	SprintFeel.setReducedMotion(true)
 	body:SetAttribute("SprintGain", 1)

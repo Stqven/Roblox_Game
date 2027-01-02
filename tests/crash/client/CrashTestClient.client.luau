@@ -60,6 +60,8 @@ ask.OnClientInvoke = function(question: string, value: any): any
 		press("Sprint", value)
 	elseif question == "slide" then
 		press("Slide", value)
+	elseif question == "jumpKey" then
+		press("Jump", value)
 	elseif question == "shake" then
 		return largestShake(value)
 	elseif question == "bumps" then

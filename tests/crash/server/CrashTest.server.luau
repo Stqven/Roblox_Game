@@ -2,6 +2,10 @@
 -- into each other in the movement gym, and prints PASS and FAIL lines, judged by the server's own
 -- record of each step and by what the players' screens showed. No key is needed.
 --
+-- The drops section checks hard falls. To run some sections only, set the CrashTestOnly attribute on
+-- Workspace to their names before Play, as printed after ---, with commas between. The engine drops
+-- an attribute set before Play that is longer than 50 characters.
+--
 -- A plain Play checks the walls. The rest needs a multiplayer test with 3 players:
 --   StudioTestService:ExecuteMultiplayerTestAsync(3, 3)
 -- With 2, only the checks that need a third player are skipped. Run it again with the inbound and
@@ -175,7 +179,6 @@ RunService:BindToAnimation(function()
 		end
 		local character, humanoid, root = characterOf(player)
 		local velocity = root.AssemblyLinearVelocity
-		local sink = root:FindFirstChild("WallRunSink") :: any
 		local body = character:FindFirstChild(LowBody.BODY_NAME) :: BasePart?
 		table.insert(log, {
 			t = time(),
@@ -191,11 +194,12 @@ RunService:BindToAnimation(function()
 			sliding = character:GetAttribute("Sliding") == true,
 			low = character:GetAttribute("SlideLow") == true,
 			onWall = character:GetAttribute("WallRunning") == true,
-			sink = sink ~= nil and sink.Enabled,
 			fall = -velocity.Y,
 			velocity = Vector3.new(velocity.X, 0, velocity.Z),
 			radius = if body then body.Size.Z / 2 else GameConfig.Body.Diameter / 2,
 			status = PlayerState.getStatus(player),
+			counted = root:GetAttribute("FallTop"),
+			lift = root:GetAttribute("FallLift"),
 		})
 	end
 end, Enum.StepFrequency.Hz60, 3005)
@@ -798,14 +802,14 @@ local function wallRuns(player: Player)
 		if entry.down then
 			steps += 1
 			-- The first is the step the crash was found on. The run ends on the next.
-			still += if steps > 1 and (entry.onWall or entry.sink) then 1 else 0
+			still += if steps > 1 and entry.onWall then 1 else 0
 			fastest = math.max(fastest, entry.fall)
 		end
 	end
 	check(
 		"a fall ends a wall run, and none starts while down",
 		ran and steps > 60 and still <= 1,
-		`ran: {ran}, {still} of {steps} steps down still on a wall or held up`
+		`ran: {ran}, {still} of {steps} steps down still on a wall`
 	)
 	check(
 		"and full gravity is back",
@@ -931,6 +935,207 @@ local function refusals(player: Player)
 		1,
 		not after and not again and walk > 0 and countNoises("StayingDown") == 0,
 		`, down after the grab: {after}, after she let go: {again}`
+	)
+end
+
+-- Hard falls, from the gym's ledges and from blocks of its own.
+local function drops(player: Player)
+	local HARD = FALL.HardDropHeight
+	local function putOn(x: number, z: number, top: number, way: Vector3)
+		local character, humanoid, root = characterOf(player)
+		root.AssemblyLinearVelocity = Vector3.zero
+		local above = root.Size.Y / 2 + humanoid.HipHeight + 0.1
+		character:PivotTo(CFrame.lookAlong(Vector3.new(x, top + above, z), way))
+	end
+	-- Walks off from this height. Returns the record, and whether the body started up there and came down.
+	local function walkOff(role: string, x: number, z: number, top: number, way: Vector3, fresh: boolean?)
+		place(player, role, LANE_X, START_Z, way)
+		task.wait(FALL.SpawnProtection)
+		putOn(x, z, top, way)
+		task.wait(0.5)
+		record({ player })
+		if fresh then
+			-- As if the character had only just been set free.
+			local _, _, root = characterOf(player)
+			root:SetAttribute("CrashFreeSince", time())
+		end
+		go(player, way, false)
+		task.wait(1.3)
+		go(player, nil, false)
+		task.wait(0.4)
+		local log = finish({ player })[1]
+		return log, log[1].position.Y - log[#log].position.Y > top - 1
+	end
+
+	-- The gym's ledges, whose drop is to the east. Walked, as a jump adds 7.2.
+	for _, case in { { 12, -25, 0 }, { 18, -45, 1 } } do
+		local good, how = 0, {}
+		for _ = 1, 5 do
+			local log, fell = walkOff("Student", -57, case[2], case[1], EAST)
+			local falls = fallsIn(log)
+			local ok = fell
+				and falls == case[3]
+				and (case[3] == 0 or log[#log].by == "Fall")
+				and countNoises("HardFall", player) == case[3]
+				and countNoises("StudentCrash", player) == 0
+			good += if ok then 1 else 0
+			table.insert(how, `{falls}`)
+		end
+		check(
+			`AC3 a {case[1]} drop {if case[3] == 1 then "knocks down" else "is safe"}`,
+			good == 5,
+			`{good} of 5, falls {table.concat(how, ", ")}`
+		)
+	end
+
+	local block = solid("CrashTestBlock", CFrame.new(LANE_X, 8, -40), Vector3.new(8, 16, 8))
+	local log, fell = walkOff("Student", LANE_X, -40, 16, NORTH)
+	judge("a 16 drop knocks down", log, 1, fell and countNoises("HardFall", player) == 1, `, {HARD} is hard`)
+	log, fell = walkOff("Chaser", LANE_X, -40, 16, NORTH)
+	judge("the Chaser lands a 16 drop and does not fall", log, 0, fell and #noises == 0)
+	block:Destroy()
+	log, fell = walkOff("Chaser", -57, -45, 18, EAST)
+	judge("the Chaser lands an 18 drop and does not fall", log, 0, fell and #noises == 0)
+	log, fell = walkOff("Student", -57, -45, 18, EAST, true)
+	judge("no hard fall in the 2 s after spawning", log, 0, fell)
+
+	-- A wall right beside where the body comes down.
+	local side = solid("CrashTestSide", CFrame.new(-48, 10, -45 + 2.4), Vector3.new(12, 20, 2))
+	log, fell = walkOff("Student", -57, -45, 18, EAST)
+	side:Destroy()
+	judge("landing beside a wall from 18 knocks down", log, 1, fell and log[#log].by == "Fall")
+
+	-- Up the ramp and down the stairs, and the other way.
+	for _, case in { { "down the stairs", -70, NORTH }, { "up the stairs and down the ramp", -165, SOUTH } } do
+		log = run(player, { x = STAIR_X, z = case[2], way = case[3], seconds = 3.2 })
+		local highest = -math.huge
+		for _, entry in log do
+			highest = math.max(highest, entry.position.Y)
+		end
+		judge(`sprinting {case[1]} is no hard fall`, log, 0, highest > 9, string.format(", up to %.1f", highest))
+	end
+
+	-- The highest the feet really were and the highest that counted, both above the gym's floor, and
+	-- the lift left out.
+	local function peaks(log: { any }): (string, number)
+		local _, humanoid, root = characterOf(player)
+		local above = root.Size.Y / 2 + humanoid.HipHeight
+		local real, counted, lift = -math.huge, -math.huge, 0
+		for _, entry in log do
+			real = math.max(real, entry.position.Y - above)
+			counted = math.max(counted, entry.counted or -math.huge)
+			lift = math.max(lift, entry.lift or 0)
+		end
+		return string.format(", real peak %.2f, counted %.2f, lift %.2f", real, counted, lift), real
+	end
+
+	place(player, "Student", LANE_X, START_Z, NORTH)
+	task.wait(FALL.SpawnProtection)
+	record({ player })
+	jump(player)
+	task.wait(1.5)
+	log = finish({ player })[1]
+	local how, real = peaks(log)
+	judge("a jump on the flat is safe", log, 0, real > 5 and not log[#log].air, how)
+
+	place(player, "Student", LANE_X, START_Z, EAST)
+	task.wait(FALL.SpawnProtection)
+	putOn(-57, -25, 12, EAST)
+	task.wait(0.5)
+	record({ player })
+	go(player, EAST, false)
+	waitFor(2, function()
+		local _, _, body = characterOf(player)
+		return body.Position.X >= -56
+	end)
+	jump(player)
+	task.wait(1.3)
+	go(player, nil, false)
+	task.wait(0.4)
+	log = finish({ player })[1]
+	how, real = peaks(log)
+	judge("a jump off the 12 ledge knocks down", log, 1, real > 17 and log[#log].by == "Fall", how)
+
+	-- A jump and a wall jump from the floor, which has to stay under the height. The second is pressed as
+	-- the run starts, near the top of the jump, which is the highest that one wall jump can reach.
+	for _, case in { { "a jump and one wall jump are safe", 0.15 }, { "and pressed as the run starts", 0 } } do
+		local sides = {}
+		for _, at in { -1, 1 } do
+			local part = solid("CrashTestRunnable", CFrame.new(LANE_X + at * 7, 20, -60), Vector3.new(2, 40, 80))
+			part:AddTag("WallRunnable")
+			table.insert(sides, part)
+		end
+		-- One wall is 1.6 from the runner's line.
+		place(player, "Student", LANE_X + 4.4, START_Z, NORTH)
+		task.wait(FALL.SpawnProtection)
+		record({ player })
+		go(player, NORTH, true)
+		waitFor(6, function()
+			return zOf(player) < -26
+		end)
+		jump(player)
+		local character, _, root = characterOf(player)
+		local ran = waitFor(2, function()
+			return character:GetAttribute("WallRunning") == true
+		end)
+		if case[2] > 0 then
+			task.wait(case[2])
+		end
+		ask:InvokeClient(player, "jumpKey", true)
+		local jumped = waitFor(1, function()
+			return root:GetAttribute("WallJumps") == 1
+		end)
+		ask:InvokeClient(player, "jumpKey", false)
+		-- Let go of forward, so that it doesn't run on along the far wall and lands.
+		go(player, nil, false)
+		task.wait(3)
+		log = finish({ player })[1]
+		for _, part in sides do
+			part:Destroy()
+		end
+		how = peaks(log)
+		judge(case[1], log, 0, ran and jumped and not log[#log].air, `{how}, ran {ran}, jumped {jumped}`)
+	end
+
+	-- A fall and a wall on the same step: the step on which a wall stops the body gets a high FallTop.
+	local wall = wallAt(0)
+	place(player, "Student", LANE_X, START_Z, NORTH)
+	task.wait(FALL.SpawnProtection)
+	record({ player })
+	-- The speed of the last fast step, and how many steps ago it may still count.
+	local fast, age, given = 0, 0, false
+	beforeStep = function()
+		local _, _, body = characterOf(player)
+		local velocity = body.AssemblyLinearVelocity
+		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		if age > 0 and not given and speed < fast * Crash.STOPPED_SHARE then
+			given = true
+			body:SetAttribute("FallTop", body.Position.Y + 20)
+		end
+		if speed >= FALL.CrashSpeed then
+			fast, age = speed, 3
+		else
+			age -= 1
+		end
+	end
+	go(player, NORTH, true)
+	task.wait(3.5)
+	beforeStep = nil
+	log = finish({ player })[1]
+	wall:Destroy()
+	local cause = ""
+	for _, entry in log do
+		if entry.down then
+			cause = entry.by
+			break
+		end
+	end
+	judge(
+		"a fall and a wall on one step make one knockdown, the fall's",
+		log,
+		1,
+		given and cause == "Fall" and countNoises("HardFall", player) == 1 and countNoises("StudentCrash", player) == 0,
+		`, by {cause}, {countNoises("HardFall", player)} HardFall, {countNoises("StudentCrash", player)} StudentCrash`
 	)
 end
 
@@ -1747,8 +1952,8 @@ local function attributeRoom(...: Player)
 	for index = 1, 3 do
 		onCharacter[`WallUsed{index}`] = Vector3.zero
 	end
-	local onRoot: { [string]: any } = { KnockedBy = "Student" }
-	numbers("KnockedUntil CrashFreeSince GrabReadyTime", onRoot)
+	local onRoot: { [string]: any } = { KnockedBy = "Student", WallLaunch = Vector3.zero }
+	numbers("KnockedUntil CrashFreeSince GrabReadyTime WallJumps WallLeftAt FallTop FallFloor FallLift", onRoot)
 
 	for _, player in { ... } do
 		waitForBody(player)
@@ -1812,7 +2017,7 @@ end
 local function addBindings(player: Player)
 	for _, contextName in { "StudentContext", "ChaserContext" } do
 		local context = player:WaitForChild(contextName, 10) :: Instance
-		for _, name in { "Sprint", "Slide" } do
+		for _, name in { "Sprint", "Slide", "Jump" } do
 			local binding = Instance.new("InputBinding")
 			binding.Name = "Test"
 			binding.Type = Enum.InputBindingType.Scriptable
@@ -1822,7 +2027,22 @@ local function addBindings(player: Player)
 end
 
 local function start()
-	PureCrash(check)
+	local only = Workspace:GetAttribute("CrashTestOnly")
+	-- Whole names, with commas between, as some have spaces.
+	local function wanted(name: string): boolean
+		if type(only) ~= "string" or only == "" then
+			return true
+		end
+		for word in string.gmatch(only, "[^,]+") do
+			if string.match(word, "^%s*(.-)%s*$") == name then
+				return true
+			end
+		end
+		return false
+	end
+	if wanted("pure") then
+		PureCrash(check)
+	end
 	waitFor(120, function()
 		return #readyPlayers > 0
 	end)
@@ -1842,6 +2062,7 @@ local function start()
 		{ "wall runs", wallRuns },
 		{ "slides", slides },
 		{ "refusals", refusals },
+		{ "drops", drops },
 		{ "bodies", bodies },
 		{ "askew", askew },
 		{ "together", together },
@@ -1850,6 +2071,9 @@ local function start()
 		{ "attributes", attributeRoom },
 	}
 	for _, section in sections do
+		if not wanted(section[1]) then
+			continue
+		end
 		say(`--- {section[1]}`)
 		-- One section's error must not stop the others.
 		local ok, problem = xpcall(section[2], debug.traceback, table.unpack(readyPlayers, 1, 3))

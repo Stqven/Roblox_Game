@@ -2,11 +2,16 @@
 -- FAIL and SKIPPED lines for the wall run, judged by the server's own record of each step, and by
 -- what the client predicted and showed. No key is needed.
 --
+-- The wall jump's sections are jump, jumpRules, ceiling, jumpInterrupts, jumpView and jumpPrediction.
+--
 -- A plain Play checks everything but the prediction. For that, set the inbound and outbound minimum
 -- delay in Studio's NetworkSettings to 75 ms each, run it again, and set them back to 0 afterwards.
--- To run some sections only, set the WallTestOnly attribute on Workspace to their names before Play,
--- as printed after ---. Whether the lean is comfortable, the hand reads as touching, the steps sound
--- sharper and the stripe is seen early is for people to judge.
+-- To run some sections only, set the WallTestOnly attribute on Workspace to their names before
+-- Play, as printed after ---, with spaces or commas between. Whether the lean is comfortable, the
+-- hand reads as touching, the steps sound sharper and the stripe is seen early is for people to
+-- judge.
+--
+-- The engine drops a WallTestOnly longer than 50 characters at Play, and everything runs.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -17,6 +22,7 @@ local SprintBot = require(ReplicatedStorage:WaitForChild("SprintTestShared").Spr
 local WallBot = require(ReplicatedStorage:WaitForChild("WallTestShared").WallBot)
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 local PlayerState = require(Services:WaitForChild("PlayerState") :: ModuleScript) :: any
+local CrashState = require(ReplicatedStorage.Shared.Movement.CrashState)
 local PureWall = require(script.Parent:WaitForChild("PureWall") :: ModuleScript) :: any
 
 local WALL = GameConfig.Wall
@@ -30,6 +36,10 @@ local SIDE_NAMES = { [1] = "right", [-1] = "left" }
 -- The gym's clear lane, where the test walls are built.
 local START_Z, JUMP_Z, WALL_Z = 40, -26, -30
 local FAR_X = 300
+-- A floor of its own for the jumps, clear of the gym's walls, which a flight could run onto.
+local JUMP_X = -300
+local TRIES = 10
+local PAIR_HALF = 6 -- studs from the middle to each of two walls 12 apart
 
 local passed, failed, skipped = 0, 0, 0
 
@@ -147,6 +157,7 @@ type Result = {
 	fps: number,
 	rollbacks: number,
 	steps: number,
+	landings: number,
 	loaded: boolean?,
 	timedOut: boolean,
 	phase: number,
@@ -294,24 +305,25 @@ local function gymWalls(player: Player)
 		end
 	end
 
-	-- The hallway walls, which aren't tagged.
+	-- Walls that aren't tagged.
 	for _, role in ROLES do
 		for _, side in SIDES do
-			local x = if side == 1 then 14 + FACE else 30 - FACE
+			solid("WallTestBare", CFrame.new(side * (FACE + 1), 10, -60), Vector3.new(2, 20, 60), false)
 			local route = {
-				yaw = 180,
+				yaw = 0,
 				phases = {
-					phase({ z = -145, south = true }),
+					phase({ z = JUMP_Z }),
 					phase({ takeoff = true, time = 0.1 }),
 					phase({ time = 1.2 }),
 				},
 			}
-			local result = run(player, route, { role = role, x = x, z = -175 })
+			local result = run(player, route, { role = role })
 			check(
 				`AC1 {role}: no run on an untagged wall on the {SIDE_NAMES[side]}`,
 				#runs(result.log) == 0 and largestSpend(result.log) < 1 and flashes(result.log) == 0,
 				`{#runs(result.log)} runs, {flashes(result.log)} flashes`
 			)
+			clear()
 		end
 	end
 
@@ -615,7 +627,7 @@ local function rules(player: Player)
 			if spans[1] then string.format("%d runs, %.3f s", #spans, spans[1].duration) else "no run"
 		)
 	end
-	one("a jump press ends it, for good", { jump = true, time = 1 }, 0.25, 0.45)
+	one("a jump press leaves the wall", { jump = true, time = 1 }, 0.25, 0.45)
 	one("steering away leaves the wall", { move = 45, time = 1 }, 0.3, 0.7)
 	one("letting go of forward ends it", { move = false, time = 1 }, 0.3, 0.7)
 
@@ -636,6 +648,20 @@ local function rules(player: Player)
 	end
 	check("fewer than 60 attributes on the character", count < 60, `{count}`)
 	clear()
+end
+
+-- Waits for the character that SpawnService loads Players.RespawnTime after a death. Loading one here
+-- too would have that one replace it in the middle of a later check.
+local function respawn(player: Player)
+	local dead = player.Character
+	local limit = os.clock() + Players.RespawnTime + 10
+	while (player.Character == dead or not player.Character) and os.clock() < limit do
+		task.wait()
+	end
+	if player.Character == dead then
+		player:LoadCharacterAsync()
+	end
+	task.wait(3)
 end
 
 local function interrupts(player: Player)
@@ -681,15 +707,13 @@ local function interrupts(player: Player)
 				task.wait(0.3)
 				case[2](root, humanoid)
 				task.wait(0.2)
-				local sink = root:FindFirstChild("WallRunSink") :: any
-				stopped = character:GetAttribute("WallRunning") == false and (sink == nil or sink.Enabled == false)
+				stopped = character:GetAttribute("WallRunning") == false
 				root.Anchored = false
 			end,
 		})
-		check(`{case[1]} ends it and leaves the sink off`, ran and stopped, `ran {ran}, stopped {stopped}`)
+		check(`{case[1]} ends it`, ran and stopped, `ran {ran}, stopped {stopped}`)
 		if case[1] == "death" then
-			player:LoadCharacterAsync()
-			task.wait(3)
+			respawn(player)
 		end
 	end
 	clear()
@@ -819,7 +843,464 @@ local function stripes(player: Player)
 		good += if ok then 1 else 0
 		say(string.format("%s: stripe at %.2f", entry[1], entry[2]))
 	end
-	check("a stripe at eye height on every tagged gym part", #found == 4 and good == 4, `{good} of {#found}`)
+	check("a stripe at eye height on every tagged gym part", #found == 7 and good == 7, `{good} of {#found}`)
+end
+
+-- The wall jump. Sides and faces are measured from a middle line, which is JUMP_X here.
+local function jumpFloor()
+	solid("WallTestFloor", CFrame.new(JUMP_X, -2, -80), Vector3.new(100, 4, 300), false)
+end
+
+-- A wall whose face is this far to one side of the middle line, from z0 north to z1.
+local function faced(side: number, face: number, z0: number, z1: number, height: number?): BasePart
+	local tall = height or 60
+	local centre = Vector3.new(JUMP_X + side * (face + 1), tall / 2, (z0 + z1) / 2)
+	return solid("WallTestWall", CFrame.new(centre), Vector3.new(2, tall, z0 - z1), true)
+end
+
+-- Where a runner's line is beside the wall on this side.
+local function beside(side: number, face: number): number
+	return JUMP_X + side * (face - FACE)
+end
+
+-- Sprints to jumpZ, jumps, holds the run for hold seconds and presses Space. Then the tail.
+local function wallJumpRoute(jumpZ: number, south: boolean?, hold: number, tail: { any }?): { [string]: any }
+	local phases = {
+		phase({ z = jumpZ, south = south }),
+		phase({ takeoff = true, time = 0.1 }),
+		phase({ running = true, most = 1 }),
+		phase({ time = hold }),
+		phase({ jump = true, time = 0.1 }),
+	}
+	for _, each in tail or { phase({ time = 1.2 }) } do
+		table.insert(phases, each)
+	end
+	return { yaw = if south then 180 else 0, phases = phases }
+end
+
+-- The steps on which a wall jump was made.
+local function launchesIn(log: { any }): { number }
+	local found = {}
+	for index = 2, #log do
+		if log[index].jumps > log[index - 1].jumps then
+			table.insert(found, index)
+		end
+	end
+	return found
+end
+
+local function runFrom(log: { any }, from: number): number?
+	for index = from + 1, #log do
+		if log[index].running then
+			return index
+		end
+	end
+	return nil
+end
+
+local function onFloor(entry: any): boolean
+	return entry.state == "Running" or entry.state == "Landed" or entry.state == "RunningNoPhysics"
+end
+
+-- One try of a jump from the wall on a side: how much higher the run on the far wall began than the
+-- jump did, or nil with no run there, and whether the body ended on the floor.
+local function crossing(result: Result, side: number): (boolean, number?, boolean)
+	local log = result.log
+	local launch = launchesIn(log)[1]
+	if not launch or log[launch - 1].side ~= side then
+		return false, nil, false
+	end
+	local landed = onFloor(log[#log])
+	local far = runFrom(log, launch)
+	if not far or log[far].side ~= -side then
+		return true, nil, landed
+	end
+	return true, log[far].position.Y - log[launch].position.Y, landed
+end
+
+local function jumps(player: Player)
+	-- The gym's pair walls, 12 apart, run southwards.
+	for _, role in ROLES do
+		for _, side in SIDES do
+			local x = if side == 1 then -32 + FACE else -20 - FACE
+			local good, rises = 0, {}
+			for _ = 1, TRIES do
+				local result = run(player, wallJumpRoute(-79, true, 0.15), { role = role, x = x, z = -98 })
+				local jumped, rise = crossing(result, side)
+				if jumped and rise then
+					table.insert(rises, rise)
+					good += if rise >= -0.05 then 1 else 0
+				end
+			end
+			check(
+				`AC1 {role}, 12 apart, from the {SIDE_NAMES[side]}: arrives no lower`,
+				good == TRIES,
+				`{good} of {TRIES}, rose {span(rises)} studs`
+			)
+		end
+	end
+
+	-- 20 apart: lower, or on the floor. The gym's own hallway first, then two test walls.
+	local function wide(name: string, role: string, side: number, route: any, options: { [string]: any })
+		local good, crossed, rises = 0, 0, {}
+		for _ = 1, TRIES do
+			local result = run(player, route, options)
+			local jumped, rise, landed = crossing(result, side)
+			if jumped then
+				if rise then
+					crossed += 1
+					table.insert(rises, rise)
+					good += if rise < 0 then 1 else 0
+				else
+					good += if landed then 1 else 0
+				end
+			end
+		end
+		check(
+			`AC1 {role}, {name}, from the {SIDE_NAMES[side]}: lower or on the floor`,
+			good == TRIES,
+			`{good} of {TRIES}, {crossed} reached the far wall, rose {span(rises)}`
+		)
+	end
+	for _, role in ROLES do
+		for _, side in SIDES do
+			local x = if side == 1 then 31 + FACE else 51 - FACE
+			local tail = { phase({ time = 1.5 }) }
+			local route = wallJumpRoute(-154, true, 0.15, tail)
+			wide("the 20 hallway", role, side, route, { role = role, x = x, z = -179 })
+		end
+	end
+	jumpFloor()
+	for _, role in ROLES do
+		for _, side in SIDES do
+			faced(side, 10, WALL_Z, -150)
+			faced(-side, 10, WALL_Z, -150)
+			local route = wallJumpRoute(JUMP_Z, false, 0.15, { phase({ time = 1.5 }) })
+			wide("test walls", role, side, route, { role = role, x = beside(side, 10) })
+			clear()
+			jumpFloor()
+		end
+	end
+	clear()
+end
+
+local function jumpRules(player: Player)
+	player:SetAttribute("WallTestStamina", 100)
+	local function press(): { [string]: any }
+		return phase({ jump = true, time = 0.05 })
+	end
+	local function reach(): { [string]: any }
+		return phase({ running = true, most = 1 })
+	end
+	local function held(): { [string]: any }
+		return phase({ time = 0.15 })
+	end
+
+	for _, side in SIDES do
+		local x = beside(side, PAIR_HALF)
+		local name = `first wall on the {SIDE_NAMES[side]}`
+
+		-- Wall A, then B across, then C on A's side, set back so that it counts as another wall.
+		jumpFloor()
+		faced(side, PAIR_HALF, WALL_Z, -52)
+		faced(-side, PAIR_HALF, WALL_Z, -150)
+		faced(side, PAIR_HALF + 1.5, -52, -150)
+		local route = wallJumpRoute(
+			JUMP_Z,
+			false,
+			0.15,
+			{ reach(), held(), press(), reach(), held(), press(), phase({ time = 2 }) }
+		)
+		local result = run(player, route, { x = x })
+		local found = runs(result.log)
+		local third = found[3]
+		local spent = if third then largestSpend(third.steps) else -1
+		check(
+			`AC2 a third jump is refused, {name}`,
+			#found == 3
+				and #launchesIn(result.log) == 2
+				and third.duration >= 1.15
+				and spent < 1
+				and flashes(result.log) == 0,
+			string.format(
+				"%d runs, %d jumps, third run %.3f s, most spent in a step of it %.2f",
+				#found,
+				#launchesIn(result.log),
+				if third then third.duration else -1,
+				spent
+			)
+		)
+		clear()
+
+		-- A, B and back towards A.
+		jumpFloor()
+		faced(side, PAIR_HALF, WALL_Z, -150)
+		faced(-side, PAIR_HALF, WALL_Z, -150)
+		route = wallJumpRoute(
+			JUMP_Z,
+			false,
+			0.15,
+			{ reach(), held(), press(), phase({ time = 0.35 }), press(), phase({ time = 1.5 }) }
+		)
+		result = run(player, route, { x = x })
+		found = runs(result.log)
+		check(
+			`AC2 no run on, or jump from, the same wall again, {name}`,
+			#found == 2 and #launchesIn(result.log) == 2 and flashes(result.log) == 0,
+			`{#found} runs, {#launchesIn(result.log)} jumps`
+		)
+		local last = result.log[#result.log]
+		check(
+			`landing clears the jumps and the flight, {name}`,
+			onFloor(last) and last.jumps == 0 and last.launch == Vector3.zero and last.used == 0,
+			`{last.state}, {last.jumps} jumps, {last.used} walls used`
+		)
+
+		-- Held from the press, through the arrival on the far wall.
+		route = wallJumpRoute(JUMP_Z, false, 0.15, { phase({ jump = true, time = 1.2 }) })
+		result = run(player, route, { x = x })
+		found = runs(result.log)
+		check(
+			`Space held through a jump jumps once, {name}`,
+			#found == 2 and #launchesIn(result.log) == 1,
+			`{#found} runs, {#launchesIn(result.log)} jumps`
+		)
+		clear()
+	end
+
+	-- The grace time. The run ends with its wall, high up, as the runner came off a platform.
+	jumpFloor()
+	solid("WallTestLedge", CFrame.new(JUMP_X, 3, 8.5), Vector3.new(2.8, 6, 73), false)
+	faced(1, FACE, WALL_Z, -44, 30)
+	for _, case in { { "0.1 s after the run", 0.05, 0.05, 0.15, 1 }, { "0.2 s after it", 0.18, 0.17, 0.3, 0 } } do
+		local phases = {
+			phase({ z = JUMP_Z }),
+			phase({ takeoff = true, time = 0.1 }),
+			phase({ running = true, most = 1 }),
+			phase({ ended = true, most = 2 }),
+			phase({ time = case[2] }),
+			press(),
+			phase({ time = 1.2 }),
+		}
+		local gap, launched, spent, airborne = -1, -1, -1, false
+		-- The press has to fall in its window to show anything.
+		for _ = 1, 5 do
+			local result = run(player, { yaw = 0, phases = phases }, { x = JUMP_X, height = 6 })
+			local ended: number? = nil
+			for index = 2, #result.log do
+				local entry = result.log[index]
+				if not ended and result.log[index - 1].running and not entry.running then
+					ended = index
+				end
+				if ended and entry.jumpPressed then
+					gap = entry.t - result.log[ended].t
+					airborne = not onFloor(result.log[index - 1])
+					spent = result.log[index - 1].stamina - entry.stamina
+					break
+				end
+			end
+			launched = #launchesIn(result.log)
+			if gap >= case[3] and gap <= case[4] and airborne then
+				break
+			end
+		end
+		local jumped = case[5] == 1
+		check(
+			`a press {case[1]} {if jumped then "jumps" else "is refused"}`,
+			gap >= case[3]
+				and gap <= case[4]
+				and airborne
+				and launched == case[5]
+				and (if jumped then spent >= WALL.JumpCost - 0.5 else spent < 1),
+			string.format("%.3f s after, airborne %s, %d jumps, %.2f spent", gap, tostring(airborne), launched, spent)
+		)
+	end
+	clear()
+
+	jumpFloor()
+	faced(1, FACE, WALL_Z, -90, 20)
+	player:SetAttribute("WallTestRunStamina", 9.9)
+	local result = run(player, wallJumpRoute(JUMP_Z, false, 0.3, { phase({ time = 1.5 }) }), { x = JUMP_X })
+	player:SetAttribute("WallTestRunStamina", nil)
+	local found = runs(result.log)
+	check(
+		"under 10 stamina the run goes on, and the bar flashes once",
+		#found == 1 and found[1].duration >= 1.15 and #launchesIn(result.log) == 0 and flashes(result.log) == 1,
+		string.format(
+			"%d runs, %.3f s, %d jumps, %d flashes",
+			#found,
+			if found[1] then found[1].duration else -1,
+			#launchesIn(result.log),
+			flashes(result.log)
+		)
+	)
+	player:SetAttribute("WallTestStamina", nil)
+	clear()
+end
+
+local function ceiling(player: Player)
+	local height = 14
+	for _, role in ROLES do
+		for _, side in SIDES do
+			jumpFloor()
+			faced(side, PAIR_HALF, WALL_Z, -90, height)
+			faced(-side, PAIR_HALF, WALL_Z, -90, height)
+			solid("WallTestCeiling", CFrame.new(JUMP_X, height + 1, -61), Vector3.new(20, 2, 66), false)
+			local result = run(player, wallJumpRoute(JUMP_Z, false, 0.15), { role = role, x = beside(side, PAIR_HALF) })
+			local top, head, highest = -math.huge, -math.huge, -math.huge
+			for _, entry in result.log do
+				top = math.max(top, entry.top)
+				head = math.max(head, entry.head or -math.huge)
+				highest = math.max(highest, entry.position.Y)
+			end
+			local last = result.log[#result.log]
+			check(
+				`{role}, from the {SIDE_NAMES[side]}: a 14 ceiling stops the rise`,
+				#launchesIn(result.log) == 1
+					and top <= height + 0.3
+					and highest < height
+					and onFloor(last)
+					and last.position.Y < height / 2,
+				string.format(
+					"colliders up to %.2f, head %.2f, root %.2f, ended %s at %.2f",
+					top,
+					head,
+					highest,
+					last.state,
+					last.position.Y
+				)
+			)
+			clear()
+		end
+	end
+end
+
+local function jumpInterrupts(player: Player)
+	jumpFloor()
+	faced(1, FACE, WALL_Z, -90, 30)
+	local cases: { { any } } = {
+		{
+			"being grabbed",
+			function()
+				PlayerState.setStatus(player, "Grabbed")
+			end,
+		},
+		{
+			"a knockdown",
+			function()
+				CrashState.knock(player.Character :: Model, "Student", time())
+			end,
+		},
+		{
+			"anchoring",
+			function(root: BasePart)
+				root.Anchored = true
+			end,
+		},
+		{
+			"death",
+			function(_root: BasePart, humanoid: Humanoid)
+				humanoid.Health = 0
+			end,
+		},
+	}
+	for _, case in cases do
+		local flew, ended, detail = false, false, "no flight"
+		run(player, wallJumpRoute(JUMP_Z, false, 0.15), {
+			x = JUMP_X,
+			during = function()
+				local character = player.Character :: Model
+				local humanoid = character:FindFirstChildOfClass("Humanoid") :: Humanoid
+				local root = character:FindFirstChild("HumanoidRootPart") :: BasePart
+				local function launch(): Vector3
+					return (root:GetAttribute("WallLaunch") or Vector3.zero) :: any
+				end
+				local limit = os.clock() + 15
+				while launch() == Vector3.zero and os.clock() < limit do
+					task.wait()
+				end
+				local speed = launch().Magnitude
+				flew = speed > 30
+				task.wait(0.05)
+				case[2](root, humanoid)
+				task.wait(0.2)
+				ended = launch() == Vector3.zero and (case[1] == "death" or humanoid.WalkSpeed < 30)
+				detail = string.format("launched at %.1f, then walking %.1f", speed, humanoid.WalkSpeed)
+				root.Anchored = false
+			end,
+		})
+		check(`{case[1]} ends a flight`, flew and ended, detail)
+		if case[1] == "death" then
+			respawn(player)
+		end
+	end
+	clear()
+end
+
+local function jumpView(player: Player)
+	for _, role in ROLES do
+		for _, side in SIDES do
+			jumpFloor()
+			faced(side, FACE, WALL_Z, -90, 30)
+			local name = `{role}, from the {SIDE_NAMES[side]}`
+			local options = { role = role, x = JUMP_X }
+			local route = wallJumpRoute(JUMP_Z, false, 0.3, { phase({ time = 1.5 }) })
+			local result = run(player, route, options)
+			local levelled = after(result.samples, true, function(entry)
+				return entry.lean == 0
+			end)
+			local gain, height = 0, -math.huge
+			for _, entry in result.log do
+				gain, height = math.max(gain, entry.gain), math.max(height, entry.position.Y)
+			end
+			check(
+				`{name}: the lean is gone 0.2 s after a jump`,
+				#launchesIn(result.log) == 1 and levelled >= 0 and levelled <= 0.2,
+				string.format(
+					"%.3f s, %d runs, %d launches, gain up to %.2f, root up to %.2f",
+					levelled,
+					#runs(result.log),
+					#launchesIn(result.log),
+					gain,
+					height
+				)
+			)
+			local launch = launchesIn(result.log)[1]
+			local off, steps = 0, 0
+			for index = launch or 1, #result.log do
+				local entry = result.log[index]
+				if launch and entry.yaw then
+					off = math.max(off, math.abs(math.deg(math.atan2(math.sin(entry.yaw), math.cos(entry.yaw)))))
+					steps += 1
+				end
+			end
+			check(
+				`{name}: the jump doesn't turn the view`,
+				steps > 30 and off <= 0.5,
+				string.format("%.3f degrees off over %d steps", off, steps)
+			)
+			local function dipOf(outcome: Result): number
+				local most = 0
+				for _, entry in outcome.samples do
+					most = math.max(most, entry.dip)
+				end
+				return most
+			end
+			check(
+				`{name}: the landing dips the view and sounds once`,
+				dipOf(result) > 0.05 and result.landings == 1,
+				string.format("%.3f studs, %d sounds", dipOf(result), result.landings)
+			)
+			route.reduced = true
+			result = run(player, route, options)
+			check(
+				`{name}: no dip with reduced motion, and the sound stays`,
+				dipOf(result) == 0 and result.landings == 1,
+				string.format("%.3f studs, %d sounds", dipOf(result), result.landings)
+			)
+			clear()
+		end
+	end
 end
 
 local function roundTrip(player: Player): number
@@ -847,6 +1328,94 @@ local function apart(result: Result): (number, number)
 		end
 	end
 	return worst, matched
+end
+
+-- Where the two sides first came apart, for a failure to explain itself: what each had on that step.
+local function parting(result: Result): string
+	local mine = {}
+	for _, entry in result.client do
+		mine[entry.key] = entry
+	end
+	local launched = { result.log[launchesIn(result.log)[1] or 0], result.client[launchesIn(result.client)[1] or 0] }
+	for _, entry in result.log do
+		local predicted = mine[entry.key]
+		if predicted and (predicted.position - entry.position).Magnitude > 0.05 then
+			local function side(name: string, one: any, launch: any): string
+				return string.format(
+					"%s %s run %s jumps %d gain %.2f walk %.1f at %s, jumped %s",
+					name,
+					one.state,
+					tostring(one.running),
+					one.jumps,
+					one.gain,
+					one.walk,
+					tostring(one.position),
+					if launch then `{launch.key - entry.key} steps later` else "never"
+				)
+			end
+			return `; parted: {side("server", entry, launched[1])}; {side("client", predicted, launched[2])}`
+		end
+	end
+	return ""
+end
+
+-- The wall jump's part of the prediction checks. Needs the delay too.
+local function jumpPrediction(player: Player)
+	if roundTrip(player) < DELAYED then
+		skip("jump corrections under 1 stud", "no delay: set 75 ms each way in NetworkSettings")
+		return
+	end
+	for _, role in ROLES do
+		for _, side in SIDES do
+			jumpFloor()
+			faced(side, PAIR_HALF, WALL_Z, -90)
+			faced(-side, PAIR_HALF, WALL_Z, -90)
+			local worst, fewest, same, rolled = 0, math.huge, 0, 0
+			local why = ""
+			for try = 1, TRIES do
+				local route = wallJumpRoute(JUMP_Z, false, 0.15)
+				local result = run(player, route, { role = role, x = beside(side, PAIR_HALF) })
+				local distance, matched = apart(result)
+				if distance >= 1 then
+					why ..= `; try {try}{parting(result)}`
+				end
+				worst, fewest = math.max(worst, distance), math.min(fewest, matched)
+				same += if #launchesIn(result.log) == 1 and #launchesIn(result.client) == 1 then 1 else 0
+				rolled += result.rollbacks
+			end
+			check(
+				`jump {role}, {SIDE_NAMES[side]}: corrections under 1 stud, one jump on both sides`,
+				same == TRIES and fewest > 100 and worst < 1,
+				string.format("%.3f studs at worst, %d of %d the same, %d rollbacks%s", worst, same, TRIES, rolled, why)
+			)
+			clear()
+		end
+	end
+
+	jumpFloor()
+	solid("WallTestLedge", CFrame.new(JUMP_X, 3, 8.5), Vector3.new(2.8, 6, 73), false)
+	faced(1, FACE, WALL_Z, -44, 30)
+	local server, client = 0, 0
+	for _ = 1, RUNS do
+		local phases = {
+			phase({ z = JUMP_Z }),
+			phase({ takeoff = true, time = 0.1 }),
+			phase({ running = true, most = 1 }),
+			phase({ ended = true, most = 2 }),
+			phase({ time = 0.03 }),
+			phase({ jump = true, time = 0.05 }),
+			phase({ time = 1.2 }),
+		}
+		local result = run(player, { yaw = 0, phases = phases }, { x = JUMP_X, height = 6 })
+		server += #launchesIn(result.log)
+		client += #launchesIn(result.client)
+	end
+	check(
+		"a grace time press is accepted on both sides",
+		server == RUNS and client == RUNS,
+		`server {server}, client {client}, of {RUNS}`
+	)
+	clear()
 end
 
 local function prediction(player: Player)
@@ -916,7 +1485,13 @@ local sections: { { any } } = {
 	{ "view", view },
 	{ "hands", hands },
 	{ "stripes", stripes },
+	{ "jump", jumps },
+	{ "jumpRules", jumpRules },
+	{ "ceiling", ceiling },
+	{ "jumpInterrupts", jumpInterrupts },
+	{ "jumpView", jumpView },
 	{ "prediction", prediction },
+	{ "jumpPrediction", jumpPrediction },
 }
 
 SprintBot.start()
@@ -933,8 +1508,17 @@ local function main()
 	task.wait(3)
 
 	local only = Workspace:GetAttribute("WallTestOnly")
+	-- Whole names, as "jump" begins others.
 	local function wanted(name: string): boolean
-		return type(only) ~= "string" or only == "" or string.find(only, name, 1, true) ~= nil
+		if type(only) ~= "string" or only == "" then
+			return true
+		end
+		for word in string.gmatch(only, "%a+") do
+			if word == name then
+				return true
+			end
+		end
+		return false
 	end
 	if wanted("pure") then
 		say("--- pure")
@@ -947,6 +1531,8 @@ local function main()
 			if not ok then
 				check(`section {section[1]} ran`, false, tostring(problem))
 				clear()
+				player:SetAttribute("WallTestStamina", nil)
+				player:SetAttribute("WallTestRunStamina", nil)
 			end
 		end
 	end
