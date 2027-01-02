@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local LowBody = require(Shared:WaitForChild("Movement").LowBody)
 local Sprint = require(Shared:WaitForChild("Movement").Sprint)
+local SlideState = require(Shared:WaitForChild("Movement").SlideState)
 local SprintBot = require(ReplicatedStorage:WaitForChild("SprintTestShared").SprintBot)
 local SlideBot = require(ReplicatedStorage:WaitForChild("SlideTestShared").SlideBot)
 
@@ -44,12 +45,20 @@ local function fire(contextName: string, actionName: string, value: any)
 	end
 end
 
-local function inputs(move: Vector2, sprint: boolean, slide: boolean, jump: boolean)
+-- Fired only as it changes, as the game's own input controller fires the same action.
+local gateShut = false
+
+local function inputs(move: Vector2, sprint: boolean, slide: boolean, jump: boolean, blocked: boolean)
 	fire(SprintBot.CONTEXT, "BotMove", move)
 	fire(SprintBot.CONTEXT, "BotJump", jump)
+	if blocked ~= gateShut then
+		gateShut = blocked
+		fire("GateContext", "Blocked", blocked)
+	end
 	for _, contextName in { "StudentContext", "ChaserContext" } do
 		fire(contextName, "Sprint", sprint)
 		fire(contextName, "Slide", slide)
+		fire(contextName, "Jump", jump)
 	end
 end
 
@@ -100,17 +109,18 @@ local function chaserTop(character: Model): number?
 	return top
 end
 
-local function ringOf(): Instance?
+local function hudOf(name: string): Instance?
 	local gui = player:FindFirstChild("PlayerGui")
 	local centre = gui and gui:FindFirstChild("HUDCentre")
-	return centre and centre:FindFirstChild("SlideRing")
+	return centre and centre:FindFirstChild(name)
 end
 
 local function sample(): { [string]: any }
 	local character = player.Character
 	local camera = Workspace.CurrentCamera
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local ring = ringOf() :: any
+	local ring = hudOf("SlideRing") :: any
+	local bar = hudOf("StandUpBar") :: any
 	local result: { [string]: any } = {
 		t = time(),
 		sliding = character ~= nil and character:GetAttribute("Sliding") == true,
@@ -118,6 +128,10 @@ local function sample(): { [string]: any }
 		ring = ring ~= nil and ring.Visible,
 		fill = ring and ring:GetAttribute("Fill"),
 		sound = SlideEffects.playing,
+		standing = character ~= nil and SlideState.isStandingUp(character),
+		standAt = character and SlideState.standUpStartedAt(character),
+		bar = bar ~= nil and bar.Visible,
+		barFill = bar and bar:GetAttribute("Fill"),
 	}
 	if camera then
 		result.eye = camera.CFrame.Position
@@ -128,6 +142,9 @@ local function sample(): { [string]: any }
 		-- In the open the body takes 0.2 s to come down. Under anything it has to be down at once.
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		lowAt = if result.low then lowAt or time() else nil
+		if camera and humanoid then
+			result.eyeHeight = camera.CFrame.Position.Y - LowBody.floorHeight(humanoid, root)
+		end
 		result.down = lowAt ~= nil
 			and humanoid ~= nil
 			and (time() - lowAt >= 0.2 or not LowBody.canStand(humanoid, root))
@@ -148,7 +165,10 @@ local function met(phase: any, inPhase: number, seenSliding: boolean): boolean
 		return false
 	end
 	local velocity = root.AssemblyLinearVelocity
-	if phase.speed then
+	if phase.slidFor then
+		local startedAt = character:GetAttribute("SlideStartedAt") :: any
+		return seenSliding and (character:GetAttribute("Sliding") ~= true or time() - startedAt >= phase.slidFor)
+	elseif phase.speed then
 		-- With z as well, both have to hold.
 		local past = phase.z == nil or root.Position.Z <= phase.z
 		return past and Vector3.new(velocity.X, 0, velocity.Z).Magnitude >= phase.speed
@@ -165,8 +185,8 @@ local function met(phase: any, inPhase: number, seenSliding: boolean): boolean
 end
 
 -- route: yaw, hold30, reduced, and phases. Each phase holds move (degrees from straight ahead, or
--- nil to stand), sprint, slide, jump and yaw until its condition is met: time, speed, z, air, started
--- or ended.
+-- nil to stand), sprint, slide, jump, blocked and yaw until its condition is met: time, speed, z, air,
+-- started, slidFor (that long into the slide, or its end) or ended.
 local function drive(route: any): any
 	SprintFeel.setReducedMotion(route.reduced == true)
 	holdSlow = route.hold30 == true
@@ -203,14 +223,14 @@ local function drive(route: any): any
 			local angle = math.rad(yaw + phase.move)
 			move = Vector2.new(-math.sin(angle), -math.cos(angle))
 		end
-		inputs(move, phase.sprint == true, phase.slide == true, phase.jump == true)
+		inputs(move, phase.sprint == true, phase.slide == true, phase.jump == true, phase.blocked == true)
 	end
 
 	while not done do
 		task.wait()
 	end
 	onFrame, holdSlow = nil, false
-	inputs(Vector2.zero, false, false, false)
+	inputs(Vector2.zero, false, false, false, false)
 	SprintFeel.setReducedMotion(false)
 	return {
 		samples = samples,

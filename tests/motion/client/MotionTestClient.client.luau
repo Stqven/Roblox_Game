@@ -89,6 +89,62 @@ local function story()
 	check("a jog takes 3 to 4 steps a second", steps > 3 and steps < 4, string.format("%.1f", steps))
 end
 
+-- A slide cancelled part way, the pause in which she stands up, and standing: as others see it and as
+-- she does.
+local function standingUp()
+	local time = GameConfig.Slide.StandUpTime
+	for _, own in { false, true } do
+		local state = BodyMotion.new()
+		local last: any = nil
+		local worst, which = 0, ""
+		-- from and to are the shares of getting up, or nil when not at it.
+		local speed = 0
+		local function go(seconds: number, target: number, low: boolean, from: number?, to: number?): any
+			local count = math.round(seconds / STEP)
+			local before = speed
+			speed = target
+			for index = 0, count - 1 do
+				local pose = BodyMotion.step(state, {
+					-- A run is built up as in the story above. A slide and a cancel change the speed at once.
+					velocity = AHEAD
+						* (if low or from then target else before + (target - before) * (index + 1) / count),
+					low = low,
+					tight = false,
+					slideTurn = 0,
+					grounded = true,
+					held = false,
+					own = own,
+					standUp = if from and to then from + (to - from) * index / count else nil,
+				}, STEP)
+				if last then
+					for name, turn in pose.turns do
+						local _, angle = (last.turns[name]:Inverse() * turn):ToAxisAngle()
+						angle = math.deg(math.abs(angle))
+						if angle > worst then
+							worst, which = angle, name
+						end
+					end
+				end
+				last = pose
+			end
+			return last
+		end
+		local who = if own then "on her own screen" else "as others see it"
+		go(0.2, 14, false)
+		go(1.5, 24, false)
+		go(0.5, 26, true)
+		local low = go(time * 0.3, 0, false, 0, 0.3)
+		local hips = low.hips.Y
+		go(time * 0.7, 0, false, 0.3, 1)
+		local stood = go(0.6, 0, false)
+		check(
+			`standing up from a slide is smooth, {who}`,
+			worst < 30 and hips < -0.9 and stood.hips.Y > -0.2,
+			string.format("%.1f degrees a frame at most, %s, hips %.2f then %.2f", worst, which, hips, stood.hips.Y)
+		)
+	end
+end
+
 -- A grab and a throw over a standing body, and a slow walk.
 local function acts()
 	for name, length in { Grab = 0.9, Throw = 1.3 } do
@@ -808,6 +864,7 @@ local function own()
 end
 
 story()
+standingUp()
 acts()
 sneak()
 arms()

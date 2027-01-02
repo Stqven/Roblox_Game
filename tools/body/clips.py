@@ -473,6 +473,33 @@ def throw(t):
     return pose, 0
 
 
+# Chest, head, pelvis, hips, right arm, left arm, right ankle and foot, left ankle and foot.
+STAND_UP = [
+    # Low, as a slide leaves the body.
+    (0, [(8, 8), (2, 0), (14, 6), (0, -1.45, 0.1), (44, 22, 40, 6), (8, 26, 40, 0), (0.45, 0.62, -1.15, 20), (-0.5, 0.6, 0.9, -8)]),
+    # Tipped forward, with the palms on the floor ahead to push from.
+    (0.2, [(-48, 0), (-6, 0), (-16, 0), (0, -1.3, 0.1), (64, 14, 6, 0), (64, 14, 6, 0), (0.55, SOLE, -0.6, 0), (-0.55, 0.75, 1.2, -15)]),
+    # Up off the hands, over the legs.
+    (0.55, [(-30, 0), (-6, 0), (-12, 0), (0, -0.55, 0.1), (44, 14, 30, 4), (44, 14, 30, 4), (0.53, SOLE, -0.3, 0), (-0.53, 0.75, 0.55, -18)]),
+    (1, [(-2, 0), (0, 0), (0, 0), (0, -0.05, 0), (2, 7, 18, 6), (2, 7, 18, 6), (0.52, SOLE, 0, 0), (-0.52, SOLE, 0, 0)]),
+]
+
+
+def stand_up(t):
+    """0.4 s, up from a cancelled slide: the hands go to the floor and push."""
+    chest, head, pelvis, hips, right, left, right_foot, left_foot = flow(STAND_UP, t)
+    pose = Pose()
+    pose.hips = Vector(hips)
+    pose.set("LowerTorso", turn(*pelvis))
+    pose.set("UpperTorso", turn(*chest))
+    pose.set("Head", turn(*head))
+    pose.leg("Right", Vector(right_foot[:3]), right_foot[3], 8)
+    pose.leg("Left", Vector(left_foot[:3]), left_foot[3], 8)
+    pose.arm("Right", *right)
+    pose.arm("Left", *left)
+    return pose, 0
+
+
 def idle(t):
     """Four seconds: breathing, with the weight on the right leg."""
     pose = Pose()
@@ -496,6 +523,7 @@ CLIPS = {
     "Jog": (lambda p: gait(JOG, p), 30, JOG["loop"], True),
     "Sprint": (lambda p: gait(SPRINT, p), 30, SPRINT["loop"], True),
     "Slide": (slide, 40, 1.0, False),
+    "StandUp": (stand_up, 24, 0.4, False),
     "Jump": (jump, 12, 0.35, False),
     "Fall": (fall, 24, 1.6, True),
     "Land": (land, 12, 0.3, False),

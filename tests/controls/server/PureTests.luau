@@ -146,6 +146,19 @@ local function shift(check: Check)
 	check("pure Student Shift slides", names(state.held) == "{Slide}", names(state.held))
 	presses, state = play({ { key, walking }, { {}, walking } })
 	check("pure AC2 one press and one release", presses.Quiet == 1 and state.held == 0, names(state.held))
+
+	-- Letting go, which cancels a slide.
+	local student = situation("Student", "Alive")
+	local up, typing = {}, { Slide = true, Blocked = true }
+	local _, down = play({ { key, student } })
+	check("pure KAN-31 Shift coming up is a release", Actions.released(down, up), names(down.held))
+	check("pure KAN-31 Shift held is no release", not Actions.released(down, key), "held")
+	check("pure KAN-31 a block alone is no release", not Actions.released(down, typing), "blocked")
+	check("pure KAN-31 coming up while blocked is no release", not Actions.released(down, { Blocked = true }), "up")
+	local _, blocked = play({ { key, student }, { typing, student } })
+	check("pure KAN-31 let go after a block is a release", Actions.released(blocked, up), blocked.shiftOwner)
+	local _, gone = play({ { key, student }, { typing, student }, { { Blocked = true }, student } })
+	check("pure KAN-31 no release once a block ends over it", not Actions.released(gone, up), "came up blocked")
 end
 
 local function off(check: Check)

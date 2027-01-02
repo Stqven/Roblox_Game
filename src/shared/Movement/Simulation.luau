@@ -8,7 +8,8 @@
 -- next may start. -1 and 0 before there is one. GrabAim is the yaw that swing points to. The body
 -- follows it, but physics slows the body's turning, so what a swing catches is judged by GrabAim.
 -- GrabReadyTime is on the root, as the engine caps all the attributes of one instance at 1024 bytes.
--- SlideState adds the slide, and while it lasts, the speed and direction are its own.
+-- SlideState adds the slide, and while it lasts, the speed and direction are its own. It also adds the
+-- pause after a cancelled slide, in which the body can turn but not move.
 -- CrashState adds crashes. A Student who is down can only look round.
 -- WallRunState adds the wall run, and while it lasts, the way walked follows the wall.
 -- Stamina adds its own attributes, and a tired character can't run.
@@ -258,7 +259,7 @@ local function step(player: Player, delta: number)
 	set(root, "GrabReadyTime", grabReadyTime)
 
 	-- Before the sprint, which it holds, and for a held Student too, so that a grab ends a slide.
-	local sliding, low, slideSpeed = SlideState.step(character, humanoid, root, {
+	local sliding, low, slideSpeed, standing, pending = SlideState.step(character, humanoid, root, {
 		role = role,
 		status = status,
 		allowed = allowed,
@@ -266,6 +267,7 @@ local function step(player: Player, delta: number)
 		holding = holding,
 		rooted = rooted,
 		pressed = Actions.has(state.pressed, "Slide"),
+		released = Actions.released(old, inputs),
 		down = down,
 		move = move,
 		now = now,
@@ -276,7 +278,7 @@ local function step(player: Player, delta: number)
 		allowed = allowed,
 		held = held,
 		holding = holding,
-		rooted = rooted,
+		rooted = rooted or standing,
 		sliding = sliding,
 		low = low,
 		quiet = Actions.has(state.held, "Quiet"),
@@ -286,10 +288,12 @@ local function step(player: Player, delta: number)
 		now = now,
 	})
 
+	-- A cancel costs the build-up too, and the keys held meanwhile drain nothing.
+	local stopped = standing or pending
 	local speed, spending = SprintState.step(player, character, humanoid, root, {
 		role = role,
-		allowed = allowed,
-		running = running,
+		allowed = allowed and not stopped,
+		running = running and not stopped,
 		tired = tired,
 		quiet = Actions.has(state.held, "Quiet"),
 		sliding = sliding,
@@ -300,12 +304,13 @@ local function step(player: Player, delta: number)
 		look = look,
 	})
 	-- Outside a round walking stays on, but jumping doesn't.
-	humanoid.WalkSpeed = if held or rooted or down then 0 elseif sliding then slideSpeed else speed
+	humanoid.WalkSpeed = if held or rooted or down or standing then 0 elseif sliding then slideSpeed else speed
 	Stamina.step(character, role, spending, now, Authority.STEP)
 	humanoid.JumpHeight = if allowed
 			and not holding
 			and not rooted
 			and not low
+			and not standing
 		then GameConfig.Movement.JumpHeight
 		else 0
 end

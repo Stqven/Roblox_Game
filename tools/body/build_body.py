@@ -129,6 +129,12 @@ def check():
         if name == "Slide":
             top, where = max((c.y, f"{part} at frame {n + 8}") for n, p in enumerate(poses[8:]) for part in PARTS for c in corners(p, part))
             expect("Slide height", top < 3.4, f"highest point {top:.2f}, {where}")
+        if name == "StandUp":
+            # Both palms reach the floor to push from, and neither goes through it.
+            hands = [[min(c.y for c in corners(p, side + "Hand")) for side in clips.SIDES] for p in poses]
+            near = sum(all(abs(low) < 0.15 for low in pair) for pair in hands)
+            lowest = min(min(pair) for pair in hands)
+            expect("StandUp hands", near > 0 and lowest > -0.15, f"both on the floor in {near} frames, lowest {lowest:.2f}")
     check_quiet(expect)
     if problems:
         raise SystemExit("PROBLEMS: " + ", ".join(problems))

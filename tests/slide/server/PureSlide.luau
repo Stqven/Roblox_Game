@@ -28,6 +28,14 @@ return function(check: Check)
 	check("pure a slide is 60 steps", steps == 60, `{steps} steps`)
 	check("pure it covers about 26 studs", distance >= 25 and distance <= 27, string.format("%.2f studs", distance))
 
+	steps = 0
+	while not Slide.isStoodUp(0, steps * STEP) and steps < 200 do
+		steps += 1
+	end
+	check("pure the pause after a cancel is 24 steps", steps == 24, `{steps} steps`)
+	local none, half, full = Slide.standShare(0, 0), Slide.standShare(0, 0.2), Slide.standShare(0, 1)
+	check("pure its share goes from 0 to 1", none == 0 and near(half, 0.5) and full == 1, `{none}, {half}, {full}`)
+
 	local turned = math.deg(Slide.turn(0, math.rad(90), 1))
 	check("pure steering turns at most 45 a second", near(turned, 45), `{turned} degrees`)
 	turned = math.deg(Slide.turn(math.rad(350), math.rad(10), 1))

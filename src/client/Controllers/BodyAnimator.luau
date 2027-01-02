@@ -9,6 +9,8 @@ local Actions = require(ReplicatedStorage.Shared.Movement.Actions)
 local Authority = require(ReplicatedStorage.Shared.Movement.Authority)
 local BodyMotion = require(script.Parent.Parent.BodyMotion)
 local LowBody = require(ReplicatedStorage.Shared.Movement.LowBody)
+local Slide = require(ReplicatedStorage.Shared.Movement.Slide)
+local SlideState = require(ReplicatedStorage.Shared.Movement.SlideState)
 local WallRunPose = require(ReplicatedStorage.Shared.Movement.WallRunPose)
 
 local BodyAnimator = {}
@@ -45,6 +47,8 @@ type Body = {
 	actAt: number,
 	stride: number,
 	pose: BodyMotion.Pose?,
+	pause: number?, -- the start of the pause after a cancelled slide that it shows, on the step's clock
+	pauseAt: number, -- when that began, by this screen
 }
 local bodies: { [Model]: Body } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -127,6 +131,22 @@ function BodyAnimator.read(player: Instance, character: Instance, acting: boolea
 	return quiet, chasing, acting or holding or character:GetAttribute("WallRunning") == true
 end
 
+-- How far a body has got up from a cancelled slide, or nil if it isn't at it. Another player's pause
+-- is counted from when this screen hears of it, because it hears late.
+local function standingUp(character: Model, body: Body, own: boolean, now: number): number?
+	local startedAt = SlideState.standUpStartedAt(character)
+	if not startedAt then
+		return nil
+	end
+	if own then
+		return Slide.standShare(startedAt, now)
+	end
+	if body.pause ~= startedAt then
+		body.pause, body.pauseAt = startedAt, now
+	end
+	return Slide.standShare(body.pauseAt, now)
+end
+
 local function update(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -139,7 +159,8 @@ local function update(player: Player)
 	end
 	local now = time()
 	local known = bodies[character]
-	local body: Body = known or { joints = {}, state = BodyMotion.new(), time = now, actAt = 0, stride = 1 }
+	local body: Body = known
+		or { joints = {}, state = BodyMotion.new(), time = now, actAt = 0, stride = 1, pauseAt = 0 }
 	bodies[character] = body
 	if not isWhole(body.joints) then
 		body.joints = findJoints(character)
@@ -163,6 +184,7 @@ local function update(player: Player)
 			grounded = isGrounded(character, humanoid, root),
 			held = player:GetAttribute("Status") == "Grabbed",
 			own = player == Players.LocalPlayer,
+			standUp = standingUp(character, body, player == Players.LocalPlayer, now),
 			hers = player:GetAttribute("Role") == "Chaser",
 			quiet = quiet,
 			chasing = chasing,

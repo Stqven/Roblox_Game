@@ -6,6 +6,10 @@
 -- second player's body instead of a stand-in. Run it again with the inbound and outbound minimum
 -- delay in Studio's NetworkSettings at 75 ms each to see the prediction, and set them back to 0
 -- afterwards. AC5 is for people: whether they can tell that a slide is about to end with sound off.
+--
+-- The sections starting with "cancel" are for letting go of Shift mid-slide and the pause after it.
+-- Their AC numbers are that ticket's (KAN-31), where AC5, telling a cancel from a finished slide without
+-- being told, is for people too.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,6 +25,8 @@ local PureSlide = require(script.Parent:WaitForChild("PureSlide") :: ModuleScrip
 local Movement = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Movement")
 local SlideState = require(Movement:WaitForChild("SlideState") :: ModuleScript) :: any
 local Sprint = require(Movement:WaitForChild("Sprint") :: ModuleScript) :: any
+local CrashState = require(Movement:WaitForChild("CrashState") :: ModuleScript) :: any
+local Knockdown = require(Movement:WaitForChild("Knockdown") :: ModuleScript) :: any
 
 local SLIDE = GameConfig.Slide
 local GAP = SLIDE.GapHeight
@@ -88,7 +94,10 @@ local function addInputs(player: Player)
 		local found = player:WaitForChild(contextName, 10) :: Instance
 		testBinding(found:FindFirstChild("Sprint") :: Instance)
 		testBinding(found:FindFirstChild("Slide") :: Instance)
+		testBinding(found:FindFirstChild("Jump") :: Instance)
 	end
+	local gate = player:WaitForChild("GateContext", 10) :: Instance
+	testBinding(gate:FindFirstChild("Blocked") :: Instance)
 end
 
 -- Whether the server has this player's Shift as down.
@@ -101,6 +110,12 @@ local function shiftDown(player: Player): boolean
 		end
 	end
 	return false
+end
+
+local function isBlocked(player: Player): boolean
+	local context = player:FindFirstChild("GateContext")
+	local action = context and context:FindFirstChild("Blocked")
+	return action ~= nil and action:IsA("InputAction") and action:GetState() == true
 end
 
 local function record(player: Player): { [string]: any }?
@@ -127,6 +142,13 @@ local function record(player: Player): { [string]: any }?
 		state = humanoid:GetState().Name,
 		onFloor = humanoid.FloorMaterial ~= Enum.Material.Air,
 		shift = shiftDown(player),
+		blocked = isBlocked(player),
+		status = PlayerState.getStatus(player),
+		standing = SlideState.isStandingUp(character),
+		pending = SlideState.isWaitingToStand(character),
+		standAt = SlideState.standUpStartedAt(character),
+		down = Knockdown.isDown(character),
+		gain = character:GetAttribute("SprintGain"),
 		fall = -velocity.Y,
 		floor = SlideState.hasFloor(humanoid, root),
 		inAir = Sprint.inAir(humanoid:GetState()),
@@ -483,6 +505,8 @@ local function refusals(player: Player)
 		end
 	end
 	none("AC3 refused at 14 stamina", short, true)
+	-- Held to the end, as letting go sooner would cancel the slide.
+	press.phases[3] = phase({ slide = true, time = 1.2 })
 	check(
 		"AC3 a refusal costs nothing",
 		least >= 14 - GameConfig.Stamina.StudentDrain / 60 - 1e-3,
@@ -540,7 +564,8 @@ local function chaining(player: Player)
 				phase({ speed = 23.5 }),
 				phase({ slide = true, ended = true }),
 				phase({ time = case[1] - 0.05 }),
-				phase({ slide = true, time = 0.3 }),
+				-- Held past the end, as letting go sooner would cancel the second slide.
+				phase({ slide = true, time = 1.2 }),
 			},
 		})
 		local _, last = slideIn(result.log)
@@ -764,7 +789,7 @@ local function offTheEdge(player: Player)
 				phases = {
 					phase({ sprint = false, time = 0.3 }),
 					phase({ z = at }),
-					phase({ slide = true, time = 0.4 }),
+					phase({ slide = true, time = 1.2 }),
 					phase({ time = 0.3 }),
 				},
 			}, { role = role, z = 45, height = height })
@@ -842,7 +867,7 @@ local function overFloor(player: Player, name: string, presses: { number }, from
 			phases = {
 				phase({ sprint = false, time = 0.3 }),
 				phase({ z = at, speed = 23.5 }),
-				phase({ slide = true, time = 0.4 }),
+				phase({ slide = true, time = 1.2 }),
 			},
 		})
 		local press: any = nil
@@ -1236,6 +1261,723 @@ local function watched(player: Player, other: Player)
 	end
 end
 
+-- Letting go of Shift mid-slide, and the pause after it.
+
+local STAND = SLIDE.StandUpTime
+local STAND_EYE = GameConfig.View.StandEyeHeight
+
+-- Sprints, slides, lets go this long into the slide, then runs the phases given.
+local function cancelRoute(at: number, after: { { [string]: any } }): { [string]: any }
+	local phases = {
+		phase({ sprint = false, time = 0.3 }),
+		phase({ speed = 23.5 }),
+		phase({ slide = true, slidFor = at }),
+	}
+	for _, each in after do
+		table.insert(phases, each)
+	end
+	return { phases = phases }
+end
+
+type Pause = {
+	first: number, -- the record of its first step
+	over: number, -- the first record after it
+	length: number, -- s, by the server's own record, -1 if it was still on when the log ended
+	moved: number, -- studs, the furthest from where it began
+	quiet: boolean, -- all through it: no walk, no jump, no slide, not low and no build-up
+}
+
+local function pausesIn(log: { any }): { Pause }
+	local pauses = {}
+	for index, entry in log do
+		if not entry.standing or (index > 1 and log[index - 1].standing) then
+			continue
+		end
+		local over, moved, quiet = index, 0, true
+		while log[over] and log[over].standing do
+			local each = log[over]
+			moved = math.max(moved, flat(each.position - entry.position).Magnitude)
+			quiet = quiet
+				and each.walk == 0
+				and each.jump == 0
+				and not each.sliding
+				and not each.low
+				and (each.gain or 0) == 0
+			over += 1
+		end
+		local length = if log[over] then log[over].t - entry.standAt else -1
+		table.insert(pauses, { first = index, over = over, length = length, moved = moved, quiet = quiet })
+	end
+	return pauses
+end
+
+local function neverPaused(log: { any }): boolean
+	for _, entry in log do
+		if entry.standing or entry.pending then
+			return false
+		end
+	end
+	return true
+end
+
+-- One pause of the right length, after one slide.
+local function onePause(log: { any }): (boolean, string)
+	local pauses = pausesIn(log)
+	local pause = pauses[1]
+	local ok = #pauses == 1 and slidesIn(log) == 1 and pause.length >= 0.35 and pause.length <= 0.45
+	local detail =
+		string.format("%d slides, %d pauses, %.3f s", slidesIn(log), #pauses, if pause then pause.length else -1)
+	return ok, detail
+end
+
+-- How often stamina dropped by more than a drain could in one step.
+local function charges(log: { any }): number
+	local count = 0
+	for index = 2, #log do
+		count += if log[index - 1].stamina - log[index].stamina > 5 then 1 else 0
+	end
+	return count
+end
+
+-- How far the root rose, from this record on.
+local function rise(log: { any }, from: number, to: number?): number
+	local start, highest = log[from].position.Y, 0
+	for index = from, to or #log do
+		highest = math.max(highest, log[index].position.Y - start)
+	end
+	return highest
+end
+
+local function cancels(player: Player)
+	for _, at in { 0.1, 0.5, 0.9 } do
+		local lengths, good, worstMoved, quiet = {}, 0, 0, true
+		local detail = {}
+		for _ = 1, RUNS do
+			local result = run(player, cancelRoute(at, { phase({ time = 1 }) }))
+			local ok, found = onePause(result.log)
+			local pause = pausesIn(result.log)[1]
+			local released = measured(result.log)
+			if pause then
+				worstMoved = math.max(worstMoved, pause.moved)
+				quiet = quiet and pause.quiet
+				table.insert(lengths, string.format("%.3f", pause.length))
+			end
+			good += if ok and math.abs(released - at) <= 0.1 then 1 else 0
+			table.insert(detail, string.format("let go at %.3f: %s, %d rollbacks", released, found, result.rollbacks))
+		end
+		say(`REPORT cancel at {at}: {table.concat(detail, "; ")}`)
+		check(
+			`cancel AC1 letting go at {at} s gives one pause of 0.35 to 0.45 s`,
+			good == RUNS,
+			`{good} of {RUNS}, pauses {table.concat(lengths, " ")}`
+		)
+		check(
+			`cancel AC1 letting go at {at} s, the pause stops the body`,
+			worstMoved < 0.5 and quiet,
+			string.format("moved %.2f at most, no walk, jump or build-up: %s", worstMoved, tostring(quiet))
+		)
+	end
+
+	-- A full slide, let go of just after its end and 0.3 s later.
+	for _, later in { 0, 0.3 } do
+		local paused, bars, short, worstRise = 0, 0, 0, 0
+		for _ = 1, RUNS do
+			local route = slideRoute(23.5, phase({ time = 1 }))
+			if later > 0 then
+				table.insert(route.phases, 4, phase({ slide = true, time = later }))
+			end
+			local result = run(player, route)
+			local barShown, ended, level = false, nil :: number?, nil :: number?
+			local began = false
+			for _, sample in result.samples do
+				barShown = barShown or sample.bar
+				began = began or sample.sliding
+				if began and not sample.sliding then
+					ended = ended or sample.t
+					-- The sprint goes on from a full slide, and its bob moves the view.
+					local near = 0.05 + GameConfig.View.BobHeight
+					if not level and sample.eyeHeight and math.abs(sample.eyeHeight - STAND_EYE) <= near then
+						level = sample.t
+					end
+				end
+			end
+			local took = if ended and level then level - ended else 99
+			worstRise = math.max(worstRise, took)
+			local duration = measured(result.log)
+			paused += if neverPaused(result.log) then 0 else 1
+			bars += if barShown then 1 else 0
+			short += if duration >= 0.95 then 0 else 1
+		end
+		check(
+			`cancel AC2 a full slide let go {later} s after its end has no pause`,
+			paused == 0 and bars == 0 and short == 0,
+			`of {RUNS} runs, {paused} paused, {bars} showed the bar, {short} were cut short`
+		)
+		check(
+			`cancel a full slide let go {later} s after its end, the view rises quickly`,
+			worstRise <= 0.15,
+			string.format("level %.3f s after at most", worstRise)
+		)
+	end
+
+	-- Keys held through the pause, with and without sprint.
+	for _, sprint in { false, true } do
+		local result = run(player, cancelRoute(0.5, { phase({ sprint = sprint, time = 1.6 }) }))
+		local log = result.log
+		local pause = pausesIn(log)[1]
+		local name = if sprint then "W and sprint" else "W"
+		if not pause or not log[pause.over + 60] then
+			check(`cancel AC4 {name} held through the pause`, false, "no whole pause")
+			continue
+		end
+		local first, after = log[pause.over], log[pause.over + 1]
+		local moved = flat(after.position - first.position).Magnitude
+		local later = log[pause.over + 60]
+		local walk = GameConfig.Student.WalkSpeed
+		local speeds = if sprint
+			then first.walk >= walk - 0.01 and first.walk < walk + 1.5 and later.walk > walk + 4
+			else math.abs(first.walk - walk) < 0.01 and math.abs(later.walk - walk) < 0.01
+		check(
+			`cancel AC4 {name} held through the pause works on the first step after it`,
+			speeds and moved > 0.01,
+			string.format(
+				"walk %.2f, then %.2f a second on, moved %.3f by the next step",
+				first.walk,
+				later.walk,
+				moved
+			)
+		)
+		if sprint then
+			local least, start = math.huge, log[pause.first].stamina
+			for index = pause.first, pause.over - 1 do
+				least = math.min(least, log[index].stamina)
+			end
+			check(
+				"cancel sprint held in the pause drains nothing",
+				least >= start - 1e-3,
+				string.format("%.2f at its start, %.2f at least", start, least)
+			)
+			-- What the cancel cost against sprinting on at the slide's last speed.
+			local _, last = slideIn(log)
+			if last and log[last + 90] then
+				local covered = flat(log[last + 90].position - log[last].position).Magnitude
+				say(
+					string.format(
+						"REPORT cancel: %.1f studs short of sprinting on, over 1.5 s",
+						SLIDE.EndSpeed * 1.5 - covered
+					)
+				)
+			end
+		end
+	end
+
+	-- A tap: a slide of a step or two, and then the whole pause.
+	local result = run(player, {
+		phases = {
+			phase({ sprint = false, time = 0.3 }),
+			phase({ speed = 23.5 }),
+			phase({ slide = true, time = 0.04 }),
+			phase({ time = 1 }),
+		},
+	})
+	local ok, found = onePause(result.log)
+	local jumpiest, last = 0, nil :: any
+	for _, sample in result.samples do
+		if last and sample.eyeHeight and last.eyeHeight then
+			-- Beyond what the view's own easing covers in this long.
+			local most = (STAND_EYE - LOW_EYE) / GameConfig.View.EyeMoveTime * (sample.t - last.t)
+			jumpiest = math.max(jumpiest, math.abs(sample.eyeHeight - last.eyeHeight) - most)
+		end
+		last = sample
+	end
+	local duration = measured(result.log)
+	check(
+		"cancel a tap of Shift gives a whole pause and no jump of the view",
+		ok and duration < 0.15 and jumpiest <= 0.1,
+		string.format("slid %.3f s, %s, view %.2f over its pace", duration, found, jumpiest)
+	)
+
+	result = run(player, cancelRoute(0.3, { phase({ time = 1.2 }) }), { role = "Chaser" })
+	duration = measured(result.log)
+	check(
+		"cancel the Chaser letting go slides on, with no pause",
+		duration >= 0.95 and duration <= 1.05 and neverPaused(result.log),
+		string.format("%.3f s", duration)
+	)
+end
+
+local function cancelPresses(player: Player)
+	for _, sprint in { false, true } do
+		-- Shift down and up again every 0.05 s, from the release until well after the pause.
+		local after = {}
+		for index = 1, 12 do
+			table.insert(after, phase({ sprint = sprint, slide = index % 2 == 0, time = 0.05 }))
+		end
+		table.insert(after, phase({ sprint = sprint, time = 0.5 }))
+		local result = run(player, cancelRoute(0.3, after))
+		local ok, found = onePause(result.log)
+		local flashed = result.log[#result.log].refusedAt ~= result.log[1].refusedAt
+		check(
+			`cancel AC3 Shift pressed again and again, sprint {sprint}`,
+			ok and charges(result.log) == 1 and not flashed,
+			`{found}, charged {charges(result.log)} times, bar flashed: {flashed}`
+		)
+	end
+
+	local result = run(player, cancelRoute(0.3, { phase({ time = 0.1 }), phase({ slide = true, time = 2.5 }) }))
+	local ok, found = onePause(result.log)
+	check("cancel AC3 Shift held out of the pause starts no slide", ok, found)
+
+	result = run(
+		player,
+		cancelRoute(0.3, { phase({ time = 0.1 }), phase({ jump = true, time = 0.1 }), phase({ time = 1 }) })
+	)
+	local pause = pausesIn(result.log)[1]
+	local high = if pause then rise(result.log, pause.first) else 99
+	check(
+		"cancel Space tapped in the pause causes no jump, then or after",
+		high < 0.5,
+		string.format("root rose %.2f", high)
+	)
+
+	result = run(player, cancelRoute(0.3, { phase({ sprint = false, jump = true, time = 1 }) }))
+	pause = pausesIn(result.log)[1]
+	high = if pause then rise(result.log, pause.first, pause.over - 1) else 99
+	check("cancel Space held does not jump in the pause", high < 0.5, string.format("root rose %.2f", high))
+	say(
+		string.format(
+			"REPORT cancel: with Space held on, the root rose %.2f after the pause",
+			if pause then rise(result.log, pause.over) else -1
+		)
+	)
+
+	result = run(
+		player,
+		cancelRoute(0.3, { phase({ time = 0.8 }), phase({ jump = true, time = 0.2 }), phase({ time = 0.8 }) })
+	)
+	pause = pausesIn(result.log)[1]
+	high = if pause then rise(result.log, pause.over) else -1
+	check("cancel a new press of Space after the pause jumps", high > 2, string.format("root rose %.2f", high))
+end
+
+local function cancelWaits(player: Player)
+	-- Let go under a lid that ends 26 studs on.
+	local lid = solid("SlideTestLid", CFrame.new(LANE_X, GAP + 1, -15), Vector3.new(10, 2, 30))
+	local result = run(player, {
+		phases = {
+			phase({ sprint = false, time = 0.3 }),
+			phase({ z = 4 }),
+			phase({ slide = true, slidFor = 0.4 }),
+			phase({ jump = true, time = 0.2 }),
+			phase({ slide = true, time = 0.3 }),
+			phase({ z = -38 }),
+			phase({ time = 1 }),
+		},
+	})
+	lid:Destroy()
+	local log = result.log
+	local _, last = slideIn(log)
+	local pause = pausesIn(log)[1]
+	if last and pause then
+		local waited, held, fastest, highest = 0, true, 0, rise(log, last, pause.first)
+		for index = last, pause.first - 1 do
+			local entry = log[index]
+			waited += 1
+			held = held and entry.pending and entry.low and not entry.sliding and entry.jump == 0
+			-- After the slide's speed has worn off.
+			if index >= last + 12 then
+				fastest = math.max(fastest, entry.speed)
+			end
+		end
+		local ok, found = onePause(log)
+		check(
+			"cancel under a ceiling it waits, crawling",
+			waited > 30 and held and fastest <= GameConfig.Student.WalkSpeed + 0.5 and highest < 0.5,
+			string.format(
+				"%d steps, low and no jump: %s, %.2f studs/s at most, rose %.2f",
+				waited,
+				tostring(held),
+				fastest,
+				highest
+			)
+		)
+		check(
+			"cancel under a ceiling, one pause once there is room",
+			ok and log[pause.first].position.Z < -30,
+			string.format("%s, begun at z %.1f", found, log[pause.first].position.Z)
+		)
+	else
+		check("cancel under a ceiling it waits, crawling", false, "no slide or no pause")
+	end
+	local barred = false
+	for _, sample in result.samples do
+		barred = barred or (sample.bar and sample.low)
+	end
+	check("cancel no bar while waiting", not barred, `shown while low: {barred}`)
+
+	-- Let go just past a ledge 6 studs high.
+	local top = solid("SlideTestLedge", CFrame.new(LANE_X, 3, 25), Vector3.new(10, 6, 50))
+	result = run(player, {
+		phases = {
+			phase({ sprint = false, time = 0.3 }),
+			phase({ z = 8 }),
+			phase({ slide = true, z = -2.5 }),
+			phase({ time = 1.2 }),
+		},
+	}, { z = 45, height = 6 })
+	top:Destroy()
+	log = result.log
+	local _, ended = slideIn(log)
+	pause = pausesIn(log)[1]
+	local ok, found = onePause(log)
+	local airborne = ended ~= nil and not log[ended].floor
+	local landed = pause ~= nil and log[pause.first].floor
+	check(
+		"cancel let go in the air, the pause comes on landing",
+		ok and airborne and landed and ended ~= nil and pause.first > ended,
+		string.format(
+			"%s, in the air at the release: %s, floor at its start: %s",
+			found,
+			tostring(airborne),
+			tostring(landed)
+		)
+	)
+end
+
+-- While a player is in this, a release is made to fall on the step where the slide's time runs out.
+local tied: Player? = nil
+
+local function cancelInterruptions(player: Player)
+	local function duringPause(act: () -> ())
+		return function()
+			while not (player.Character and SlideState.isStandingUp(player.Character)) do
+				task.wait()
+			end
+			task.wait(0.1)
+			act()
+		end
+	end
+	local route = cancelRoute(0.3, { phase({ time = 1.2 }) })
+
+	-- True if the pause was on just before this record, and off from it on.
+	local function overAt(log: { any }, from: number?): boolean
+		if not from or from < 2 or not log[from - 1].standing then
+			return false
+		end
+		for index = from, #log do
+			if log[index].standing or log[index].pending then
+				return false
+			end
+		end
+		return true
+	end
+
+	local result = run(player, route, {
+		during = duringPause(function()
+			PlayerState.setStatus(player, "Grabbed")
+		end),
+	})
+	local grabbed: number? = nil
+	for index, entry in result.log do
+		if entry.status == "Grabbed" then
+			grabbed = index
+			break
+		end
+	end
+	check("cancel a grab in the pause ends it at once", overAt(result.log, grabbed), `grabbed at record {grabbed}`)
+
+	result = run(player, route, {
+		during = duringPause(function()
+			PlayerState.setRole(player, "None")
+		end),
+	})
+	local pause = pausesIn(result.log)[1]
+	check(
+		"cancel a lost role ends the pause",
+		pause ~= nil and pause.length > 0 and pause.length < 0.3,
+		string.format("after %.3f s", if pause then pause.length else -1)
+	)
+
+	-- A crash in the pause, as the server's own part of it would do.
+	result = run(player, cancelRoute(0.3, { phase({ time = 2.5 }) }), {
+		during = duringPause(function()
+			CrashState.knock(player.Character, "Student", time())
+		end),
+	})
+	local downed: number? = nil
+	for index, entry in result.log do
+		if entry.down then
+			downed = index
+			break
+		end
+	end
+	local last = result.log[#result.log]
+	check(
+		"cancel a crash in the pause takes over, with no pause after it",
+		overAt(result.log, downed) and not last.down and not last.low and last.walk > 0,
+		`down at record {downed}, at the end down {last.down}, low {last.low}, WalkSpeed {last.walk}`
+	)
+
+	local character: Model? = nil
+	result = run(player, route, {
+		during = duringPause(function()
+			character = player.Character;
+			((character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid).Health = 0
+		end),
+	})
+	local dead = character :: any
+	check(
+		"cancel death ends the pause",
+		dead ~= nil and dead:GetAttribute("StandUp") == -1,
+		`StandUp {dead and dead:GetAttribute("StandUp")}`
+	)
+	if player.Character == character then
+		player:LoadCharacterAsync()
+	end
+	task.wait(3)
+
+	-- Shift comes up while keys are going elsewhere. Short, or the input controller puts its own value back.
+	result = run(player, {
+		phases = {
+			phase({ sprint = false, time = 0.3 }),
+			phase({ speed = 23.5 }),
+			phase({ slide = true, slidFor = 0.3 }),
+			phase({ slide = true, blocked = true, time = 0.03 }),
+			phase({ blocked = true, time = 0.03 }),
+			phase({ time = 1.2 }),
+		},
+	})
+	local covered = false
+	for index = 2, #result.log do
+		if result.log[index - 1].shift and not result.log[index].shift then
+			covered = result.log[index].blocked
+			break
+		end
+	end
+	local duration = measured(result.log)
+	check(
+		"cancel Shift let go while blocked is no cancel",
+		covered and duration >= 0.95 and neverPaused(result.log),
+		string.format("blocked at the release: %s, slid %.3f s", tostring(covered), duration)
+	)
+
+	tied = player
+	result = run(player, cancelRoute(0.5, { phase({ time = 1 }) }))
+	tied = nil
+	local first, last = slideIn(result.log)
+	local forced = first ~= nil and last ~= nil and result.log[last].startedAt ~= result.log[first].startedAt
+	duration = measured(result.log)
+	check(
+		"cancel release and the slide's end on one step is a finished slide",
+		forced and duration < 0.8 and neverPaused(result.log),
+		string.format("tie made: %s, let go %.3f s in", tostring(forced), duration)
+	)
+end
+
+-- Let go on a slope like the one over the stairs, going up and going down.
+local function cancelSlope(player: Player)
+	local built: { BasePart } = {}
+	for _, frame in { CFrame.new(LANE_X, 4, 5.8) * CFrame.Angles(0, math.pi, 0), CFrame.new(LANE_X, 4, -31) } do
+		local wedge = Instance.new("WedgePart")
+		wedge.Name = "SlideTestSlope"
+		wedge.Anchored = true
+		wedge.Size = Vector3.new(10, 8, 11.2)
+		wedge.CFrame = frame
+		wedge.Parent = Workspace:FindFirstChild("Map")
+		table.insert(built, wedge)
+	end
+	table.insert(built, solid("SlideTestStep", CFrame.new(LANE_X, 4, -12.6), Vector3.new(10, 8, 25.6)))
+	for _, case: { any } in { { "up", 11, 11.4, 0.2 }, { "down", -27, -25.4, -36.6 } } do
+		local from, to = case[3] :: number, case[4] :: number
+		local log = run(player, {
+			phases = {
+				phase({ sprint = false, time = 0.3 }),
+				phase({ z = case[2] }),
+				phase({ slide = true, slidFor = 0.15 }),
+				phase({ time = 0.8 }),
+			},
+		}).log
+		local pause = pausesIn(log)[1]
+		local ok, found = onePause(log)
+		local at = if pause then log[pause.first].position.Z else 0
+		-- The body settles on the slope, from below going up and from above going down. A hop is a rise
+		-- that comes down again.
+		local hop = math.huge
+		if pause then
+			local lowest = pause.first
+			for index = pause.first, pause.over - 1 do
+				lowest = if log[index].position.Y < log[lowest].position.Y then index else lowest
+			end
+			hop = rise(log, lowest, pause.over - 1) - (log[pause.over - 1].position.Y - log[lowest].position.Y)
+		end
+		check(
+			`cancel going {case[1]} a slope stops there for one pause, without a hop`,
+			ok and at < from and at > to and pause.moved < 0.5 and hop < 0.1 and pause.quiet,
+			string.format(
+				"%s, at z %.2f, moved %.2f, came down %.2f after rising",
+				found,
+				at,
+				if pause then pause.moved else -1,
+				hop
+			)
+		)
+	end
+	for _, part in built do
+		part:Destroy()
+	end
+end
+
+-- What the screen showed: the view rising with the pause and level after it, and the bar.
+local function cancelView(player: Player)
+	for _, case in { { 0.1, false }, { 0.5, false }, { 0.9, false }, { 0.5, true } } do
+		local at, reduced = case[1] :: number, case[2] :: boolean
+		local route = cancelRoute(at, { phase({ time = 1 }) })
+		route.reduced = reduced
+		local result = run(player, route)
+		local samples = result.samples
+		local first: number?, over: number? = nil, nil
+		for index, sample in samples do
+			if sample.standing and not first then
+				first = index
+			elseif first and not sample.standing then
+				over = index
+				break
+			end
+		end
+		local name = `cancel at {at}{if reduced then ", reduced motion" else ""}`
+		if not first or not over then
+			check(`{name}: the view is level in the first frame after the pause`, false, "no whole pause seen")
+			continue
+		end
+		local lowest, highest, jumpiest, fell = math.huge, -math.huge, 0, 0
+		local off, barless, met = 0, 0, false
+		for index = first, over - 1 do
+			local sample, before = samples[index], samples[index - 1]
+			local height = sample.eyeHeight
+			lowest, highest = math.min(lowest, height), math.max(highest, height)
+			local most = (STAND_EYE - LOW_EYE) / GameConfig.View.EyeMoveTime * (sample.t - before.t)
+			jumpiest = math.max(jumpiest, math.abs(height - before.eyeHeight) - most)
+			-- Once on the pause's own line, the view only rises. The tolerances are the last of the bob.
+			local line = LOW_EYE + (STAND_EYE - LOW_EYE) * math.clamp((sample.t - sample.standAt) / STAND, 0, 1)
+			if met then
+				fell = math.max(fell, before.eyeHeight - height)
+			end
+			met = met or math.abs(height - line) <= 0.15
+			-- The bar is drawn after these samples are taken, so it is judged a frame late.
+			if index >= first + 2 then
+				if not sample.bar or type(sample.barFill) ~= "number" then
+					barless += 1
+				else
+					local share = math.clamp((before.t - sample.standAt) / STAND, 0, 1)
+					off = math.max(off, math.abs(sample.barFill - share))
+				end
+			end
+		end
+		local level = samples[over].eyeHeight
+		check(
+			`{name}: the view is level in the first frame after the pause`,
+			math.abs(level - STAND_EYE) <= 0.05,
+			string.format("%.3f above the floor", level)
+		)
+		check(
+			`{name}: the view rises with the pause, with no jump`,
+			met and highest <= STAND_EYE + 0.05 and fell <= 0.15 and jumpiest <= 0.1 and (at < 0.5 or lowest < 3),
+			string.format("%.2f to %.2f, fell %.2f at most, %.2f over its pace", lowest, highest, fell, jumpiest)
+		)
+		local left = false
+		for index = over + 2, #samples do
+			left = left or samples[index].bar
+		end
+		check(
+			`{name}: the bar fills with the pause and goes`,
+			barless == 0 and off <= 0.1 and not left,
+			string.format("%.3f off at most, %d frames without it, left showing: %s", off, barless, tostring(left))
+		)
+		say(`REPORT {name}: {result.rollbacks} rollbacks`)
+	end
+end
+
+-- The engine caps all the attributes of one instance at 1024 bytes, and a write past that throws, which
+-- stops the movement step. So the most the game ever puts on a character is put on the live one: every
+-- attribute that src sets, with its longest string. Anything else the character already has stays on it,
+-- except what the test's bot adds.
+local function attributeRoom(player: Player)
+	place(player, "Student", LANE_X, START_Z)
+	local character = player.Character :: Model
+	local worst: { [string]: any } = {
+		ClickOwner = "Ignored",
+		ShiftOwner = "Ignored",
+		StaminaRole = "Student",
+		SlideBoxGroup = "Default",
+		SpawnLook = Vector3.zero,
+		ViewHeldFor = 0,
+		ViewLeads = true,
+		SpawnRound = 1,
+		SpottedChase = true,
+		StandUp = 0,
+	}
+	for name in
+		string.gmatch(
+			"ActionsDown ActionsHeld ActionsPressed HoldingSince GrabAim GrabStartedAt "
+				.. "SlideStartedAt SlideEndedAt SlideYaw SprintGain WallRunStartedAt WallRunYaw WallRunSide "
+				.. "Stamina StaminaRecoverTime StaminaRefusedAt",
+			"%a+"
+		)
+	do
+		worst[name] = 0
+	end
+	for name in string.gmatch("Sliding SlideLow WallRunning StaminaTired WallClosed", "%a+") do
+		worst[name] = false
+	end
+	for index = 1, 6 do
+		worst[`Look{index}`] = Vector3.zero
+	end
+	for index = 1, 3 do
+		worst[`WallUsed{index}`] = Vector3.zero
+	end
+
+	-- Nothing from here to the end yields, so no step runs between the changes and their undoing.
+	local before = character:GetAttributes()
+	-- The test's own bot leaves these, and the game never does.
+	for name in before do
+		if string.find(name, "SprintBot", 1, true) then
+			character:SetAttribute(name, nil)
+		end
+	end
+	local put, problem = pcall(function()
+		for name, value in worst do
+			character:SetAttribute(name, value)
+		end
+	end)
+	-- A number costs its name's length and 14 bytes, so this one costs 20.
+	local spare = put and pcall(character.SetAttribute, character, "Probe6", 0)
+	-- The engine's own count of each: the name, 6 bytes, and the value.
+	local total = 0
+	for name, value in character:GetAttributes() do
+		local size = if type(value) == "number"
+			then 8
+			elseif type(value) == "boolean" then 1
+			elseif type(value) == "string" then 4 + #value
+			else 12
+		total += if name == "Probe6" then 0 else #name + 6 + size
+	end
+	character:SetAttribute("Probe6", nil)
+	-- The shorter values go back first, so that there is always room.
+	for name in character:GetAttributes() do
+		if before[name] == nil then
+			character:SetAttribute(name, nil)
+		end
+	end
+	for name, value in before do
+		character:SetAttribute(name, value)
+	end
+	check(
+		"cancel the attributes of a character leave 20 bytes free at the worst",
+		put and spare,
+		if put then `{total} of 1024 bytes, 20 more accepted: {spare}` else `not all fit: {problem}`
+	)
+end
+
 local function start()
 	PureSlide(check)
 	SprintBot.start()
@@ -1268,6 +2010,13 @@ local function start()
 		{ "steering", steering },
 		{ "reduced motion", reducedMotion },
 		{ "interruptions", interrupted },
+		{ "cancel", cancels },
+		{ "cancel presses", cancelPresses },
+		{ "cancel waits", cancelWaits },
+		{ "cancel interruptions", cancelInterruptions },
+		{ "cancel slope", cancelSlope },
+		{ "cancel view", cancelView },
+		{ "attributes", attributeRoom },
 		{
 			"bodies",
 			function(one: Player)
@@ -1285,7 +2034,8 @@ local function start()
 			end,
 		},
 	}
-	-- To run some sections only, set SlideTestOnly on Workspace to their names.
+	-- To run some sections only, set SlideTestOnly on Workspace to their names, in 50 characters at
+	-- most: Play drops a longer one.
 	local only = Workspace:GetAttribute("SlideTestOnly")
 	for _, section in sections do
 		if type(only) == "string" and only ~= "" and not string.find(only, section[1], 1, true) then
@@ -1301,6 +2051,14 @@ local function start()
 	end
 	say("AC5 is for testers: with sound off, say when a slide is about to end")
 end
+
+-- Before the movement step: moves the slide's start back, so that its time is up as Shift comes up.
+RunService:BindToAnimation(function()
+	local character = tied and tied.Character
+	if character and character:GetAttribute("Sliding") == true and not shiftDown(tied :: Player) then
+		character:SetAttribute("SlideStartedAt", time() - SLIDE.Duration)
+	end
+end, Enum.StepFrequency.Hz60, 2999)
 
 -- After the movement step.
 RunService:BindToAnimation(function()

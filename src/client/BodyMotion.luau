@@ -17,12 +17,18 @@ local SMOOTH = 0.07 -- s, for the speed and the way she moves
 local SLIDE_IN, SLIDE_OUT = 0.13, 0.16 -- s
 local SLIDE_DUCK = 0.03 -- s, the way down with something low overhead
 local DUCKED = 0.25 -- s into the slide clip, where the body is all the way down
+-- s into and out of getting up from a cancelled slide. In is no shorter: the left arm turns most of the way
+-- round from the slide to the floor, and would snap.
+local STAND_IN, STAND_OUT = 0.14, 0.1
 local AIR_IN, AIR_OUT = 0.1, 0.1 -- s
 local REAL_JUMP = 0.2 -- s in the air. A shorter one is a kerb and has no landing
 local QUIET_IN, QUIET_TOP = 0.2, 12 -- s to sink into her sneak, and studs a second it is too fast for
 local HIPS_TURN = 0.7 -- the share of a sideways step that the hips turn to
 -- In your own view the arms pump lower and further ahead, or the hands would fill the screen.
 local OWN_UPPER, OWN_ELBOW = CFrame.Angles(math.rad(-30), 0, 0), CFrame.Angles(math.rad(-52), 0, 0)
+-- And the arms reach higher in the push off the floor, or the hands would be under the screen.
+local OWN_PUSH = math.rad(30)
+local OWN_PUSH_UNTIL, OWN_PUSH_GONE = 0.35, 0.65 -- shares of getting up
 -- Her sneak holds its hands wide for her own model. In your own view they come in and up, to stay in sight.
 local OWN_SNEAK_IN, OWN_SNEAK_BEND = math.rad(35), math.rad(32)
 local ARMS = { "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand" }
@@ -42,6 +48,7 @@ export type Input = {
 	quiet: boolean?, -- the Chaser's quiet walk
 	chasing: boolean?, -- she has spotted someone
 	busy: boolean?, -- in a grab, a throw or a wall run, or holding someone
+	standUp: number?, -- how far she has got up from a cancelled slide, from 0 to 1, or nil if not at it
 }
 export type State = {
 	clock: number,
@@ -54,6 +61,11 @@ export type State = {
 	air: number,
 	airFor: number,
 	rising: boolean,
+	stand: number, -- how much of getting up there is
+	standShare: number, -- how far it last got, to fade out from
+	standFrom: Pose?, -- the pose it began from
+	standTaken: number, -- how far it has gone from that pose into the clip
+	last: Pose?, -- the pose of the step before
 	landFor: number,
 	landing: number,
 	quiet: number, -- how much of the sneak there is
@@ -139,6 +151,11 @@ function BodyMotion.new(): State
 		air = 0,
 		airFor = 0,
 		rising = false,
+		stand = 0,
+		standShare = 0,
+		standFrom = nil,
+		standTaken = 0,
+		last = nil,
 		landFor = math.huge,
 		landing = 0,
 		quiet = 0,
@@ -261,6 +278,31 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 		state.landFor += delta
 	end
 
+	-- Getting up from a cancelled slide, with a push off the floor. It goes straight there, at an even pace,
+	-- from the pose on screen as it began. Fading the slide out over it instead would swing limbs that are
+	-- nearly half a turn apart one way and then the other.
+	if input.standUp then
+		if state.stand < 1 then
+			state.standFrom, state.standTaken, state.stand = state.last or pose, 0, 1
+			-- The slide is in that pose already.
+			state.slide = 0
+		end
+		state.standShare = input.standUp
+	else
+		state.stand = approach(state.stand, 0, delta / STAND_OUT)
+	end
+	if state.stand > 0 then
+		local up = BodyMotion.sample("StandUp", state.standShare)
+		if input.own then
+			local share = smooth((OWN_PUSH_GONE - state.standShare) / (OWN_PUSH_GONE - OWN_PUSH_UNTIL))
+			local reach = CFrame.Angles(OWN_PUSH * share, 0, 0)
+			up.turns.LeftUpperArm *= reach
+			up.turns.RightUpperArm *= reach
+		end
+		state.standTaken = approach(state.standTaken, 1, delta / STAND_IN)
+		pose = mix(pose, mix(state.standFrom :: Pose, up, state.standTaken), smooth(state.stand))
+	end
+
 	-- Held: hanging from her hand.
 	if input.held then
 		pose = BodyMotion.sample("Fall", state.clock / clips.Fall.length / 1.5)
@@ -280,6 +322,7 @@ function BodyMotion.step(state: State, input: Input, delta: number): Pose
 		low.turns.LowerTorso = CFrame.Angles(0, input.slideTurn, 0) * low.turns.LowerTorso
 		pose = mix(pose, low, smooth(state.slide))
 	end
+	state.last = pose
 	return pose
 end
 
