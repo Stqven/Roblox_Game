@@ -50,7 +50,7 @@ Custom categories replace Roblox's default ones. The **General** category stays.
 1. Go to [Creator Hub](https://create.roblox.com/dashboard/creations) > the game > **Configure** >
    **Chat** > **Quick Words**.
 2. Add the category `Coordination` and the 12 phrases.
-3. Publish. Each shows **Pending** while Roblox checks it, then **Published**.
+3. Until you publish they are a **Draft**. Publish, and each shows **Pending** while Roblox checks it, then **Published**.
 4. If one shows **Not approved**, read the reason on its row, rewrite the phrase and publish again.
    Then update the list above.
 
@@ -58,11 +58,14 @@ Custom categories replace Roblox's default ones. The **General** category stays.
 
 ### Before you start
 
-1. In Studio, open **File > Experience Settings > Communication** and enable voice.
+1. In Studio, open **File > Experience Settings > Communication** and enable voice. The place must allow
+   at most 100 players. After a change here, publish again and restart the servers.
 2. The build must be in a published place: either the live game after a release, or a separate private
    test game. Never publish a test build to the live game.
 3. Join with an account that can use voice and check that the microphone button appears. If it doesn't,
-   the likely cause is that `EnableDefaultVoice` is off. Stop there and report it.
+   first check that the account has voice in another game and that step 1 is done. If both are right, the
+   cause may be that `EnableDefaultVoice` is off: Roblox's docs don't agree on whether microphones still
+   work then. Stop there and report it.
 
 ### AC1: a voice fades with distance
 
