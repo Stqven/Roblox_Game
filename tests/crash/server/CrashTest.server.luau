@@ -179,7 +179,6 @@ RunService:BindToAnimation(function()
 		end
 		local character, humanoid, root = characterOf(player)
 		local velocity = root.AssemblyLinearVelocity
-		local sink = root:FindFirstChild("WallRunSink") :: any
 		local body = character:FindFirstChild(LowBody.BODY_NAME) :: BasePart?
 		table.insert(log, {
 			t = time(),
@@ -195,7 +194,6 @@ RunService:BindToAnimation(function()
 			sliding = character:GetAttribute("Sliding") == true,
 			low = character:GetAttribute("SlideLow") == true,
 			onWall = character:GetAttribute("WallRunning") == true,
-			sink = sink ~= nil and sink.Enabled,
 			fall = -velocity.Y,
 			velocity = Vector3.new(velocity.X, 0, velocity.Z),
 			radius = if body then body.Size.Z / 2 else GameConfig.Body.Diameter / 2,
@@ -804,14 +802,14 @@ local function wallRuns(player: Player)
 		if entry.down then
 			steps += 1
 			-- The first is the step the crash was found on. The run ends on the next.
-			still += if steps > 1 and (entry.onWall or entry.sink) then 1 else 0
+			still += if steps > 1 and entry.onWall then 1 else 0
 			fastest = math.max(fastest, entry.fall)
 		end
 	end
 	check(
 		"a fall ends a wall run, and none starts while down",
 		ran and steps > 60 and still <= 1,
-		`ran: {ran}, {still} of {steps} steps down still on a wall or held up`
+		`ran: {ran}, {still} of {steps} steps down still on a wall`
 	)
 	check(
 		"and full gravity is back",

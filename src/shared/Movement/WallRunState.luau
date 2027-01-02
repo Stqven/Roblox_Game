@@ -10,7 +10,9 @@
 -- bytes: WallJumps, since landing; WallLeftAt, when a run last ended off the floor, on the clock of
 -- time(), -1 for none; and WallLaunch, the level velocity of a wall jump's flight, zero when not in one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
+local Authority = require(script.Parent.Authority)
 local SlideState = require(script.Parent.SlideState)
 local Speed = require(script.Parent.Speed)
 local Sprint = require(script.Parent.Sprint)
@@ -21,9 +23,6 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local PlayerTypes = require(ReplicatedStorage.Shared.PlayerTypes)
 
 local WallRunState = {}
-
--- The constraint BodyService puts on the root, which holds the fall to the sink speed.
-WallRunState.SINK_NAME = "WallRunSink"
 
 local SLOTS = 3 -- walls remembered until landing
 local AHEAD = GameConfig.Body.Diameter / 2 + 0.9 -- studs, how far ahead an inside corner is seen
@@ -88,15 +87,14 @@ local function rightOf(yaw: number): Vector3
 	return Vector3.new(math.cos(yaw), 0, -math.sin(yaw))
 end
 
-local function sinkOf(root: Instance): LinearVelocity?
-	local sink = root:FindFirstChild(WallRunState.SINK_NAME)
-	return if sink and sink:IsA("LinearVelocity") then sink else nil
-end
-
-local function hold(sink: LinearVelocity, on: boolean)
-	if sink.Enabled ~= on then
-		sink.Enabled = on
-	end
+-- The fall speed is written on every step of a run, and not held by a constraint: the server's old
+-- Enabled = true reached a client one round trip late, and pulled it down just after a wall jump.
+-- Gravity acts in each of the engine's 4 parts of a step, so without its share the body would sink faster.
+local SUBSTEPS = 4
+local function sink(root: BasePart)
+	local lost = Workspace.Gravity * Authority.STEP * (SUBSTEPS + 1) / (2 * SUBSTEPS)
+	local velocity = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.new(velocity.X, lost - GameConfig.Wall.SinkSpeed, velocity.Z)
 end
 
 -- Every way a run ends comes through here.
@@ -246,10 +244,6 @@ end
 -- a wall jump's flight is held at, or nil when not in one.
 function WallRunState.step(character: Model, humanoid: Humanoid, root: BasePart, step: Step): (boolean, number?)
 	prepare(character, root)
-	local sink = sinkOf(root)
-	if not sink then
-		return false, nil
-	end
 	-- The floor cast as well, as the state reads Running for the first steps past an edge.
 	local grounded = not Sprint.inAir(humanoid:GetState()) and SlideState.hasFloor(humanoid, root)
 	if grounded then
@@ -335,7 +329,9 @@ function WallRunState.step(character: Model, humanoid: Humanoid, root: BasePart,
 		humanoid:Move(launch.Unit)
 		flySpeed = launch.Magnitude
 	end
-	hold(sink, running)
+	if running then
+		sink(root)
+	end
 	return running, flySpeed
 end
 
@@ -352,10 +348,6 @@ function WallRunState.drop(character: Model)
 		set(root, "WallJumps", 0)
 		set(root, "WallLeftAt", -1)
 		set(root, "WallLaunch", Vector3.zero)
-	end
-	local sink = sinkOf(root)
-	if sink then
-		hold(sink, false)
 	end
 end
 

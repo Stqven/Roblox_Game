@@ -39,7 +39,6 @@ local function entry(player: Player): { [string]: any }?
 	if not character or not humanoid or not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local sink = root:FindFirstChild("WallRunSink") :: any
 	local velocity = root.AssemblyLinearVelocity
 	local used = 0
 	for index = 1, 3 do
@@ -68,7 +67,6 @@ local function entry(player: Player): { [string]: any }?
 		stamina = character:GetAttribute("Stamina"),
 		refusedAt = character:GetAttribute("StaminaRefusedAt"),
 		walk = humanoid.WalkSpeed,
-		sink = sink ~= nil and sink.Enabled,
 		yaw = Authority.viewYaw(player),
 		pitch = Authority.viewPitch(player),
 		health = humanoid.Health,

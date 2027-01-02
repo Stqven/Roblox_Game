@@ -2,7 +2,7 @@
 -- FAIL and SKIPPED lines for the wall run, judged by the server's own record of each step, and by
 -- what the client predicted and showed. No key is needed.
 --
--- The wall jump's sections are jump, jumpRules, ceiling, jumpInterrupts and jumpView.
+-- The wall jump's sections are jump, jumpRules, ceiling, jumpInterrupts, jumpView and jumpPrediction.
 --
 -- A plain Play checks everything but the prediction. For that, set the inbound and outbound minimum
 -- delay in Studio's NetworkSettings to 75 ms each, run it again, and set them back to 0 afterwards.
@@ -707,12 +707,11 @@ local function interrupts(player: Player)
 				task.wait(0.3)
 				case[2](root, humanoid)
 				task.wait(0.2)
-				local sink = root:FindFirstChild("WallRunSink") :: any
-				stopped = character:GetAttribute("WallRunning") == false and (sink == nil or sink.Enabled == false)
+				stopped = character:GetAttribute("WallRunning") == false
 				root.Anchored = false
 			end,
 		})
-		check(`{case[1]} ends it and leaves the sink off`, ran and stopped, `ran {ran}, stopped {stopped}`)
+		check(`{case[1]} ends it`, ran and stopped, `ran {ran}, stopped {stopped}`)
 		if case[1] == "death" then
 			respawn(player)
 		end
@@ -1331,18 +1330,55 @@ local function apart(result: Result): (number, number)
 	return worst, matched
 end
 
--- The wall jump's part of the prediction checks.
+-- Where the two sides first came apart, for a failure to explain itself: what each had on that step.
+local function parting(result: Result): string
+	local mine = {}
+	for _, entry in result.client do
+		mine[entry.key] = entry
+	end
+	local launched = { result.log[launchesIn(result.log)[1] or 0], result.client[launchesIn(result.client)[1] or 0] }
+	for _, entry in result.log do
+		local predicted = mine[entry.key]
+		if predicted and (predicted.position - entry.position).Magnitude > 0.05 then
+			local function side(name: string, one: any, launch: any): string
+				return string.format(
+					"%s %s run %s jumps %d gain %.2f walk %.1f at %s, jumped %s",
+					name,
+					one.state,
+					tostring(one.running),
+					one.jumps,
+					one.gain,
+					one.walk,
+					tostring(one.position),
+					if launch then `{launch.key - entry.key} steps later` else "never"
+				)
+			end
+			return `; parted: {side("server", entry, launched[1])}; {side("client", predicted, launched[2])}`
+		end
+	end
+	return ""
+end
+
+-- The wall jump's part of the prediction checks. Needs the delay too.
 local function jumpPrediction(player: Player)
+	if roundTrip(player) < DELAYED then
+		skip("jump corrections under 1 stud", "no delay: set 75 ms each way in NetworkSettings")
+		return
+	end
 	for _, role in ROLES do
 		for _, side in SIDES do
 			jumpFloor()
 			faced(side, PAIR_HALF, WALL_Z, -90)
 			faced(-side, PAIR_HALF, WALL_Z, -90)
 			local worst, fewest, same, rolled = 0, math.huge, 0, 0
-			for _ = 1, TRIES do
+			local why = ""
+			for try = 1, TRIES do
 				local route = wallJumpRoute(JUMP_Z, false, 0.15)
 				local result = run(player, route, { role = role, x = beside(side, PAIR_HALF) })
 				local distance, matched = apart(result)
+				if distance >= 1 then
+					why ..= `; try {try}{parting(result)}`
+				end
 				worst, fewest = math.max(worst, distance), math.min(fewest, matched)
 				same += if #launchesIn(result.log) == 1 and #launchesIn(result.client) == 1 then 1 else 0
 				rolled += result.rollbacks
@@ -1350,7 +1386,7 @@ local function jumpPrediction(player: Player)
 			check(
 				`jump {role}, {SIDE_NAMES[side]}: corrections under 1 stud, one jump on both sides`,
 				same == TRIES and fewest > 100 and worst < 1,
-				string.format("%.3f studs at worst, %d of %d the same, %d rollbacks", worst, same, TRIES, rolled)
+				string.format("%.3f studs at worst, %d of %d the same, %d rollbacks%s", worst, same, TRIES, rolled, why)
 			)
 			clear()
 		end
@@ -1437,7 +1473,6 @@ local function prediction(player: Player)
 	end
 	player:SetAttribute("WallTestStamina", nil)
 	clear()
-	jumpPrediction(player)
 end
 
 local sections: { { any } } = {
@@ -1456,6 +1491,7 @@ local sections: { { any } } = {
 	{ "jumpInterrupts", jumpInterrupts },
 	{ "jumpView", jumpView },
 	{ "prediction", prediction },
+	{ "jumpPrediction", jumpPrediction },
 }
 
 SprintBot.start()
