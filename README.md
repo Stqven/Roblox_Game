@@ -100,7 +100,7 @@ Each time you work:
 | Left mouse | | Grab |
 | Right mouse | | Throw the Student she is holding |
 | G | | Let the Student go |
-| Space | Jump | Jump |
+| Space | Jump, or jump off a wall in a wall run | Jump, or jump off a wall in a wall run |
 
 A caught Student watches the rest of the round through the eyes of a Student who is still in. The left
 and right arrows, or the buttons, change who that is. V swaps to fixed room cameras and back, for anyone
@@ -124,10 +124,26 @@ length, whether or not Shift stays held.
 A wall run starts by itself at the top of a jump beside a wall made for it, marked by a yellow stripe
 at eye height. It needs a sprint behind it, at least 15 studs a second, with the move key held
 forward. It costs 10 stamina, lasts 1.2 seconds at most and sinks a little. Sprinting goes on costing
-stamina while the sprint key is held. Space, steering away from the wall or letting go of forward ends
-it, and so does an inside corner, after which there is no other run until landing. The same wall can't
-be run again before landing. The view leans away from the wall, unless the system's reduced motion
+stamina while the sprint key is held. Steering away from the wall or letting go of forward ends it,
+and so does an inside corner, after which there is no other run until landing. The same wall can't be
+run again before landing. The view leans away from the wall, unless the system's reduced motion
 setting is on.
+
+Space in a wall run, or within 0.15 seconds of one ending in the air, jumps off the wall, up and away
+from it, for 10 stamina. Both roles can, twice before landing. Until the flight ends at a wall, on the
+floor or in a new run, it can't be steered, though the player can look round. A third press, or one
+without the stamina, does nothing and the run goes on. In the school the walls to run on are one side
+of the gymnasium, the two walls of the gym hallway and the two of the 8th west link. In the hallways
+the ceiling, 14 studs up, leaves too little height to jump from one wall to the other.
+
+A Student who comes down 14 studs or more from the highest point of a fall is knocked down, as in a
+crash, and is heard. A wall run on the way doesn't start the count again. An ordinary jump and one
+wall jump stay under it; a second wall jump and then the floor is over it. The Chaser never falls, nor
+does anyone in the lobby, held, or in the first 2 seconds after spawning. A Student let go over a drop
+falls from where they were let go.
+
+After more than 0.2 seconds in the air every landing thuds and dips the view, for your own character
+only. Reduced motion keeps the view still.
 
 A wall can be run on if the part that collides is tagged `WallRunnable` and leans no more than 15
 degrees. The stripe assumes the part is a block whose bottom is on the floor.
@@ -318,6 +334,10 @@ outbound minimum delay set to 75 ms each, and set them back to 0 afterwards. Whe
 tells a Student that it was a player and not the Chaser is for people to judge, and so is how fair it
 feels when two friends who run together fall: the `FELL` lines give the speeds and angles.
 
+The `drops` section checks hard falls with one player, in about a minute and a half. To run some
+sections only, set the `CrashTestOnly` attribute on Workspace to their names before Play, as printed
+after `---`, with commas between.
+
 ```
 .tools/rojo build crash.project.json --output build/crash.rbxl
 ```
@@ -328,8 +348,12 @@ It drives one character itself and prints `PASS`, `FAIL` and `SKIPPED` lines. Pr
 several minutes). The prediction checks are skipped unless the inbound and outbound minimum delay are
 set to 75 ms each: run it again with them set, and set them back to 0 afterwards. To run some sections
 only, set the `WallTestOnly` attribute on Workspace to their names before Play, as printed after
-`---`. Whether the lean is comfortable, the hand reads as touching, the steps sound sharper and the
-stripe is seen early is for people to judge.
+`---`, with spaces or commas between. The wall jump's sections are `jump`, `jumpRules`, `ceiling`,
+`jumpInterrupts` and `jumpView`, and `prediction` has its delay checks. Whether the lean is
+comfortable, the hand reads as touching, the steps sound sharper and the stripe is seen early is for
+people to judge. So is whether first-time players land where they said they would: in
+`gym.project.json`, a tester points at a landing spot, jumps off a wall, and someone else notes a hit
+or a miss, 10 times each.
 
 ```
 .tools/rojo build wall.project.json --output build/wall.rbxl
@@ -378,8 +402,9 @@ judge.
 
 It makes each kind of noise in a real round and checks that it counts once, where the Student is, and not
 too soon after another. It also checks who hears it, that a leaver's noise goes on, and that no remote
-makes one, and prints `PASS` and `FAIL` lines. Use a multiplayer test with 3 clients. Whether the sounds
-fit, and how loud they should be, is for people to judge.
+makes one, and prints `PASS` and `FAIL` lines. Its hard fall is a real one, from the gymnasium's
+gallery. Use a multiplayer test with 3 clients. Whether the sounds fit, and how loud they should be,
+is for people to judge.
 
 ```
 .tools/rojo build noise.project.json --output build/noise.rbxl
