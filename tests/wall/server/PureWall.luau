@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Movement = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Movement")
 local WallRun = require(Movement:WaitForChild("WallRun") :: ModuleScript) :: any
 local Speed = require(Movement:WaitForChild("Speed") :: ModuleScript) :: any
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 type Check = (name: string, ok: boolean, detail: string) -> ()
 
@@ -90,5 +91,55 @@ return function(check: Check)
 		"pure steering follows, heads in, leaves or stops",
 		follow == along and reach:Dot(-normal) > 0.1 and leave == out and stop == Vector3.zero,
 		`{follow}, {reach}, {leave}, {stop}`
+	)
+
+	local wall = GameConfig.Wall
+	local sideways = WallRun.launch(normal, along, 24)
+	check(
+		"pure a launch goes away from the wall and on along it",
+		sideways == Vector3.new(-wall.JumpAway, 0, -24),
+		`{sideways}`
+	)
+	local fast = WallRun.launch(normal, along, 40)
+	check(
+		"pure a launch is held to the hard speed limit",
+		math.abs(fast.Magnitude - GameConfig.Movement.HardSpeedCap) < 1e-3 and fast.Y == 0,
+		string.format("%.2f", fast.Magnitude)
+	)
+	local worst = 0
+	for degrees = 0, 355, 5 do
+		local facing = CFrame.Angles(0, math.rad(degrees), 0) * Vector3.new(0, 0, -1)
+		worst = math.max(worst, (WallRun.normalOf(WallRun.wallKey(facing, facing * 7)) - facing).Magnitude)
+	end
+	check("pure a key gives its normal back", worst < 0.01, string.format("%.4f off at worst", worst))
+	check(
+		"pure a flight has stopped below 30% of the speed away",
+		not WallRun.hasStopped(Vector3.new(-9, 0, -30), normal)
+			and WallRun.hasStopped(Vector3.new(-8, 0, -30), normal)
+			and WallRun.hasStopped(Vector3.new(5, 0, 0), normal),
+		"9 not, 8 and back yes"
+	)
+
+	local function jumps(changes: { [string]: any }): boolean
+		local jump: { [string]: any } =
+			{ blocked = false, grounded = false, running = true, leftAt = -1, jumps = 0, now = 10 }
+		for key, value in changes do
+			jump[key] = value
+		end
+		return WallRun.canJump(jump)
+	end
+	check("pure may jump from a run, twice", jumps({}) and jumps({ jumps = 1 }), "allowed")
+	check(
+		"pure no third jump, none blocked or on the floor",
+		not jumps({ jumps = wall.MaxJumps }) and not jumps({ blocked = true }) and not jumps({ grounded = true }),
+		"refused"
+	)
+	check(
+		"pure the grace time is 0.15 s",
+		jumps({ running = false, leftAt = 9.9 })
+			and jumps({ running = false, leftAt = 10 - wall.JumpGrace })
+			and not jumps({ running = false, leftAt = 9.83 })
+			and not jumps({ running = false }),
+		"0.1 and 0.15 yes, 0.17 and no run no"
 	)
 end

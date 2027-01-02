@@ -1,10 +1,12 @@
 -- Test only. Both sides run this. While a player has the WallTestStamina attribute and isn't running
--- a wall, their stamina is held at that value just before each movement step. After each step it
+-- a wall, their stamina is held at that value just before each movement step, and in a run at the
+-- value of WallTestRunStamina, if they have it. After each step it
 -- records the players it is told to, by the step's number, keeping the first it sees: on a client
 -- that is the prediction, before any correction.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Actions = require(ReplicatedStorage:WaitForChild("Shared").Movement.Actions)
 local Authority = require(ReplicatedStorage:WaitForChild("Shared").Movement.Authority)
 
 local WallBot = {}
@@ -13,6 +15,21 @@ local logs: { [Player]: { [number]: { [string]: any } } } = {}
 
 function WallBot.key(now: number): number
 	return math.floor(now / Authority.STEP + 0.5)
+end
+
+-- How high the highest part of the character that collides reaches.
+local function topOf(character: Model): number
+	local top = -math.huge
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") and part.CanCollide then
+			local frame, size = part.CFrame, part.Size
+			local half = math.abs(frame.RightVector.Y) * size.X
+				+ math.abs(frame.UpVector.Y) * size.Y
+				+ math.abs(frame.LookVector.Y) * size.Z
+			top = math.max(top, part.Position.Y + half / 2)
+		end
+	end
+	return top
 end
 
 local function entry(player: Player): { [string]: any }?
@@ -29,8 +46,15 @@ local function entry(player: Player): { [string]: any }?
 		local key = character:GetAttribute(`WallUsed{index}`)
 		used += if typeof(key) == "Vector3" and key ~= Vector3.zero then 1 else 0
 	end
+	local head = character:FindFirstChild("Head")
+	local pressed = character:GetAttribute("ActionsPressed")
 	return {
 		t = time(),
+		jumps = root:GetAttribute("WallJumps") or 0,
+		launch = root:GetAttribute("WallLaunch") or Vector3.zero,
+		jumpPressed = type(pressed) == "number" and Actions.has(pressed, "Jump"),
+		top = topOf(character),
+		head = if head and head:IsA("BasePart") then head.Position.Y + head.Size.Y / 2 else nil,
 		position = root.Position,
 		speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
 		fall = -velocity.Y,
@@ -73,8 +97,9 @@ function WallBot.start()
 	RunService:BindToAnimation(function()
 		for _, player in Authority.simulatedPlayers() do
 			local character = player.Character
-			local value = player:GetAttribute("WallTestStamina")
-			if character and type(value) == "number" and character:GetAttribute("WallRunning") ~= true then
+			local running = character ~= nil and character:GetAttribute("WallRunning") == true
+			local value = player:GetAttribute(if running then "WallTestRunStamina" else "WallTestStamina")
+			if character and type(value) == "number" then
 				character:SetAttribute("Stamina", value)
 				character:SetAttribute("StaminaTired", false)
 			end

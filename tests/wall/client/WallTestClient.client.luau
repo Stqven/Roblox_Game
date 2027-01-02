@@ -12,10 +12,12 @@ local WallBot = require(ReplicatedStorage:WaitForChild("WallTestShared").WallBot
 
 local player = Players.LocalPlayer
 local client = script.Parent.Parent:WaitForChild("Client")
+local SprintFeel = require(client:WaitForChild("SprintFeel") :: ModuleScript) :: any
 local ReducedMotion = require(client:WaitForChild("ReducedMotion") :: ModuleScript) :: any
 local Controllers = client:WaitForChild("Controllers")
 local InputController = require(Controllers:WaitForChild("InputController") :: ModuleScript) :: any
 local WallRunEffects = require(Controllers:WaitForChild("WallRunEffects") :: ModuleScript) :: any
+local LandingEffects = require(Controllers:WaitForChild("LandingEffects") :: ModuleScript) :: any
 local ChaserLook = require(Controllers:WaitForChild("ChaserLook") :: ModuleScript) :: any
 
 local ask = ReplicatedStorage:WaitForChild("WallTestAsk") :: RemoteFunction
@@ -90,6 +92,7 @@ local function sample(plane: any): { [string]: any }
 		running = character ~= nil and character:GetAttribute("WallRunning") == true,
 		lean = WallRunEffects.lean,
 		steps = WallRunEffects.steps,
+		dip = SprintFeel.dip,
 	}
 	if camera then
 		-- The roll actually drawn, with the view level.
@@ -141,6 +144,7 @@ local function drive(route: any): any
 	local yaw = route.yaw or 0
 	local rollbacksBefore = rollbacks
 	local stepsBefore = WallRunEffects.steps
+	local landingsBefore = LandingEffects.landings
 	WallBot.record(player)
 
 	onFrame = function(delta: number)
@@ -193,6 +197,7 @@ local function drive(route: any): any
 		phase = index,
 		rollbacks = rollbacks - rollbacksBefore,
 		steps = WallRunEffects.steps - stepsBefore,
+		landings = LandingEffects.landings - landingsBefore,
 		loaded = loadedBefore,
 	}
 end
