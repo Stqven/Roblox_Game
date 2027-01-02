@@ -1,0 +1,89 @@
+{
+  "name": "Roblox_Game_VoiceTest",
+  "tree": {
+    "$className": "DataModel",
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "DefaultListenerLocation": "Camera"
+      }
+    },
+    "VoiceChatService": {
+      "$properties": {
+        "UseAudioApi": "Enabled",
+        "EnableDefaultVoice": false
+      }
+    },
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
+    },
+    "Workspace": {
+      "$attributes": {
+        "LostItems": false,
+        "RoundSpeed": 60,
+        "RoundMinPlayers": 1,
+        "RoundAutoRoles": false
+      },
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1024,
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "AuthorityMode": "Server",
+        "NextGenerationReplication": "Enabled",
+        "PlayerScriptsUseInputActionSystem": "Enabled",
+        "UseFixedSimulation": "Enabled",
+        "SignalBehavior": "Deferred"
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Color": [0.388, 0.373, 0.384],
+          "CFrame": [102, -8, 102, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Size": [512, 16, 512]
+        }
+      },
+      "Map": {
+        "$path": "map"
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "VoiceTest": {
+        "$path": "tests/voice/server"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson",
+        "CameraMaxZoomDistance": 0.5,
+        "EnableMouseLockOption": false,
+        "CharacterUseJumpPower": false
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        },
+        "VoiceTestClient": {
+          "$path": "tests/voice/client"
+        }
+      }
+    }
+  }
+}

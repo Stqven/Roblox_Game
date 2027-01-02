@@ -30,6 +30,7 @@ Features merge into `develop`, which publishes nothing. Merging `develop` into `
 | `hold.project.json` | The hold and throw test place, with `tests/hold`, on the school map: run it as a multiplayer test with 3 players. Never published |
 | `spectate.project.json` | The spectating test place, with `tests/spectate`, on the school map: run it as a multiplayer test with 4 players. With 3 it skips the checks that need a second Student to watch. Never published |
 | `spectate-stream.project.json` | The same test place with only 128 studs of the school loaded round each player. It checks only that a far part of the school loads for a watcher. Needs 4 players. Never published |
+| `voice.project.json` | The proximity voice test place, with `tests/voice`, on the school map: press Play, then run it as a multiplayer test with 4 players. With 3 it skips the checks that need two spectators. It kicks and adds players. Never published |
 | `items.project.json` | The lost item test place, with `tests/items`, on the school map: run it as a multiplayer test with 3 players. It kicks a player. Never published |
 | `vision.project.json` | The Chaser's sight test place, with `tests/vision`, on the school map: run it as a multiplayer test with 3 players, and again with 6. Never published |
 | `sighting.project.json` | The minimap test place, with `tests/sighting`, on the school map: run it as a multiplayer test with 3 players. Never published |
@@ -54,6 +55,13 @@ round's state. A round needs 3 players.
   so the new Chaser may arrive just after it begins.
 - If the Chaser leaves during Playing, the round is cancelled. If Students leave, it goes on while the
   Chaser and one Student remain.
+
+## Voice and Quick Words
+
+Players with voice hear each other louder the closer they are, up to 50 studs. A caught player is heard
+only by other caught players. Nothing in the game depends on voice. Quick Words are set up in Creator
+Hub, not in this repo. [docs/voice.md](docs/voice.md) has who hears whom, the phrases, the Creator Hub
+steps and how to test with real voices.
 
 ## Server size
 
